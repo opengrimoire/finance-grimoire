@@ -1,4 +1,4 @@
-# * OpenFinancialData | SOLARIS | GPL-3.0 license
+# * OpenFinancialData | SOLARIS | AGPL-3.0 license
 # * https://github.com/VictorBenitoGR/OpenFInancialData
 
 # *** PACKAGES *** ------------------------------------------------------------

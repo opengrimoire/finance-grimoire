@@ -27,7 +27,7 @@ Imports:
   tidyverse,
   ggpattern,
   hrbrthemes
-License: GPL-3
+License: AGPL-3
 Encoding: UTF-8
 LazyData: true
 URL: https://github.com/VictorBenitoGR/OpenFinancialData

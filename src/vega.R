@@ -1,4 +1,4 @@
-# * OpenFinancialData | VEGA | GPL-3.0 license
+# * OpenFinancialData | VEGA | AGPL-3.0 license
 # * https://github.com/VictorBenitoGR/OpenFInancialData
 
 # *** Packages ----------------------------------------------------------------
