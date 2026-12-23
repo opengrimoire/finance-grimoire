@@ -1,13 +1,3 @@
-<<<<<<< HEAD
-<<<<<<< HEAD
-.Rproj.user
-.Rhistory
-.RData
-.Ruserdata
-=======
-*.rproj
->>>>>>> 7bd5f230eb0528dc951ee58f153c8dffdd5f24f5
-=======
 # History files
 .Rhistory
 .Rapp.history
@@ -30,7 +20,7 @@
 
 # RStudio files
 .Rproj.user/
-.Rproj
+*.Rproj
 
 # produced vignettes
 vignettes/*.html
@@ -58,4 +48,6 @@ po/*~
 
 # RStudio Connect folder
 rsconnect/
->>>>>>> origin/main
+
+# Local goals and planning notes
+/goal/
