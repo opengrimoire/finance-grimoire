@@ -63,7 +63,7 @@ describe("answers of the core", () => {
         filing: { cik: 1, accession: "a", form: "10-K", filed: "2026-01-01" },
         title: "Income",
         periods: [period],
-        rows: [{ label: "Sales", depth: 0, figures: [figure] }],
+        rows: [{ label: "Sales", depth: 0, total: false, figures: [figure] }],
       },
     ];
     expect(ANSWERS.reported_statements(statement(calculated), "answer")).toEqual(statement(calculated));

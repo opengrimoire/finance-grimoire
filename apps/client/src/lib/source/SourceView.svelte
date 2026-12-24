@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import X from "@lucide/svelte/icons/x";
   import { preferences, USUAL_PANEL_SHARE } from "$lib/app/preferences.svelte";
   import type { Backend } from "$lib/backend";
@@ -10,6 +9,8 @@
   import { widen } from "$lib/parts/motion";
   import { words } from "$lib/texts/index.svelte";
   import { originalAddress } from "./address";
+  import BackButton from "./BackButton.svelte";
+  import { sentenceOf } from "./sentence";
   import type { Checked, SourcePanel } from "./panel.svelte";
 
   interface Props {
@@ -22,9 +23,11 @@
     zoom: number;
     /** There is no room beside the page, so the panel covers it. */
     covers: boolean;
+    /** The way back is in the bar above the panel. */
+    hasBar: boolean;
   }
 
-  const { backend, panel, checked, space, zoom, covers }: Props = $props();
+  const { backend, panel, checked, space, zoom, covers, hasBar }: Props = $props();
 
   /** Smallest widths of the panel and of the page beside it, in pixels. */
   const LEAST = { panel: 380, page: 360 };
@@ -33,6 +36,8 @@
 
   /** Part of the width while the user moves the edge. */
   let dragged = $state<number>();
+  /** The pointer moved the edge. A press alone changes nothing. */
+  let hasMoved = false;
 
   const least = $derived((LEAST.panel * zoom * 100) / space);
   const most = $derived(Math.max(least, 100 - (LEAST.page * zoom * 100) / space));
@@ -45,7 +50,8 @@
   const source = $derived(figure.state === "reported" ? figure.source : undefined);
   const place = $derived(panel.place);
 
-  let failed = $state(false);
+  /** The number whose original did not open. The message goes away with the next number. */
+  let failedFor = $state.raw<Checked>();
 
   function layer(element: HTMLElement): () => void {
     return openLayer({
@@ -66,15 +72,18 @@
     if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragged = share;
+    hasMoved = false;
   }
 
   function onpointermove(event: PointerEvent & { currentTarget: HTMLElement }): void {
-    if (dragged !== undefined) dragged = shareAt(event, event.currentTarget);
+    if (dragged === undefined) return;
+    dragged = shareAt(event, event.currentTarget);
+    hasMoved = true;
   }
 
   function stop(): void {
     if (dragged === undefined) return;
-    void preferences.choosePanelShare(dragged);
+    if (hasMoved) void preferences.choosePanelShare(dragged);
     dragged = undefined;
   }
 
@@ -86,11 +95,12 @@
   }
 
   async function open(address: string): Promise<void> {
-    failed = false;
+    const opened = checked;
+    failedFor = undefined;
     try {
       await backend.openAddress(address);
     } catch (error) {
-      failed = true;
+      failedFor = opened;
       console.error(error);
     }
   }
@@ -124,26 +134,13 @@
   {/if}
   <div class="flex h-full flex-col" style:width="{width}px">
     <header class="flex items-start gap-2 px-4 pt-3 pb-3">
-      {#if covers}
-        <IconButton
-          label={t.back}
-          icon={ArrowLeft}
-          {@attach (button: HTMLButtonElement) => {
-            button.focus();
-          }}
-          onclick={() => {
-            panel.close();
-          }}
-        />
+      {#if covers && !hasBar}
+        <BackButton {panel} />
       {/if}
-      <div class="min-w-0 flex-1 select-text" aria-live="polite">
+      <div class="min-w-0 flex-1 select-text">
         <h2 class="pt-1 text-section font-semibold">{checked.label}</h2>
         <p class="tabular-nums">
-          {#if "value" in figure}
-            {words.format.exact(figure.value, figure.unit)}
-          {:else}
-            {words.t.reasons[figure.reason]}
-          {/if}
+          {sentenceOf(figure, words)}
         </p>
         <p class="text-note text-text-2">
           {words.format.period(figure.period)}{#if source}<span class="ml-3">
@@ -166,7 +163,12 @@
     </header>
     {#if place}
       <div class={["min-h-0 flex-1 px-4", dragged !== undefined && "pointer-events-none"]}>
-        <FilingPage address={backend.pageAddress(checked.company, place)} title={place.document} />
+        <FilingPage
+          address={backend.pageAddress(checked.company, place)}
+          title={place.document}
+          {zoom}
+          check={() => backend.checkPage(checked.company, place)}
+        />
       </div>
     {/if}
     {#if source}
@@ -174,7 +176,7 @@
         <Link href={originalAddress(source, source.place)} onopen={(address: string) => void open(address)}>
           {t.open}
         </Link>
-        {#if failed}<span role="status">{words.t.problems.address}</span>{/if}
+        {#if failedFor === checked}<span role="status">{words.t.problems.address}</span>{/if}
       </p>
     {/if}
   </div>

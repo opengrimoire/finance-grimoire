@@ -7,6 +7,8 @@ const MINUS = "\u2212";
 /** A dash for a value that is missing. */
 const DASH = "\u2013";
 const DAY = 24 * 60 * 60 * 1000;
+/** More digits than any number of the core has. */
+const MOST_DECIMALS = 28;
 
 /** What a unit measures. It decides the decimals and whether the scale of the table applies. */
 export type Measure = "money" | "per_share" | "shares" | "percent" | "ratio" | "days";
@@ -74,19 +76,33 @@ export function scaleOf(figures: readonly Figure[]): number {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
 }
 
-/** Returns the style of a row. A row has more decimals when a small number would look like zero. */
+/** Returns how many decimals a number needs until its first digit shows. */
+function decimalsToShow(value: Decimal): number {
+  const size = Math.abs(Number(value));
+  let decimals = 0;
+  // Half of the last place rounds up to one.
+  while (decimals < MOST_DECIMALS && size * 10 ** decimals < 0.5) decimals += 1;
+  return decimals;
+}
+
+/**
+ * Returns the style of a row, so that all its numbers have the same decimals. A small amount of money gets
+ * enough decimals not to look like zero, and a value per share keeps all that the company reported.
+ */
 export function rowStyle(figures: readonly Figure[], scale: number): Style {
-  const least = Math.max(
-    0,
-    ...figures.flatMap((figure) => {
-      const found = valueOf(figure);
-      if (!found || !isScaled(found.measure) || isZero(found.value)) return [];
-      const shown = shift(found.value, -scale);
-      if (Math.abs(Number(shown)) >= 0.5) return [];
-      return [Math.abs(Number(shown)) >= 0.05 ? 1 : 2];
-    }),
-  );
-  return least === 0 ? { scale } : { scale, decimals: least };
+  let most = 0;
+  let isPerShare = false;
+  for (const figure of figures) {
+    const found = valueOf(figure);
+    if (!found || isZero(found.value)) continue;
+    if (isScaled(found.measure)) most = Math.max(most, decimalsToShow(shift(found.value, -scale)));
+    if (found.measure !== "per_share") continue;
+    isPerShare = true;
+    const reported = figure.state === "reported" ? (found.value.split(".")[1]?.length ?? 0) : 0;
+    most = Math.max(most, reported, decimalsToShow(found.value));
+  }
+  const usual = isPerShare ? DECIMALS.per_share : DECIMALS.money;
+  return most <= usual ? { scale } : { scale, decimals: most };
 }
 
 /** Writes every number, unit, period and date in one language. */

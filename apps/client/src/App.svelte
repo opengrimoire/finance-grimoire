@@ -12,6 +12,8 @@
   import { returnFocus } from "$lib/parts/layers";
   import Popover from "$lib/parts/Popover.svelte";
   import { SourcePanel } from "$lib/source/panel.svelte";
+  import BackButton from "$lib/source/BackButton.svelte";
+  import { sentenceOf } from "$lib/source/sentence";
   import SourceView from "$lib/source/SourceView.svelte";
   import { words } from "$lib/texts/index.svelte";
 
@@ -45,6 +47,12 @@
   );
   const hasNavigation = $derived(width >= NAVIGATION_FITS * zoom);
   const covers = $derived(width < PANEL_FITS * zoom);
+  const isCovered = $derived(covers && panel.checked !== undefined);
+
+  // The menu would open again by itself when the window gets narrow later.
+  $effect(() => {
+    if (hasNavigation) isMenuOpen = false;
+  });
 
   async function change(move: () => void): Promise<void> {
     isMenuOpen = false;
@@ -61,7 +69,7 @@
     });
 
   function back(): void {
-    if (covers && panel.checked) panel.close();
+    if (isCovered) panel.close();
     else
       void change(() => {
         route.back();
@@ -100,15 +108,19 @@
   <div class="flex min-w-0 flex-1 flex-col">
     {#if !hasNavigation}
       <header class="px-3 py-1">
-        <IconButton
-          label={words.t.areas.menu}
-          icon={MenuIcon}
-          aria-expanded={isMenuOpen}
-          {@attach (button: HTMLButtonElement) => {
-            menuButton = button;
-          }}
-          onclick={() => (isMenuOpen = !isMenuOpen)}
-        />
+        {#if isCovered}
+          <BackButton {panel} />
+        {:else}
+          <IconButton
+            label={words.t.areas.menu}
+            icon={MenuIcon}
+            aria-expanded={isMenuOpen}
+            {@attach (button: HTMLButtonElement) => {
+              menuButton = button;
+            }}
+            onclick={() => (isMenuOpen = !isMenuOpen)}
+          />
+        {/if}
       </header>
       {#if isMenuOpen && menuButton}
         <Popover anchor={menuButton} label={words.t.areas.menu} onclose={() => (isMenuOpen = false)}>
@@ -117,12 +129,7 @@
       {/if}
     {/if}
     <div bind:clientWidth={space} class="relative flex min-h-0 flex-1">
-      <main
-        bind:this={main}
-        tabindex="-1"
-        inert={covers && panel.checked !== undefined}
-        class="min-w-0 flex-1 bg-surface outline-none"
-      >
+      <main bind:this={main} tabindex="-1" inert={isCovered} class="min-w-0 flex-1 bg-surface outline-none">
         {#if route.view.area === "companies"}
           <CompaniesPage
             {backend}
@@ -139,11 +146,24 @@
         {/if}
       </main>
       {#if panel.checked && space > 0}
-        <SourceView {backend} {panel} checked={panel.checked} {space} {zoom} {covers} />
+        <SourceView
+          {backend}
+          {panel}
+          checked={panel.checked}
+          {space}
+          {zoom}
+          {covers}
+          hasBar={!hasNavigation}
+        />
       {/if}
     </div>
   </div>
 </div>
+
+<!-- It is always here, because a screen reader ignores an area that appears together with its text. -->
+<p class="sr-only" aria-live="polite">
+  {#if panel.checked}{panel.checked.label}, {sentenceOf(panel.checked.figure, words)}{/if}
+</p>
 
 {#if areKeysOpen}
   <KeyList onclose={() => (areKeysOpen = false)} />

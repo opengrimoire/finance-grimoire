@@ -78,23 +78,9 @@ test("a hostile page can do nothing", async ({ page }) => {
 });
 
 test("each frame loads its page before it moves to the number", async ({ page }) => {
-  const addresses: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "debug") addresses.push(message.text());
-  });
-  await page.addInitScript(() => {
-    new MutationObserver((changes) => {
-      for (const { type, target, addedNodes } of changes) {
-        const changed = type === "attributes" ? [target] : [...addedNodes];
-        for (const element of changed.filter((node) => node instanceof Element)) {
-          // A new panel already contains its frame.
-          const frames = type === "attributes" ? [element] : [element, ...element.querySelectorAll("iframe")];
-          for (const frame of frames) {
-            if (frame instanceof HTMLIFrameElement) console.debug(new URL(frame.src).hash);
-          }
-        }
-      }
-    }).observe(document, { subtree: true, childList: true, attributeFilter: ["src"] });
+  const places: string[] = [];
+  page.on("framenavigated", (frame) => {
+    if (frame.parentFrame()) places.push(new URL(frame.url()).hash);
   });
   // The page of 2017 never arrives, so the user leaves it before it was painted.
   await page.route(`**/${SALES[1].document}`, () => undefined);
@@ -108,5 +94,30 @@ test("each frame loads its page before it moves to the number", async ({ page })
   await chooseFiling(page, SALES[0].period);
   await numberCell(page, SALES[0].shown).click();
   await expect(marked).toHaveText(SALES[0].shown);
-  expect(addresses).toEqual(["", "#f-76", "", "", "#f-76"]);
+  expect(places).toEqual(["", "#f-76", "", "#f-76"]);
+});
+
+test("a move to another number adds nothing to the history", async ({ page }) => {
+  await openCompany(page);
+  const entries = await page.evaluate(() => history.length);
+  await numberCell(page, SALES[0].shown).click();
+  const marked = markedNumber(page);
+  await expect(marked).toHaveText(SALES[0].shown);
+  for (let step = 0; step < 3; step += 1) {
+    await page.keyboard.press("ArrowDown");
+    const number = page.locator("td[aria-current=true]");
+    const shown = (await number.count()) === 0 ? "none" : ((await number.textContent())?.trim() ?? "none");
+    await expect(marked).toHaveText(shown);
+  }
+  expect(await page.evaluate(() => history.length)).toBe(entries);
+});
+
+test("a page that cannot be read has a sentence and still a link", async ({ page }) => {
+  await page.route(`**/${SALES[0].document}`, (route) => route.fulfill({ status: 404 }));
+  await openCompany(page);
+  await numberCell(page, SALES[0].shown).click();
+  const source = page.getByRole("complementary", { name: "Source" });
+  await expect(source).toContainText("This page cannot be read on this device.");
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(source.getByRole("link", { name: "Open at the SEC" })).toBeVisible();
 });

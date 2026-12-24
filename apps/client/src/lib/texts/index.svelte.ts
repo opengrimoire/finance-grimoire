@@ -16,7 +16,7 @@ export function systemLanguage(preferred: readonly string[] = navigator.language
 }
 
 /** The current language, with its texts and formats. A component that reads it follows a change. */
-class Words {
+export class Words {
   language = $state<Language>("en");
   readonly t: Texts = $derived(CATALOGS[this.language].texts);
   readonly format = $derived(new Format(CATALOGS[this.language].locale, this.t));

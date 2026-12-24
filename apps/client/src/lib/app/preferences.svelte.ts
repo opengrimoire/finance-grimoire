@@ -11,6 +11,7 @@ class Preferences {
   /** The choices are still there the next time. */
   kept = $state(true);
   #backend: Backend | undefined;
+  #saved = Promise.resolve();
 
   /** Reads the choices and applies them. The first start follows the language and theme of the system. */
   async load(backend: Backend): Promise<void> {
@@ -56,7 +57,13 @@ class Preferences {
     document.documentElement.lang = words.language;
   }
 
-  async #save(setting: Setting): Promise<void> {
+  /** Saves one choice after another, so an older one never replaces a newer one. */
+  #save(setting: Setting): Promise<void> {
+    this.#saved = this.#saved.then(() => this.#store(setting));
+    return this.#saved;
+  }
+
+  async #store(setting: Setting): Promise<void> {
     try {
       await this.#backend?.saveSetting(setting);
     } catch (error) {

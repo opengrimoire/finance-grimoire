@@ -19,6 +19,21 @@ const calculated = (value: string, unit: string): Figure => ({
   inputs: [],
 });
 
+const source = {
+  filing: { cik: 1, accession: "a", form: "10-K", filed: "2026-01-01" },
+  namespace: "us-gaap",
+  tag: "Revenues",
+  place: { kind: "statement", accession: "a", document: "a.htm", anchor: null },
+} as const;
+const reported = (value: string): Figure => ({
+  state: "reported",
+  value,
+  unit: "USD/shares",
+  period,
+  decimals: 2,
+  source,
+});
+
 describe("a power of ten", () => {
   it("moves the decimal point without rounding", () => {
     for (const [value, power, expected] of [
@@ -65,6 +80,18 @@ describe("a number in a table", () => {
     expect(states.map((figure) => english.plain(figure, { scale: 6 }))).toEqual(["", "", ""]);
   });
 
+  it("keeps the decimals that a company reports per share", () => {
+    const row = [reported("0.235"), reported("0.22"), calculated("0.2283333333", "USD/shares")];
+    expect(row.map((figure) => english.figure(figure, rowStyle(row, 6)))).toEqual([
+      "0.235",
+      "0.220",
+      "0.228",
+    ]);
+    const par = [reported("0.00001")];
+    expect(par.map((figure) => english.figure(figure, rowStyle(par, 6)))).toEqual(["0.00001"]);
+    expect(rowStyle([reported("7.4")], 6)).toEqual({ scale: 6 });
+  });
+
   it("is plain in a spreadsheet", () => {
     expect(spanish.plain(calculated("-1234567890", "USD"), { scale: 6 })).toBe("-1235");
   });
@@ -73,6 +100,8 @@ describe("a number in a table", () => {
     const row = [calculated("400000", "USD"), calculated("25000000", "USD")];
     expect(rowStyle(row, 6)).toEqual({ scale: 6, decimals: 1 });
     expect(row.map((figure) => english.figure(figure, rowStyle(row, 6)))).toEqual(["0.4", "25.0"]);
+    const small = [calculated("4000", "USD"), calculated("25000000", "USD")];
+    expect(small.map((figure) => english.figure(figure, rowStyle(small, 6)))).toEqual(["0.004", "25.000"]);
     expect(rowStyle([calculated("0", "USD"), calculated("-600000", "USD")], 6)).toEqual({ scale: 6 });
   });
 });
@@ -93,7 +122,9 @@ describe("words", () => {
   it("state the unit of a table once", () => {
     const figures = [calculated("1", "USD"), calculated("1", "USD/shares")];
     expect(english.tableUnit(figures, 6)).toBe("Millions of US dollars, except per share");
-    expect(spanish.tableUnit(figures, 6)).toBe("Millones de dólares estadounidenses, excepto por acción");
+    expect(spanish.tableUnit(figures, 6)).toBe(
+      "Millones de dólares estadounidenses, excepto datos por acción",
+    );
     expect(spanish.tableUnit([calculated("1", "USD"), calculated("1", "shares")], 0)).toBe(
       "Dólares estadounidenses y de acciones",
     );
@@ -131,12 +162,6 @@ describe("a period", () => {
 });
 
 it("a document in thousands is shown in thousands", () => {
-  const source = {
-    filing: { cik: 1, accession: "a", form: "10-K", filed: "2026-01-01" },
-    namespace: "us-gaap",
-    tag: "Revenues",
-    place: { kind: "statement", accession: "a", document: "a.htm", anchor: null },
-  } as const;
   const figure = (decimals: number | null): Figure => ({
     state: "reported",
     value: "1000",

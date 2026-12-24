@@ -100,12 +100,36 @@ test("copies one cell, a range and the table for a spreadsheet", async ({ page }
   await expect(page.locator("[aria-selected='true']")).toHaveCount(0);
 });
 
+test("copies the cell that has only the keyboard focus", async ({ page }) => {
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.locator("table [tabindex='0']").focus();
+  const shown = (await cell(page, 1, 40).innerText()).replace("\u2212", "-").replaceAll(",", "");
+  expect(await copy(page)).toBe(shown);
+});
+
+test("no period is cut at any width", async ({ page }) => {
+  for (const width of [1440, 1024, 777, 640, 480]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect(cell(page, 1, 40)).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        page.locator("table").evaluate((table: HTMLTableElement) => {
+          const row = [...(table.tBodies[0]?.rows[1]?.cells ?? [])].map((one) => one.getBoundingClientRect());
+          const edge = row[0]?.right ?? 0;
+          return row.slice(1).filter((one) => one.left < edge - 1 && one.right > edge + 1).length;
+        }),
+      )
+      .toBe(0);
+  }
+});
+
 test("the header and the labels stay in place, and the edges tell that there is more", async ({ page }) => {
   const head = page.locator("thead th").last();
   const label = cell(page, 9, 0);
   const place = await Promise.all([head.boundingBox(), label.boundingBox()]);
   await page.locator("table").evaluate((table) => table.parentElement?.scrollBy(-500, 100));
-  await expect(page.locator("div.pointer-events-none")).toHaveCount(2);
+  await expect(page.locator("div.pointer-events-none")).toHaveCount(3);
   const moved = await Promise.all([head.boundingBox(), label.boundingBox()]);
   expect(moved[0]?.y).toBe(place[0]?.y);
   expect(moved[1]?.x).toBe(place[1]?.x);

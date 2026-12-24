@@ -12,8 +12,12 @@ const companies = fileURLToPath(new URL("fixtures/companies", import.meta.url));
 const style = fileURLToPath(new URL("../../crates/fg-data/src/viewer_style.css", import.meta.url));
 const filingPolicy = readFileSync(new URL("src-tauri/filing-policy.txt", import.meta.url), "utf8").trim();
 
-/** The policy of the window in a release. Only the address of the filings is another one here. */
-const windowPolicy = Object.entries({ ...tauri.app.security.csp, "frame-src": "'self'" })
+/** The policy of the window in a release. Only the core and the filings have another address here. */
+const windowPolicy = Object.entries({
+  ...tauri.app.security.csp,
+  "connect-src": "'self'",
+  "frame-src": "'self'",
+})
   .map(([name, sources]) => `${name} ${sources}`)
   .join("; ");
 

@@ -127,36 +127,43 @@ fn fitting(
     )
 }
 
-/// Reads the size of the window without the density of the screen, and if it fills the screen.
-fn current(app: &AppHandle) -> tauri::Result<(LogicalSize<u32>, bool)> {
+/// Tells whether the window fills the screen.
+fn fills(app: &AppHandle) -> tauri::Result<bool> {
     let window = app
         .get_webview_window(MAIN)
         .ok_or(tauri::Error::WindowNotFound)?;
-    let size = window.inner_size()?.to_logical(window.scale_factor()?);
-    let fills = window.is_maximized()? || window.is_fullscreen()?;
-    Ok((size, fills))
+    Ok(window.is_maximized()? || window.is_fullscreen()?)
+}
+
+/// Reads the size of the window without the density of the screen. A window that fills the screen or is
+/// minimized has no size of its own. Windows reports zero for a minimized one.
+fn free_size(app: &AppHandle) -> tauri::Result<Option<LogicalSize<u32>>> {
+    let window = app
+        .get_webview_window(MAIN)
+        .ok_or(tauri::Error::WindowNotFound)?;
+    if fills(app)? || window.is_minimized()? {
+        return Ok(None);
+    }
+    let size: LogicalSize<u32> = window.inner_size()?.to_logical(window.scale_factor()?);
+    Ok((size.width > 0 && size.height > 0).then_some(size))
 }
 
 fn remember(app: &AppHandle) {
-    if let Ok((size, false)) = current(app) {
+    if let Ok(Some(size)) = free_size(app) {
         app.state::<FreeSize>().set(size);
     }
 }
 
 /// Stores the size of the window when it closes. A size that is lost is not worth a message.
 fn save(app: &AppHandle) {
-    let Ok((now, maximized)) = current(app) else {
+    remember(app);
+    let Some(size) = app.state::<FreeSize>().get() else {
         return;
-    };
-    let size = if maximized {
-        app.state::<FreeSize>().get().unwrap_or(now)
-    } else {
-        now
     };
     let setting = Setting::Window(WindowSize {
         width: size.width,
         height: size.height,
-        maximized,
+        maximized: fills(app).unwrap_or(false),
     });
     let data = app.state::<UserData>();
     if let Err(error) = tauri::async_runtime::block_on(data.save(setting)) {

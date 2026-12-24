@@ -20,6 +20,8 @@ export const tauriBackend: Backend = {
   filings: (company) => ask("filings", ANSWERS.filings, { company }),
   reportedStatements: (company, statement) =>
     ask("reported_statements", ANSWERS.reported_statements, { company, statement }),
+  checkPage: (company, { accession, document }) =>
+    ask("check_page", nothing, { company, accession, document }),
   preferences: () => ask("preferences", ANSWERS.preferences),
   saveSetting: (setting) => ask("save_setting", nothing, { setting }),
   showWindow: () => ask("show_window", nothing),

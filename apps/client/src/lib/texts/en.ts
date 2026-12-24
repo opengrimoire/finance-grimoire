@@ -26,6 +26,15 @@ export const en = {
     meaningless: "n/m",
     notApplicable: "n/a",
   },
+  /** The same as `periods` above a column, where the room is small. */
+  columnPeriods: {
+    quarter: "Quarter to",
+    half: "6 months to",
+    nineMonths: "9 months to",
+    year: "Year to",
+    other: "Period to",
+    moment: "At",
+  },
   /** What a screen reader says for the short sign of a state. */
   spokenStates: {
     missing: "Missing",
@@ -64,6 +73,7 @@ export const en = {
     balance: "Balance sheet",
     cash_flow: "Cash flow",
     none: "This company has no filing on this device.",
+    notInFiling: "This filing does not have this statement.",
   },
   source: {
     label: "Source",
@@ -84,19 +94,19 @@ export const en = {
     language: "Language",
     languages: { en: "English", es: "Español" },
     keyboard: "Keyboard",
-    showKeys: "List of keys",
+    showKeys: "Keyboard shortcuts",
     notKept: "Your choices cannot be stored. They work until you close the app.",
   },
   keys: {
-    title: "Keys",
+    title: "Keyboard shortcuts",
     close: "Close",
     move: "Move in a table",
     check: "Check a number",
     choose: "Choose several cells",
     copy: "Copy the chosen cells",
-    escape: "Close the top layer, then the source",
+    escape: "Close the menu or the source panel",
     back: "Back",
-    list: "List of keys",
+    list: "Keyboard shortcuts",
     names: {
       arrows: "Arrows",
       enter: "Enter",
@@ -110,6 +120,7 @@ export const en = {
   problems: {
     data: "The data on this device cannot be read.",
     address: "The browser did not open.",
+    page: "This page cannot be read on this device. The link below opens the original.",
     retry: "Try again",
   },
   preparing: "Preparing the table",

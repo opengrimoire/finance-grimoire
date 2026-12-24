@@ -83,7 +83,7 @@
     {onkeydown}
   >
     <span id="{id}-value" class="truncate">{options[chosen]?.label ?? ""}</span>
-    <ChevronDown size={14} class="shrink-0 text-text-2" />
+    <ChevronDown size="0.875rem" class="shrink-0 text-text-2" />
   </button>
 </div>
 
@@ -114,7 +114,7 @@
           }}
         >
           <span class="w-4 shrink-0 text-accent">
-            {#if index === chosen}<Check size={14} />{/if}
+            {#if index === chosen}<Check size="0.875rem" />{/if}
           </span>
           {option.label}
         </li>

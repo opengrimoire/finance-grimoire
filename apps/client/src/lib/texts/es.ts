@@ -7,7 +7,7 @@ export const es: Texts = {
     table: (scale, currency, has) => {
       const many = { 0: "", 3: "Miles de ", 6: "Millones de ", 9: "Miles de millones de " }[scale] ?? "";
       const what = currency + (has.shares ? " y de acciones" : "");
-      const line = many + what + (has.perShare ? ", excepto por acción" : "");
+      const line = many + what + (has.perShare ? ", excepto datos por acción" : "");
       return line.charAt(0).toUpperCase() + line.slice(1);
     },
     perShare: (currency) => `${currency} por acción`,
@@ -17,16 +17,24 @@ export const es: Texts = {
   },
   large: { 6: "millones", 9: "mil millones", 12: "billones" },
   periods: {
-    quarter: "Trimestre al",
-    half: "6 meses al",
-    nineMonths: "9 meses al",
-    year: "Año al",
-    other: "Periodo al",
+    quarter: "Trimestre terminado el",
+    half: "6 meses terminados el",
+    nineMonths: "9 meses terminados el",
+    year: "Año terminado el",
+    other: "Periodo terminado el",
     moment: "Al",
   },
   states: {
     meaningless: "n/s",
     notApplicable: "n/a",
+  },
+  columnPeriods: {
+    quarter: "Trimestre",
+    half: "6 meses",
+    nineMonths: "9 meses",
+    year: "Año",
+    other: "Periodo",
+    moment: "Al",
   },
   spokenStates: {
     missing: "Sin dato",
@@ -35,15 +43,14 @@ export const es: Texts = {
   },
   reasons: {
     not_reported: "El documento no tiene un número para esta línea y este periodo.",
-    negative_base:
-      "El número de abajo de la división es negativo o casi cero, así que el resultado no tiene significado.",
+    negative_base: "El divisor es negativo o casi cero, así que el resultado no tiene significado.",
     no_such_item: "La empresa no tiene este tipo de partida.",
   },
   areas: {
     label: "Áreas",
     companies: "Empresas",
     compare: "Comparar",
-    planned: "Previsto",
+    planned: "Planeado",
     portfolios: "Portafolios",
     market: "Mercado",
     projects: "Proyectos",
@@ -61,11 +68,12 @@ export const es: Texts = {
   },
   statements: {
     label: "Estado financiero",
-    filing: "Informe",
+    filing: "Reporte",
     income: "Estado de resultados",
     balance: "Estado de situación financiera",
     cash_flow: "Flujos de efectivo",
-    none: "Esta empresa no tiene informes en este dispositivo.",
+    none: "Esta empresa no tiene reportes en este dispositivo.",
+    notInFiling: "Este reporte no tiene este estado financiero.",
   },
   source: {
     label: "Fuente",
@@ -76,8 +84,8 @@ export const es: Texts = {
     filed: (form, date) => `${form}, presentado el ${date}`,
     places: {
       matched:
-        "Este informe no marca sus números. La aplicación encontró este por su línea, periodo y valor.",
-      later: "El informe original no marca este número. Este es un informe posterior con el mismo número.",
+        "Este reporte no marca sus números. La aplicación encontró este número por su línea, periodo y valor.",
+      later: "El reporte original no marca este número. Este es un reporte posterior con el mismo número.",
       statement: "No se conoce el lugar exacto del número. Este es el documento que lo tiene.",
     },
   },
@@ -87,23 +95,23 @@ export const es: Texts = {
     language: "Idioma",
     languages: { en: "English", es: "Español" },
     keyboard: "Teclado",
-    showKeys: "Lista de teclas",
+    showKeys: "Atajos de teclado",
     notKept: "Tus preferencias no se pueden guardar. Funcionan hasta que cierres la aplicación.",
   },
   keys: {
-    title: "Teclas",
+    title: "Atajos de teclado",
     close: "Cerrar",
     move: "Moverse en una tabla",
     check: "Revisar un número",
     choose: "Elegir varias celdas",
     copy: "Copiar las celdas elegidas",
-    escape: "Cerrar la capa superior y después la fuente",
+    escape: "Cerrar el menú o el panel del documento",
     back: "Volver",
-    list: "Lista de teclas",
+    list: "Atajos de teclado",
     names: {
       arrows: "Flechas",
-      enter: "Intro",
-      shift: "Mayús",
+      enter: "Enter",
+      shift: "Shift",
       control: "Ctrl",
       alt: "Alt",
       left: "Izquierda",
@@ -113,6 +121,7 @@ export const es: Texts = {
   problems: {
     data: "No se pueden leer los datos de este dispositivo.",
     address: "El navegador no se abrió.",
+    page: "No se puede leer esta página en este dispositivo. El enlace de abajo abre el original.",
     retry: "Intentar de nuevo",
   },
   preparing: "Preparando la tabla",

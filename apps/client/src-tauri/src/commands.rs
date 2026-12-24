@@ -154,6 +154,31 @@ pub fn reported_statements(
     read_statements(&library, &company, statement)
 }
 
+/// Tells whether the page of a filing can be read. The frame that shows it cannot tell.
+#[tauri::command(async)]
+pub fn check_page(
+    library: State<'_, Library>,
+    company: String,
+    accession: String,
+    document: String,
+) -> Result<(), CommandError> {
+    find_page(&library, &company, &accession, &document)
+}
+
+fn find_page(
+    library: &Library,
+    company: &str,
+    accession: &str,
+    document: &str,
+) -> Result<(), CommandError> {
+    library
+        .company(company)
+        .ok_or_else(|| CommandError::UnknownCompany(company.to_owned()))?
+        .read_page(accession, document)
+        .map(|_| ())
+        .map_err(|error| CommandError::Unreadable(error.to_string()))
+}
+
 fn read_filings(library: &Library, company: &str) -> Result<Vec<Filing>, CommandError> {
     let folder = library
         .company(company)
@@ -266,6 +291,18 @@ mod tests {
             }
         }
         assert!(marked > 400, "{marked}");
+    }
+
+    #[test]
+    fn a_page_that_cannot_be_read_is_an_error() {
+        let library = library();
+        let filing = &read_filings(&library, "aapl").expect("filings")[0];
+        let main = &filing.documents[0].name;
+        assert!(find_page(&library, "aapl", &filing.accession, main).is_ok());
+        for document in ["none.htm", "../facts.parquet"] {
+            let error = find_page(&library, "aapl", &filing.accession, document);
+            assert!(matches!(error, Err(CommandError::Unreadable(_))));
+        }
     }
 
     /// Apple shows this line without a number. Every other empty place would be a lost number.

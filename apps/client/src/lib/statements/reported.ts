@@ -17,14 +17,15 @@ export function reportedTable(statement: ReportedStatement, texts: Texts, format
   return {
     columns: statement.periods.toReversed().map((period) => ({
       key: keyOf(period),
-      over: texts.periods[lengthOf(period)],
+      over: texts.columnPeriods[lengthOf(period)],
       name: format.date(period.end),
     })),
     // A statement can have the same words in two lines, so the position names the line.
-    rows: statement.rows.map(({ label, depth, figures }, index) => ({
+    rows: statement.rows.map(({ label, depth, total, figures }, index) => ({
       key: String(index),
       label,
       depth,
+      total,
       figures: figures.toReversed(),
     })),
     scale: scaleOf(statement.rows.flatMap((row) => row.figures)),

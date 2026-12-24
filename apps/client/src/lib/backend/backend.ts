@@ -9,6 +9,8 @@ export interface Backend {
   reportedStatements(company: string, statement: StatementName): Promise<readonly ReportedStatement[]>;
   /** Returns the address of the page that shows a number, at the number if its place is known. */
   pageAddress(company: string, place: Place): string;
+  /** Fails if the page that shows a number cannot be read. A frame does not tell this. */
+  checkPage(company: string, place: Place): Promise<void>;
   preferences(): Promise<Preferences>;
   saveSetting(setting: Setting): Promise<void>;
   /** Shows the window. It is hidden until the interface has the right colors and texts. */

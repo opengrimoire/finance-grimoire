@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { tick, untrack } from "svelte";
+  import { tick } from "svelte";
   import type { Figure } from "$lib/backend";
   import Amount from "$lib/figure/Amount.svelte";
   import { rowStyle } from "$lib/format/format";
   import { words } from "$lib/texts/index.svelte";
+  import { labelWidthFor } from "./fit";
   import { isInRange, moveInGrid, type Position, rangeOf, toTabSeparated } from "./grid";
   import type { Cell, Column, Row } from "./table";
 
@@ -28,10 +29,16 @@
   const id = $props.id();
   let scroller = $state<HTMLElement>();
   let table = $state<HTMLTableElement>();
+  let block = $state<HTMLElement>();
   let labelWidth = $state(0);
+  /** All periods have the same width, or their own until it is measured. */
+  let columnWidth = $state<number>();
   let headHeight = $state(0);
   let before = $state(false);
   let after = $state(false);
+  let below = $state(false);
+  /** Space that the scroll bars take. An engine with floating scroll bars has none. */
+  let bars = $state.raw({ right: 0, bottom: 0 });
 
   /** The cell that has the focus, or gets it with the Tab key. A label has no column. */
   let active = $state.raw<{ row: string; column?: string | undefined }>();
@@ -146,7 +153,9 @@
     if (found) oncheck(found.cell, found.figure);
   }
 
+  /** Without a selection of text, a browser may send the event to the page and not to the focused cell. */
   function oncopy(event: ClipboardEvent): void {
+    if (table?.contains(document.activeElement) !== true || event.defaultPrevented) return;
     if (getSelection()?.isCollapsed === false || !event.clipboardData) return;
     event.preventDefault();
     event.clipboardData.setData("text/plain", copied());
@@ -172,6 +181,29 @@
     if (!scroller) return;
     before = scroller.scrollLeft > 1;
     after = scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1;
+    below = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1;
+    bars = {
+      right: scroller.offsetWidth - scroller.clientWidth,
+      bottom: scroller.offsetHeight - scroller.clientHeight,
+    };
+  }
+
+  /** Gives the periods one width and the labels the rest, so that no period is cut. */
+  function fit(): void {
+    const heads = table?.tHead?.rows[0]?.cells;
+    if (!scroller || !block || !heads) return;
+    const widths = [...heads].slice(1).map((head) => Math.ceil(head.getBoundingClientRect().width));
+    const width = Math.max(0, ...widths);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const bar = scroller.offsetWidth - scroller.clientWidth;
+    columnWidth = width;
+    labelWidth = labelWidthFor(block.clientWidth - bar, width, widths.length, rem);
+  }
+
+  function revealMarked(): void {
+    const row = rows.findIndex(({ key }) => key === marked?.row);
+    const column = columns.findIndex(({ key }) => key === marked?.column);
+    if (row !== -1 && column !== -1) reveal({ row, column: column + 1 });
   }
 
   // The newest period is at the right, so the table opens there and stays there when its space changes.
@@ -179,17 +211,20 @@
   $effect(() => {
     const element = scroller;
     if (!element || !table || periods === "") return;
-    element.scrollLeft = element.scrollWidth;
-    measure();
+    fit();
+    // The new widths apply before the browser paints.
+    void tick().then(() => {
+      element.scrollLeft = element.scrollWidth;
+      measure();
+    });
     const observer = new ResizeObserver(() => {
-      if (!after) element.scrollLeft = element.scrollWidth;
-      const cell = untrack(() => marked);
-      if (cell) {
-        const row = rows.findIndex(({ key }) => key === cell.row);
-        const column = columns.findIndex(({ key }) => key === cell.column);
-        if (row !== -1 && column !== -1) reveal({ row, column: column + 1 });
-      }
-      void tick().then(measure);
+      const wasAtEnd = !after;
+      fit();
+      void tick().then(() => {
+        if (wasAtEnd) element.scrollLeft = element.scrollWidth;
+        revealMarked();
+        measure();
+      });
     });
     observer.observe(element);
     observer.observe(table);
@@ -213,34 +248,40 @@
   }
 </script>
 
-<div class="@container flex min-h-0 min-w-0 flex-col">
+<svelte:document {oncopy} />
+
+<!-- The text of the labels is in line with the title above. Only the band under the pointer is wider. -->
+<div bind:this={block} class="-ml-2 flex min-h-0 min-w-0 flex-col">
   {#if unit !== ""}
-    <p id="{id}-unit" class="pb-2 text-note text-text-2">{unit}</p>
+    <p id="{id}-unit" class="pb-2 pl-2 text-note text-text-2">{unit}</p>
   {/if}
   <div class="relative flex min-h-0 w-fit max-w-full flex-col">
-    <div bind:this={scroller} class="min-h-0 overflow-auto overscroll-x-contain" onscroll={measure}>
+    <div
+      bind:this={scroller}
+      class="min-h-0 snap-x snap-mandatory overflow-auto overscroll-x-contain pb-4"
+      style:scroll-padding-left="{labelWidth}px"
+      onscroll={measure}
+    >
       <table
         bind:this={table}
         role="grid"
         aria-label={label}
         aria-describedby={unit === "" ? undefined : `${id}-unit`}
         aria-multiselectable="true"
+        style:--labels={labelWidth === 0 ? undefined : `${String(labelWidth)}px`}
         class="w-max border-separate border-spacing-0 text-body tabular-nums"
         {onkeydown}
         {onmousedown}
         {onclick}
-        {oncopy}
       >
         <thead bind:offsetHeight={headHeight}>
           <tr>
-            <td
-              bind:offsetWidth={labelWidth}
-              class="sticky top-0 left-0 z-20 border-b border-rule-strong bg-surface"
-            ></td>
+            <td class="sticky top-0 left-0 z-20 border-b border-rule-strong bg-surface"></td>
             {#each columns as column (column.key)}
               <th
                 scope="col"
-                class="sticky top-0 z-10 min-w-22 border-b border-rule-strong bg-surface px-2 pb-1 text-right align-bottom font-normal whitespace-nowrap text-text-2"
+                style:min-width={columnWidth === undefined ? undefined : `${String(columnWidth)}px`}
+                class="sticky top-0 z-10 min-w-22 snap-start border-b border-rule-strong bg-surface px-2 pb-1 text-right align-bottom font-normal whitespace-nowrap text-text-2"
               >
                 {#if column.over !== undefined}<span class="block text-note">{column.over}</span>{/if}
                 {column.name}
@@ -256,11 +297,12 @@
                 scope="row"
                 tabindex={at.row === index && at.column === 0 ? 0 : -1}
                 aria-selected={range && isInRange({ row: index, column: 0 }, range) ? true : undefined}
-                style:padding-left="{row.depth}rem"
+                style:padding-left="{row.depth + 0.5}rem"
                 style:box-shadow={edges({ row: index, column: 0 })}
                 class={[
-                  "sticky left-0 z-10 h-row w-80 max-w-[min(24rem,45cqw)] min-w-40 bg-surface py-1 pr-4 text-left align-bottom -outline-offset-2 group-hover:bg-hover",
-                  row.total === true || headings[index] === true ? "font-semibold" : "font-normal",
+                  "sticky left-0 z-10 h-row w-(--labels) max-w-(--labels) min-w-(--labels) bg-surface py-1 pr-4 text-left align-bottom -outline-offset-2 group-hover:bg-hover",
+                  row.total === true ? "font-semibold" : "font-normal",
+                  headings[index] === true && "text-text-2",
                   range && isInRange({ row: index, column: 0 }, range) && "bg-hover",
                   edge,
                 ]}
@@ -282,8 +324,13 @@
                     aria-selected={isChosen ? true : undefined}
                     style:box-shadow={isMarked ? "inset 0 -2px 0 var(--color-rule-strong)" : edges(position)}
                     class={[
-                      "h-row cursor-pointer px-2 py-1 text-right align-bottom whitespace-nowrap -outline-offset-2 decoration-1 underline-offset-3 hover:underline",
-                      isMarked ? "bg-marker" : ["group-hover:bg-hover", isChosen && "bg-hover"],
+                      "h-row cursor-pointer px-2 py-1 text-right align-bottom whitespace-nowrap -outline-offset-2",
+                      isMarked
+                        ? "bg-marker"
+                        : [
+                            "decoration-1 underline-offset-3 group-hover:bg-hover hover:underline",
+                            isChosen && "bg-hover",
+                          ],
                       row.total === true && "font-semibold",
                       edge,
                     ]}
@@ -305,7 +352,14 @@
     {/if}
     {#if after}
       <div
-        class="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-linear-to-l from-surface to-transparent"
+        class="pointer-events-none absolute inset-y-0 z-10 w-6 bg-linear-to-l from-surface to-transparent"
+        style:right="{bars.right}px"
+      ></div>
+    {/if}
+    {#if below}
+      <div
+        class="pointer-events-none absolute inset-x-0 z-20 h-6 bg-linear-to-t from-surface to-transparent"
+        style:bottom="{bars.bottom}px"
       ></div>
     {/if}
   </div>

@@ -38,6 +38,7 @@ pub fn run() -> tauri::Result<()> {
             commands::companies,
             commands::filings,
             commands::reported_statements,
+            commands::check_page,
             commands::preferences,
             commands::save_setting,
             commands::show_window,

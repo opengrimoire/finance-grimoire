@@ -9,7 +9,7 @@ export async function openCompany(page: Page): Promise<void> {
 
 /** Shows another annual report of the company. `period` is its last day, as the interface writes it. */
 export async function chooseFiling(page: Page, period: string): Promise<void> {
-  await page.getByRole("combobox", { name: /Filing|Informe/u }).click();
+  await page.getByRole("combobox", { name: /Filing|Reporte/u }).click();
   await page.getByRole("option", { name: period }).click();
 }
 

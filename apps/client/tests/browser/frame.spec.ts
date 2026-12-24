@@ -56,6 +56,7 @@ test("a number opens its source beside the table, and the keyboard goes on", asy
   const source = page.getByRole("complementary", { name: "Source" });
   await expect(source).toContainText("478,834,000,000 US dollars");
   await expect(source).toContainText("10-K, filed 3 Nov 2026");
+  await expect(page.locator("p[aria-live]")).toHaveText("Net sales, 478,834,000,000 US dollars");
   await expect(markedNumber(page)).toHaveText(SALES);
   await expect(cell).toHaveCSS("background-color", MARKER);
   await expect(cell).toBeFocused();
@@ -116,7 +117,7 @@ test("without room, the panel covers the page and has a way back", async ({ page
   await openCompany(page);
   await numberCell(page, SALES).click();
   const source = page.getByRole("complementary", { name: "Source" });
-  const back = source.getByRole("button", { name: "Back to the table" });
+  const back = page.getByRole("button", { name: "Back to the table" });
   await expect(back).toBeFocused();
   await expect(markedNumber(page)).toBeInViewport();
   await expect.poll(async () => (await source.boundingBox())?.width).toBe(NARROW.width);
@@ -133,6 +134,29 @@ test("without room, the panel covers the page and has a way back", async ({ page
   await expect(numberCell(page, SALES)).toHaveCSS("background-color", MARKER);
 });
 
+test("the menu does not come back after the window was wide", async ({ page }) => {
+  await page.setViewportSize(NARROW);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Menu" }).click();
+  await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
+  await page.setViewportSize(WIDE);
+  await expect(page.getByRole("button", { name: "Menu" })).toHaveCount(0);
+  await page.setViewportSize(NARROW);
+  await expect(page.getByRole("button", { name: "Menu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
+});
+
+test("the lists keep the keyboard while another table is prepared", async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await openCompany(page);
+  const statement = page.getByRole("combobox", { name: "Statement" });
+  await statement.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("grid", { name: "Balance sheet" })).toBeVisible();
+  await expect(statement).toBeFocused();
+});
+
 test("the menu, the way back and the list of keys work without a mouse", async ({ page }) => {
   await page.setViewportSize(NARROW);
   await openCompany(page);
@@ -142,7 +166,7 @@ test("the menu, the way back and the list of keys work without a mouse", async (
   await page.keyboard.press("Alt+ArrowLeft");
   await expect(page.getByRole("grid")).toBeVisible();
   await page.keyboard.press("?");
-  const keys = page.getByRole("dialog", { name: "Keys" });
+  const keys = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(keys).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(keys).toHaveCount(0);

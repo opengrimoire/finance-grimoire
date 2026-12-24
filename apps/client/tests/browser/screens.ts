@@ -13,6 +13,14 @@ async function check(page: Page, value: string): Promise<void> {
   await markedNumber(page).waitFor();
 }
 
+/** Doubles the size of text, as the settings of a system can do. */
+async function enlargeText(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    // This event comes before the app starts.
+    document.addEventListener("readystatechange", () => (document.documentElement.style.fontSize = "200%"));
+  });
+}
+
 async function openSettings(page: Page): Promise<void> {
   const menu = page.getByRole("button", { name: /^Men/u });
   if (await menu.isVisible()) await menu.click();
@@ -35,6 +43,21 @@ export const SCREENS: readonly Screen[] = [
       await openCompany(page);
       await chooseFiling(page, "2017");
       await check(page, "229,234");
+    },
+  },
+  {
+    name: "large-text",
+    open: async (page: Page): Promise<void> => {
+      await enlargeText(page);
+      await openCompany(page);
+    },
+  },
+  {
+    name: "large-text-source",
+    open: async (page: Page): Promise<void> => {
+      await enlargeText(page);
+      await openCompany(page);
+      await check(page, "478,834");
     },
   },
   { name: "settings", open: openSettings },

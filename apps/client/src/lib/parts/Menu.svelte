@@ -77,7 +77,7 @@
     open = true;
   }}
 >
-  {label}<ChevronDown size={14} class="shrink-0" />
+  {label}<ChevronDown size="0.875rem" class="shrink-0" />
 </Button>
 
 {#if open && button}

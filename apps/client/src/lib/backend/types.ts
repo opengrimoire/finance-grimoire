@@ -81,7 +81,7 @@ const reportedStatement = object({
   filing: filingKey,
   title: string,
   periods: array(period),
-  rows: array(object({ label: string, depth: integer, figures: array(figure) })),
+  rows: array(object({ label: string, depth: integer, total: boolean, figures: array(figure) })),
 });
 
 const filing = object({

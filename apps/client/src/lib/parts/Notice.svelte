@@ -14,7 +14,7 @@
 
 <div role="status" class="flex flex-wrap items-center gap-x-4 gap-y-2">
   <p class="flex max-w-prose items-start gap-2">
-    <TriangleAlert size={16} class="mt-0.5 shrink-0 text-caution" />
+    <TriangleAlert size="1rem" class="mt-0.5 shrink-0 text-caution" />
     <span>{@render children()}</span>
   </p>
   {@render action?.()}

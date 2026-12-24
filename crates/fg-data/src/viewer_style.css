@@ -30,3 +30,20 @@ body {
 :target:not([id^="x-"], table) * {
   background-color: transparent !important;
 }
+
+/* A page is often wider than the panel. The scroll bars are always visible, so that the user sees it. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background-color: #f2f4f2;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid #f2f4f2;
+  border-radius: 6px;
+  background-color: #78837a;
+}
+
+::-webkit-scrollbar-corner {
+  background-color: #f2f4f2;
+}

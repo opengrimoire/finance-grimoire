@@ -28,6 +28,10 @@ export const fixtureBackend: Backend = {
   filings: (company) => read(`${company}/filings`, ANSWERS.filings),
   reportedStatements: (company, statement) => read(`${company}/${statement}`, ANSWERS.reported_statements),
   pageAddress: (company, place) => pageAddress("/filing/", company, place),
+  checkPage: async (company, place) => {
+    const { status } = await fetch(pageAddress("/filing/", company, place));
+    if (status !== 200) throw new Error(`The page has the status ${String(status)}`);
+  },
   preferences: () => Promise.resolve(choices()),
   saveSetting: ({ name, value }) => {
     localStorage.setItem(CHOICES, JSON.stringify({ ...choices(), [name]: value }));
