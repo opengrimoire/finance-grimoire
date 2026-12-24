@@ -32,7 +32,7 @@ Good data does not replace judgment. The app helps users build and test their ow
 1. Investment analysis of public companies and portfolios.
 2. Later: accounting for people and private companies. This data is more sensitive and has more variables.
 
-**Decided first version:** about 20 US companies with statements, ratios, one forecast, charts and export. **Proposed:** leave out valuation ratios at first, because they need share prices.
+**Decided first version:** about 20 US companies with statements, ratios, one forecast, charts and export. The ratios include valuation ratios, which need share prices.
 
 **Intended capabilities.** None of these exist yet:
 
@@ -90,7 +90,7 @@ Data that is public to read is not always free to redistribute. Read the current
 | Banco de México | Rates, inflation, exchange rates | Free API with a user token | Allowed if the source and its web address are cited |
 | INEGI | Mexican national statistics | Free API | Allowed with credit to INEGI. Known from search summaries. |
 | FRED | US and world macroeconomic series | Free API with a key | Its API terms appear to forbid caching and redistribution. Prefer the original publisher of each series. |
-| Share prices | Daily prices and volume | **Decided for now:** each user's device downloads its own copy. **Open:** which providers. | No source with confirmed redistribution rights. The long-term goal is to depend less on third parties. |
+| Share prices | Daily prices and volume | **Decided for now:** each user's device downloads its own copy. **Open:** which providers. See [Share prices](#share-prices). | No source with confirmed redistribution rights. The long-term goal is to depend less on third parties. |
 
 Rules:
 
@@ -103,12 +103,11 @@ Rules:
 
 ### Mexican filings
 
-**Decided:** the project extracts these filings from the CNBV and shares them with users. This includes the numbers and the text that the company wrote.
+**Decided:** the project extracts these filings from the CNBV and shares them with users. This includes the numbers and the text that the company wrote. Images are a separate, optional download. In one tested filing of 14.7 MB, images were 73% of the size, and the rest compressed to about 0.4 MB.
 
 **Proposed:**
 
 - Keep all text that has content. Drop only empty fields and visual formatting. Do not guess which text is useless.
-- Share images as a separate, optional download. In one tested filing of 14.7 MB, images were 73% of the size, and the rest compressed to about 0.4 MB.
 - Show the filing inside the app and highlight the number there. The CNBV page of a filing opens from a plain link, but it only offers a zip file with raw XBRL.
 - Store the CNBV link and the hash of the original file, so that anyone can compare the shared copy with the original.
 
@@ -116,6 +115,18 @@ This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.h
 
 - **In favor:** the protection of a database does not extend to its data (Ley Federal del Derecho de Autor, article 107). The securities registry is public, and issuers must publish their reports (Ley del Mercado de Valores, articles 70 and 104).
 - **Remaining risk:** whoever makes a non-original database has exclusive use of it for 5 years (Ley Federal del Derecho de Autor, article 108). Text and images can have their own copyright, so they have less legal support than the numbers. The project has not found reuse terms for the CNBV portal.
+
+### Share prices
+
+**Proposed:** start with Alpha Vantage, and each user adds their own free key. The key is optional: without it, the user types a price by hand and everything else works.
+
+Terms and plans read in December 2026:
+
+- **Alpha Vantage:** the free plan allows 25 requests per day. It gives full weekly and monthly history, but only the latest 100 days of daily prices. The terms allow personal, non-commercial use only, which excludes people who work for advisors, banks, brokers or insurers. They do not mention local storage.
+- **EODHD:** the free plan gives 20 calls per day and 1 year of history. Non-professionals can store the data, but the terms are unclear about apps that display it.
+- **Do not use:** Tiingo (its free plan forbids storage), Twelve Data (its free plan forbids display) and Yahoo (its terms forbid automated collection).
+
+Do not calculate a valuation ratio from a price that is adjusted for dividends. Use the real closing price, with share counts or earnings per share on the same split basis.
 
 ## Architecture
 
@@ -140,15 +151,24 @@ This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.h
 - Return finished results or reduced chart points to the phone, not whole files. Keep a small cache of the companies that the user follows. `ChatLiveRead` in Ganbaru is an example of a live read.
 - Make sync much simpler than in Ganbaru: one person's devices, with no shared spaces. Do not adopt its sync engine. Evaluate its pairing, transport and chat provider crates for reuse.
 
+**Decided econometrics:** all models are built into the app. The user never installs R, Python or anything else to run them.
+
 **Proposed languages, by where the code runs:**
 
-- **App core: Rust.** It covers parsing, storage, ratios, valuation, portfolios and common statistics. It is the only option here that runs well on every target device.
+- **App core: Rust.** It covers parsing, storage, ratios, valuation, portfolios, common statistics and the main forecasts. It is the only option here that runs well on every target device.
+- **Advanced econometrics: R inside the app.** [webR](https://github.com/r-wasm/webr) is R compiled to WebAssembly, so the app can ship it with fixed package versions. A phone asks the desktop for the results.
 - **Data pipeline: Python is allowed.** It runs on maintainer machines, not on user devices. XBRL processing uses Arelle (Apache 2.0) instead of a new parser. OCR is only for documents without structured data.
 - **R and Python as references.** Tests compare Rust results with established R and Python packages.
-- **R and Python as plugins.** Desktop users can run them for advanced models. The core never needs them.
+- **R and Python as plugins.** Desktop users can run their own analyses with them. No built-in feature needs them.
 - **C only through existing libraries** with maintained Rust bindings.
 
 Rust has strong linear algebra and optimization crates, but its econometrics crates are young. Do not depend on one without checking its results, maintainers and use.
+
+webR was tested in Node in December 2026. ARIMA, GARCH, VAR and panel models ran in less than 1 second each, after a start of about 3 seconds. With the packages for these models, it adds about 100 MB to the app. Before it becomes decided:
+
+- Test it inside Tauri on Linux and Windows, without an internet connection.
+- Compare its results with normal R.
+- Resolve the licenses of `numDeriv` and `rbibutils`. They are GPL-2 only, which can conflict with AGPL 3.0, and `fixest`, `fGarch` and `plm` need them.
 
 **Proposed charts:** Svelte with D3 for scales, layout and interaction. Draw dense series on canvas or WebGL, because one SVG element per point is slow. Reduce points to the screen resolution before drawing.
 
