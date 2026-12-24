@@ -37,10 +37,11 @@ pub fn ask_new(question: &str) -> Result<Zeroizing<String>, SigningError> {
 fn type_hidden(question: &str) -> io::Result<Zeroizing<String>> {
     eprint!("{question}: ");
     io::stderr().flush()?;
-    let hidden = terminal::hide()?;
     let mut line = Zeroizing::new(String::new());
-    let length = io::stdin().lock().read_line(&mut line)?;
-    drop(hidden);
+    let length = {
+        let _hidden = terminal::hide()?;
+        io::stdin().lock().read_line(&mut line)?
+    };
     eprintln!();
     if length == 0 {
         return Err(io::ErrorKind::UnexpectedEof.into());
