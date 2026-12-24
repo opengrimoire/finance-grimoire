@@ -10,6 +10,7 @@ use fg_data::company::{Company, CompanyError, Filing};
 use fg_data::index::{Index, IndexError, StandardStatement, Summary};
 use fg_data::library::Library;
 use fg_data::rows::RowError;
+use fg_data::sections::Section;
 use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
 use fg_updates::downloads::{CompanyStatus, Downloads};
 use fg_updates::updates::{ListState, Problem};
@@ -311,26 +312,56 @@ pub async fn page_part(
     document: String,
     anchor: Option<String>,
 ) -> Result<usize, CommandError> {
-    let (library, pages, id) = (
-        library.inner().clone(),
-        pages.inner().clone(),
-        company.clone(),
-    );
-    let job = move || {
+    let id = company.clone();
+    let job = move |library: &Library, pages: &Pages| {
         find_part(
-            &pages,
-            &library,
+            pages,
+            library,
             &id,
             &accession,
             &document,
             anchor.as_deref(),
         )
     };
-    let found = tauri::async_runtime::spawn_blocking(job)
+    read_page(&library, &pages, &downloads, &company, job).await
+}
+
+/// Finds the sections of a document in its table of contents. A document without one has none.
+///
+/// # Errors
+///
+/// Fails if the page is not there or cannot be read.
+#[tauri::command]
+pub async fn page_sections(
+    library: State<'_, Library>,
+    pages: State<'_, Pages>,
+    downloads: State<'_, Downloads>,
+    company: String,
+    accession: String,
+    document: String,
+) -> Result<Vec<Section>, CommandError> {
+    let id = company.clone();
+    let job = move |library: &Library, pages: &Pages| {
+        let page = pages.find(library, &id, &accession, &document)?;
+        Ok(page.sections())
+    };
+    read_page(&library, &pages, &downloads, &company, job).await
+}
+
+/// Runs a job that reads a page, without holding up the window. A damaged file is downloaded again.
+async fn read_page<T: Send + 'static>(
+    library: &Library,
+    pages: &Pages,
+    downloads: &Downloads,
+    company: &str,
+    job: impl FnOnce(&Library, &Pages) -> Result<T, CommandError> + Send + 'static,
+) -> Result<T, CommandError> {
+    let (library, pages) = (library.clone(), pages.clone());
+    let found = tauri::async_runtime::spawn_blocking(move || job(&library, &pages))
         .await
         .map_err(|error| CommandError::Unreadable(error.to_string()))?;
     if let Err(CommandError::Unreadable(_)) = &found {
-        repair(&downloads, &company).await;
+        repair(downloads, company).await;
     }
     found
 }
@@ -575,23 +606,31 @@ mod tests {
         let library = library();
         for company in library.companies().expect("companies") {
             let mut pages: BTreeMap<String, BTreeMap<&str, Vec<String>>> = BTreeMap::new();
+            let mut sections = BTreeMap::new();
             for filing in read_filings(&library, &company).expect("filings") {
                 for document in filing.documents {
                     let parts = Pages::default()
                         .find(&library, &company, &filing.accession, &document.name)
                         .expect("a page");
+                    let name = format!("{}/{}", filing.accession, document.name);
+                    let found = parts.sections();
+                    for Section { place, .. } in &found {
+                        assert!(parts.part_of(place).is_some(), "{name} has no {place}");
+                    }
+                    sections.insert(name.clone(), found);
                     let render = |language| {
                         (0..parts.count())
                             .filter_map(|part| parts.render(part, language, ""))
                             .collect()
                     };
                     pages.insert(
-                        format!("{}/{}", filing.accession, document.name),
+                        name,
                         [("en", render(Language::En)), ("es", render(Language::Es))].into(),
                     );
                 }
             }
             check_large(&format!("{company}/pages"), &pages);
+            check(&format!("{company}/sections"), &sections);
         }
     }
 
@@ -599,40 +638,31 @@ mod tests {
     #[test]
     fn the_recorded_answers_are_current() {
         let library = library();
-        let mut answers = vec![
-            (
-                "companies".to_owned(),
-                serde_json::to_string(&companies_in_every_step(&library)),
-            ),
-            ("list".to_owned(), serde_json::to_string(&good_list())),
-        ];
+        check("companies", &companies_in_every_step(&library));
+        check("list", &good_list());
         for company in library.companies().expect("companies") {
             let filings = read_filings(&library, &company).expect("filings");
-            answers.push((
-                format!("{company}/filings"),
-                serde_json::to_string(&filings),
-            ));
+            check(&format!("{company}/filings"), &filings);
         }
         for statement in Statement::ALL {
             let shown = read_statements(&library, "aapl", statement).expect("a statement");
-            answers.push((
-                format!("aapl/{}", statement.name()),
-                serde_json::to_string(&shown),
-            ));
+            check(&format!("aapl/{}", statement.name()), &shown);
         }
-        for (name, answer) in answers {
-            let path = fixtures().join("answers").join(format!("{name}.json"));
-            let answer = answer.expect("JSON") + "\n";
-            if is_updating() {
-                fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
-                fs::write(&path, &answer).expect("the answer is written");
-            }
-            let recorded = fs::read_to_string(&path).expect("a recorded answer");
-            assert!(
-                recorded == answer,
-                "{name} changed. Set {UPDATE_VARIABLE}=1 to record it again."
-            );
+    }
+
+    /// Compares a small answer with the recorded one.
+    fn check(name: &str, answer: &impl Serialize) {
+        let path = fixtures().join("answers").join(format!("{name}.json"));
+        let answer = serde_json::to_string(answer).expect("JSON") + "\n";
+        if is_updating() {
+            fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+            fs::write(&path, &answer).expect("the answer is written");
         }
+        let recorded = fs::read_to_string(&path).expect("a recorded answer");
+        assert!(
+            recorded == answer,
+            "{name} changed. Set {UPDATE_VARIABLE}=1 to record it again."
+        );
     }
 
     #[test]

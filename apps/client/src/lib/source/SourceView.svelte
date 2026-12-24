@@ -7,7 +7,6 @@
   import Button from "$lib/parts/Button.svelte";
   import IconButton from "$lib/parts/IconButton.svelte";
   import { openLayer } from "$lib/parts/layers";
-  import Link from "$lib/parts/Link.svelte";
   import { widen } from "$lib/parts/motion";
   import Notice from "$lib/parts/Notice.svelte";
   import { words } from "$lib/texts/index.svelte";
@@ -16,6 +15,7 @@
   import BackButton from "./BackButton.svelte";
   import Formula from "./Formula.svelte";
   import { labelOf, sentenceOf, writtenAs } from "./sentence";
+  import OriginalLink from "./OriginalLink.svelte";
   import Trail from "./Trail.svelte";
   import type { Checked, SourcePanel } from "./panel.svelte";
 
@@ -74,9 +74,6 @@
     figure !== undefined && "versions" in figure && (figure.versions.length > 0 || figure.notes.length > 0),
   );
 
-  /** The number whose original did not open. The message goes away with the next number. */
-  let failedFor = $state.raw<Figure>();
-
   function layer(element: HTMLElement): () => void {
     return openLayer({
       elements: [element],
@@ -133,17 +130,6 @@
     if (event.altKey || !Object.hasOwn(steps, event.key)) return;
     event.preventDefault();
     void preferences.choosePanelShare(limit(steps[event.key as keyof typeof steps]));
-  }
-
-  async function open(address: string): Promise<void> {
-    const opened = figure;
-    failedFor = undefined;
-    try {
-      await backend.openAddress(address);
-    } catch (error) {
-      failedFor = opened;
-      console.error(error);
-    }
   }
 </script>
 
@@ -242,10 +228,7 @@
     {/if}
     {#if original !== undefined}
       <p class="flex gap-4 px-4 py-2 text-note">
-        <Link href={original} onopen={(address: string) => void open(address)}>
-          {t.open}
-        </Link>
-        {#if failedFor === figure}<span role="status">{words.t.problems.address}</span>{/if}
+        <OriginalLink {backend} address={original} />
       </p>
     {/if}
   </div>

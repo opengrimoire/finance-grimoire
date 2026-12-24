@@ -35,3 +35,10 @@ export function numberCell(page: Page, value: string): Locator {
 export function markedNumber(page: Page): Locator {
   return page.locator("iframe").contentFrame().locator(":target");
 }
+
+/** Opens the list of the filings of a company. */
+export async function openFilings(page: Page, name: string): Promise<void> {
+  await openCompany(page, name);
+  await page.getByRole("tab", { name: /Filings|Reportes/u }).click();
+  await page.locator("[data-filing]").first().waitFor();
+}

@@ -257,3 +257,33 @@ fn every_page_is_cut_without_a_loss() {
     }
     assert!(places > 100_000, "{places}");
 }
+
+/// Main documents whose table of contents has no links: older ones of Disney and Exxon Mobil, and those that
+/// only lead to another document.
+const WITHOUT_SECTIONS: usize = 60;
+
+#[test]
+#[ignore = "needs the published files"]
+fn a_filing_with_a_linked_table_of_contents_has_sections() {
+    let device = Device::new("sections");
+    let mut without = Vec::new();
+    for id in device.library.companies().expect("companies") {
+        let read = |company: &Company| {
+            for filing in company.filings() {
+                let name = &filing.documents.first().expect("a document").name;
+                let page = company.read_page(&filing.accession, name).expect("a page");
+                let parts = Parts::new(page);
+                let sections = parts.sections();
+                for section in &sections {
+                    let place = &section.place;
+                    assert!(parts.part_of(place).is_some(), "{name} has no {place}");
+                }
+                if sections.is_empty() {
+                    without.push(format!("{id} {} {} {name}", filing.form, filing.filed));
+                }
+            }
+        };
+        device.library.read(&id, read).expect("a company");
+    }
+    assert!(without.len() <= WITHOUT_SECTIONS, "{without:#?}");
+}

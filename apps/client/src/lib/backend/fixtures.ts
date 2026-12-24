@@ -118,6 +118,12 @@ export const fixtureBackend: Backend = {
     const part = ANSWERS.page_part(await answer.json(), document);
     return pageAddress(PAGES, company, place, { part, language });
   },
+  pageSections: async (company, accession, document) => {
+    const name = `${accession}/${document}`;
+    const all = await read(`${company}/sections`, (value) => value);
+    const found = typeof all === "object" && all !== null ? (Reflect.get(all, name) as unknown) : undefined;
+    return ANSWERS.page_sections(found, name);
+  },
   preferences: () => Promise.resolve(choices()),
   saveSetting: ({ name, value }) => {
     localStorage.setItem(CHOICES, JSON.stringify({ ...choices(), [name]: value }));

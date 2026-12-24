@@ -94,7 +94,7 @@
 
   function back(): void {
     if (isCovered) panel.close();
-    else
+    else if (companyPage?.back() !== true)
       void change(() => {
         route.back();
       });
@@ -194,6 +194,7 @@
               {choices}
               company={route.view.company}
               status={statusOf(route.view.company)}
+              {zoom}
             />
           {/key}
         {:else}

@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::ops::Range;
 
+use crate::sections::{Section, sections};
+use crate::tags::{Tag, Tags, attributes, name_of, plain};
 use crate::user::Language;
 
 /// Size from which a part can end, in bytes.
@@ -75,15 +77,6 @@ struct Cut {
     open: Vec<Range<usize>>,
 }
 
-/// A tag of a clean page.
-#[derive(Debug)]
-struct Tag<'a> {
-    name: &'a str,
-    is_end: bool,
-    range: Range<usize>,
-    text: &'a str,
-}
-
 impl Parts {
     /// Cuts a clean page, as the pipeline wrote it.
     #[must_use]
@@ -115,6 +108,12 @@ impl Parts {
     #[must_use]
     pub fn part_of(&self, place: &str) -> Option<usize> {
         self.places.get(place).copied()
+    }
+
+    /// Finds the sections of the whole document in its table of contents.
+    #[must_use]
+    pub fn sections(&self) -> Vec<Section> {
+        sections(&self.page)
     }
 
     /// Returns a part as it is in the clean page. The parts together are the whole body.
@@ -305,72 +304,6 @@ fn push_without_name(out: &mut String, tag: &str) {
         }
     }
     out.push('>');
-}
-
-/// Goes through the tags of a clean page. Its text and its values have no `<`, its values have no quotes, and
-/// it has no comments.
-struct Tags<'a> {
-    page: &'a str,
-    rest: Range<usize>,
-}
-
-impl<'a> Tags<'a> {
-    const fn new(page: &'a str, rest: Range<usize>) -> Self {
-        Self { page, rest }
-    }
-}
-
-impl<'a> Iterator for Tags<'a> {
-    type Item = Tag<'a>;
-
-    fn next(&mut self) -> Option<Tag<'a>> {
-        let start = self.rest.start + self.page[self.rest.clone()].find('<')?;
-        let mut is_quoted = false;
-        let length = self.page.as_bytes()[start..self.rest.end]
-            .iter()
-            .position(|&byte| {
-                is_quoted ^= byte == b'"';
-                byte == b'>' && !is_quoted
-            })?;
-        let end = start + length + 1;
-        self.rest.start = end;
-        let is_end = self.page.as_bytes()[start + 1] == b'/';
-        Some(Tag {
-            name: name_of(&self.page[start + 1 + usize::from(is_end)..end]),
-            is_end,
-            range: start..end,
-            text: &self.page[start..end],
-        })
-    }
-}
-
-fn name_of(tag: &str) -> &str {
-    let end = tag.find(|letter: char| !letter.is_ascii_alphanumeric());
-    &tag[..end.unwrap_or(tag.len())]
-}
-
-/// Lists the attributes of a tag. Each value is a range of the page.
-fn attributes<'a>(tag: &Tag<'a>) -> impl Iterator<Item = (&'a str, Range<usize>)> + use<'a> {
-    let (text, offset) = (tag.text, tag.range.start);
-    let mut at = 1 + tag.name.len();
-    std::iter::from_fn(move || {
-        let name = at + text[at..].find("=\"")?;
-        let start = name + 2;
-        let end = start + text[start..].find('"')?;
-        let found = (text[at..name].trim(), offset + start..offset + end);
-        at = end + 1;
-        Some(found)
-    })
-}
-
-/// Reads the value of an attribute as the engine does.
-fn plain(value: &str) -> String {
-    value
-        .replace("&quot;", "\"")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&nbsp;", "\u{a0}")
-        .replace("&amp;", "&")
 }
 
 #[cfg(test)]

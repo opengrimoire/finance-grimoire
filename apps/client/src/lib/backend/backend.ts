@@ -9,6 +9,7 @@ import type {
   Place,
   Preferences,
   ReportedStatement,
+  Section,
   Setting,
   StandardStatement,
   StatementName,
@@ -46,6 +47,8 @@ export interface Backend {
    * its place is known. This fails if the page cannot be read, because a frame does not tell it.
    */
   pageAddress(company: string, place: Place, language: Language): Promise<string>;
+  /** Finds the sections of a document in its table of contents. Not every document has one. */
+  pageSections(company: string, accession: string, document: string): Promise<readonly Section[]>;
   preferences(): Promise<Preferences>;
   saveSetting(setting: Setting): Promise<void>;
   /** Shows the window. It is hidden until the interface has the right colors and texts. */

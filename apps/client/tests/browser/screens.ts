@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { chooseFiling, markedNumber, numberCell, openCompany, openReported } from "./company";
+import { chooseFiling, markedNumber, numberCell, openCompany, openFilings, openReported } from "./company";
 import { putList } from "./list";
 
 /** A state of the interface that is worth looking at. */
@@ -130,6 +130,20 @@ export const SCREENS: readonly Screen[] = [
       await openReported(page);
       await chooseFiling(page, "2017");
       await check(page, "229,234");
+    },
+  },
+  {
+    name: "filings",
+    open: async (page: Page): Promise<void> => {
+      await openFilings(page, "Netflix");
+    },
+  },
+  {
+    name: "filing",
+    open: async (page: Page): Promise<void> => {
+      await openFilings(page, "Apple");
+      await page.locator("[data-filing]").first().click();
+      await page.locator("iframe").contentFrame().locator("table").first().waitFor();
     },
   },
   {

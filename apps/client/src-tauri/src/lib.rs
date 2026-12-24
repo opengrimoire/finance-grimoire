@@ -94,6 +94,7 @@ pub fn run() -> tauri::Result<()> {
             commands::filings,
             commands::reported_statements,
             commands::page_part,
+            commands::page_sections,
             commands::preferences,
             commands::save_setting,
             commands::show_window,

@@ -216,6 +216,13 @@ const filing = object({
   documents: array(object({ name: string, type: string, url: string, sha256: string, size: integer })),
 });
 
+const section = object({
+  /** Name in the table of contents, in the words of the company. */
+  label: string,
+  /** Name of the place in the page where the section starts. */
+  place: string,
+});
+
 /** Why the app could not get new data. */
 const PROBLEMS = [
   "no_source",
@@ -304,6 +311,7 @@ export const ANSWERS = {
   reported_statements: array(reportedStatement),
   recent_companies: array(id),
   page_part: integer,
+  page_sections: array(section),
   summary: nullable(summary),
   statement: standardStatement,
   figure: nullable(figure),
@@ -320,4 +328,5 @@ export type StandardStatement = Infer<typeof standardStatement>;
 export type Heading = Infer<typeof heading>;
 export type Summary = Infer<typeof summary>;
 export type ReportedStatement = Infer<typeof reportedStatement>;
+export type Section = Infer<typeof section>;
 export type Filing = Infer<typeof filing>;

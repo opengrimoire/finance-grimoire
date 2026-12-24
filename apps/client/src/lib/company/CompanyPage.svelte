@@ -1,9 +1,10 @@
 <script lang="ts">
-  import type { Backend, CompanyStatus } from "$lib/backend";
+  import type { Backend, CompanyStatus, Place } from "$lib/backend";
   import Tabs from "$lib/parts/Tabs.svelte";
   import type { SourcePanel } from "$lib/source/panel.svelte";
   import { words } from "$lib/texts/index.svelte";
   import { type Choices, type TabName, TABS } from "./choices.svelte";
+  import Filings from "./Filings.svelte";
   import { nameOf } from "./search";
   import Statements from "./Statements.svelte";
 
@@ -14,15 +15,20 @@
     company: string;
     /** What the core says about the company, or nothing until it answers. */
     status: CompanyStatus | undefined;
+    /** Size of a `rem` compared with the usual 16 px. */
+    zoom: number;
   }
 
-  const { backend, panel, choices, company, status }: Props = $props();
+  const { backend, panel, choices, company, status, zoom }: Props = $props();
 
   /** Tabs that have something to show. The others keep their place. */
-  const READY: ReadonlySet<TabName> = new Set<TabName>(["statements"]);
+  const READY: ReadonlySet<TabName> = new Set<TabName>(["statements", "filings"]);
   const CONTENT = "company-content";
 
   let tabs = $state<ReturnType<typeof Tabs>>();
+  let filings = $state<ReturnType<typeof Filings>>();
+  /** What the user reads of a filing. It stays while another tab is open. */
+  let read = $state.raw<Place>();
 
   const t = $derived(words.t.company);
   const profile = $derived(status?.profile);
@@ -30,6 +36,13 @@
   /** Chooses a tab by its position and moves the keyboard to it. */
   export function chooseTab(position: number): void {
     tabs?.choose(position);
+  }
+
+  /** Goes one step back inside the page. Returns whether there was one. */
+  export function back(): boolean {
+    if (!filings || !read) return false;
+    filings.close();
+    return true;
   }
 </script>
 
@@ -66,6 +79,10 @@
     aria-label={t.tabs[choices.tab]}
     class="flex min-h-0 flex-1 flex-col gap-4"
   >
-    <Statements {backend} {panel} {choices} {company} used={status?.used ?? 0} />
+    {#if choices.tab === "filings"}
+      <Filings bind:this={filings} bind:place={read} {backend} {company} {zoom} used={status?.used ?? 0} />
+    {:else}
+      <Statements {backend} {panel} {choices} {company} used={status?.used ?? 0} />
+    {/if}
   </div>
 </div>

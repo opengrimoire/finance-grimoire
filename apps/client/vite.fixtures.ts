@@ -77,8 +77,9 @@ const servePart: Connect.NextHandleFunction = (request, response) => {
     refuse(response);
     return;
   }
-  const place = ` id="${decodeURIComponent(search.slice(1))}"`;
-  const part = parts.findIndex((content) => content.includes(place));
+  const place = decodeURIComponent(search.slice(1));
+  const marks = [` id="${place}"`, ` name="${place}"`];
+  const part = parts.findIndex((content) => marks.some((mark) => content.includes(mark)));
   response.setHeader("Content-Type", "application/json");
   response.end(JSON.stringify(Math.max(part, 0) + 1));
 };

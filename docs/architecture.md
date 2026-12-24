@@ -160,6 +160,8 @@ A filing can have 9 MB, and an engine needs seconds to lay it out. The window do
 - The published files have whole pages. The cuts are not stored, so a later version can cut in another way.
 - The two documents that were read last stay in memory.
 
+The sections of a filing come from its own table of contents (`crates/fg-data/src/sections.rs`), in the words of the company. The app does not guess sections from titles. About one filing in 15 has no table of contents with links, so it opens without a list of sections.
+
 ## Data between devices
 
 **Decided:**

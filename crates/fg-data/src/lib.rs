@@ -10,4 +10,6 @@ pub mod pages;
 pub mod parts;
 pub mod rows;
 pub mod rules;
+pub mod sections;
+mod tags;
 pub mod user;

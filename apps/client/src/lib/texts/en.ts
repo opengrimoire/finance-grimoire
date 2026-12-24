@@ -227,6 +227,28 @@ export const en = {
     none: "This company has no filing on this device.",
     notInFiling: "This filing does not have this statement.",
   },
+  filings: {
+    label: "Filings",
+    form: "Report",
+    period: "Period to",
+    filed: "Filed",
+    /** Names of the forms of the regulator. A form without one shows only its code. */
+    forms: {
+      "10-K": "Annual report",
+      "10-K/A": "Annual report, amended",
+      "10-Q": "Quarterly report",
+      "10-Q/A": "Quarterly report, amended",
+    },
+    all: "All filings",
+    dates: (period: string, filed: string): string => `Period to ${period}, filed ${filed}`,
+    /** What a screen reader says for the link of a filing. */
+    openOf: (form: string, period: string): string => `Open at the SEC, ${form}, ${period}`,
+    document: "Document",
+    main: "Main document",
+    exhibit: (number: string): string => `Exhibit ${number}`,
+    sections: "Sections",
+    start: "Start of the document",
+  },
   source: {
     label: "Source",
     close: "Close",
