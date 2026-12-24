@@ -109,6 +109,16 @@ export class SourcePanel {
     this.#show(undefined);
   }
 
+  /**
+   * Closes the panel because the content behind it is new.
+   *
+   * @param table - Name of the table that shows now, if there is one.
+   */
+  renew(table: string | undefined): void {
+    if (table !== undefined && this.cellIn(table)) this.close();
+    else this.clear();
+  }
+
   #move(next: Checked | undefined): void {
     clearTimeout(this.#timer);
     // The page of the last step stays until the next number has one.

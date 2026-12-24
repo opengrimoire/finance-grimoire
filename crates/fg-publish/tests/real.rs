@@ -378,7 +378,7 @@ fn the_marked_place_of_a_number_shows_the_same_number() {
         let (facts, lines) = device.library.read(id, read).expect("a company");
         let (facts, lines) = (facts.expect("facts"), lines.expect("lines"));
         let standard = device.calculate(id);
-        let reported = reported_statements(&facts, &lines);
+        let reported = reported_statements(&device.rules.splits, id, &facts, &lines);
         let has_number = |figure: &&Figure| figure.number().is_some();
         let standard: Vec<&Figure> = standard
             .columns

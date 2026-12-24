@@ -154,7 +154,8 @@ impl Scene {
     }
 
     pub fn source_without_server(&self, root: Vec<u8>) -> Source {
-        let nowhere = "page = \"https://a.invalid/\"\nreleases = \"https://a.invalid/\"\n";
+        let nowhere =
+            "page = \"https://a.invalid/\"\nreleases = \"https://a.invalid/\"\ndownloads = []\n";
         Source::new(root, Addresses::parse(nowhere).expect("addresses")).expect("a source")
     }
 
@@ -168,13 +169,13 @@ impl Scene {
 }
 
 pub fn web() -> Web {
-    Web::new(WebSettings {
+    let settings = WebSettings {
         loopback: true,
         connect: Duration::from_secs(5),
         silence: Duration::from_secs(5),
         ..WebSettings::default()
-    })
-    .expect("a client")
+    };
+    Web::new(settings, &["127.0.0.1"]).expect("a client")
 }
 
 fn copy(from: &Path, to: &Path) {

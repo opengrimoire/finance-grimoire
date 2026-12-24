@@ -173,7 +173,7 @@ The settings show the version, the address of the data source, every host that t
 - `apps/client/vite.licenses.ts` collects the licenses when the interface is built. It reads the crates that are linked into the app for the target system, and the npm packages in `dependencies`. So a package that ships belongs in `dependencies`, and a build tool belongs in `devDependencies`.
 - The texts are in a separate file that loads only when the user opens the list.
 - A few crates have no license file. The app shows the name of their license and their address.
-- The hosts come from the settings of the data source (`Source::hosts`), so the sentence cannot differ from what the app does.
+- The hosts come from `data/source.toml` (`Source::hosts`). The app follows a redirect only to one of them or to a host below one of them, so the sentence cannot differ from what the app does. If GitHub sends downloads to a host with another name, the app needs a new release.
 
 ## Data between devices
 

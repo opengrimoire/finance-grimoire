@@ -60,11 +60,11 @@
       ]);
       return { statement: asked.statement, chosen: asked.chosen, filings: listed, content };
     },
-    (answer) => {
-      ({ filings } = answer);
-      if (answer.chosen === undefined) newest = answer.content?.filing.accession;
-      // The files behind the number are new ones.
-      if (answer.content && panel.cellIn(idOf(answer.content, answer.statement))) panel.close();
+    (next) => {
+      panel.renew(next?.content ? idOf(next.content, next.statement) : undefined);
+      if (!next) return;
+      ({ filings } = next);
+      if (next.chosen === undefined) newest = next.content?.filing.accession;
     },
   );
   const answer = $derived(latest.answer);

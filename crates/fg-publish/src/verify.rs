@@ -71,7 +71,8 @@ impl Public {
             loopback: source.is_test(),
             ..WebSettings::default()
         };
-        let web = Web::new(settings).map_err(|error| VerifyError::Client(error.to_string()))?;
+        let web = Web::new(settings, &source.hosts())
+            .map_err(|error| VerifyError::Client(error.to_string()))?;
         Ok(Self { source, web })
     }
 

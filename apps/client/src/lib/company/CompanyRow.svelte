@@ -1,11 +1,12 @@
 <script lang="ts">
-  import type { CompanyStatus, Figure, Problem } from "$lib/backend";
+  import type { CompanyStatus, Figure } from "$lib/backend";
   import type { Brief, Companies } from "$lib/data/companies.svelte";
-  import { canGiveUp, canRetry } from "$lib/data/notice";
   import CheckButton from "$lib/figure/CheckButton.svelte";
   import type { Style } from "$lib/format/format";
   import Button from "$lib/parts/Button.svelte";
   import { words } from "$lib/texts/index.svelte";
+  import { actionsOf, failureOf, isActive, progressOf } from "./download";
+  import Progress from "./Progress.svelte";
   import { nameOf } from "./search";
 
   interface Props {
@@ -29,67 +30,28 @@
   const texts = $derived(words.t.companies);
   const name = $derived(nameOf(company));
   const profile = $derived(company.profile);
-  const isActive = $derived(step.name === "waiting" || step.name === "downloading");
   const summary = $derived(brief === undefined || brief === "broken" ? undefined : brief.summary);
-  const failure = $derived.by(() => {
-    if (brief === "broken") return words.t.problems.data;
-    if (step.name !== "failed") return "";
-    const { problem } = step;
-    const own: Partial<Record<Problem, string>> = texts.problems;
-    if (problem === "expired") return words.t.list.expired(undefined);
-    return own[problem] ?? words.t.list[problem];
-  });
-  const note = $derived.by(() => {
-    if (step.name === "waiting") return texts.waiting;
-    if (step.name === "downloading")
-      return texts.progress(words.format.size(company.done), words.format.size(company.size));
-    // The row itself starts the download, so it needs no button for it.
-    if (step.name === "idle" && !company.ready) return texts.download(words.format.size(company.size));
-    return "";
-  });
-  const actions = $derived.by(() => {
-    const cancelling = { label: texts.cancel, run: cancel };
-    if (isActive) return [cancelling];
-    if (step.name === "failed") {
-      const retrying = { label: words.t.problems.retry, run: download };
-      return [
-        ...(canRetry(step.problem) ? [retrying] : []),
-        ...(canGiveUp(step.problem) ? [cancelling] : []),
-      ];
-    }
-    const isOld = company.ready && company.size > 0;
-    return isOld ? [{ label: texts.update(words.format.size(company.size)), run: download }] : [];
-  });
+  const failure = $derived(brief === "broken" ? words.t.problems.data : failureOf(company));
+  // The row itself starts the download, so it needs no button for it.
+  const note = $derived(
+    step.name === "idle" && !company.ready
+      ? texts.download(words.format.size(company.size))
+      : progressOf(company),
+  );
+  const actions = $derived(actionsOf(company, companies));
 
   let opener = $state<HTMLButtonElement>();
 
-  function download(): void {
-    companies.download(company.id);
-  }
-
-  function cancel(): void {
-    companies.cancel(company.id);
-  }
-
   function open(): void {
     if (company.ready) onopen();
-    else if (!isActive) download();
+    else if (!isActive(company)) companies.download(company.id);
   }
 </script>
 
 {#snippet state()}
   <span id="{id}-note" class="mr-2 text-text-2 tabular-nums last:mr-0">{note}</span>
   {#if step.name === "downloading"}
-    <div
-      role="progressbar"
-      aria-label={name}
-      aria-valuemin={0}
-      aria-valuemax={company.size}
-      aria-valuenow={company.done}
-      class="mr-2 h-1 w-20 bg-rule @max-3xl:hidden"
-    >
-      <div class="h-full bg-accent" style:width="{(100 * company.done) / Math.max(1, company.size)}%"></div>
-    </div>
+    <div class="mr-2 @max-3xl:hidden"><Progress {company} /></div>
   {/if}
   {#each actions as action (action.label)}
     <div class="relative last:-mr-3">
@@ -122,7 +84,7 @@
       bind:this={opener}
       type="button"
       data-column="name"
-      aria-disabled={(!company.ready && isActive) || undefined}
+      aria-disabled={(!company.ready && isActive(company)) || undefined}
       aria-describedby={note === "" ? undefined : `${id}-note`}
       class="flex min-h-control w-full items-center px-2 py-1 text-left -outline-offset-2 after:absolute after:inset-0"
       onclick={open}

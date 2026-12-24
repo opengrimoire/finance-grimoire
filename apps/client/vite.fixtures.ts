@@ -81,7 +81,7 @@ const servePart: Connect.NextHandleFunction = (request, response) => {
   const marks = [` id="${place}"`, ` name="${place}"`];
   const part = parts.findIndex((content) => marks.some((mark) => content.includes(mark)));
   response.setHeader("Content-Type", "application/json");
-  response.end(JSON.stringify(Math.max(part, 0) + 1));
+  response.end(JSON.stringify({ part: Math.max(part, 0) + 1, lost: place !== "" && part === -1 }));
 };
 
 /** Serves the recorded numbers of a company. */

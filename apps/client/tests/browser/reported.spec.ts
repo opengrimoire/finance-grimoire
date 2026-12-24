@@ -28,18 +28,26 @@ test("a filing has the title, the lines and the periods of the company", async (
 });
 
 test("a number of a filing leads to other filings that give another one", async ({ page }) => {
-  await openWords(page, "Netflix");
+  await openWords(page, "Apple");
+  await choose(page, "Statement", "Cash flow");
   await page.getByRole("combobox", { name: "Filing" }).click();
-  await page.getByRole("option", { name: /^Annual report, .*2025/u }).click();
-  await expect(title(page, "CONSOLIDATED STATEMENTS OF OPERATIONS")).toBeVisible();
-  const line = page.getByRole("row", { name: /^Diluted/u }).first();
-  await line
-    .getByRole("gridcell", { name: /^1\.98/u })
-    .first()
-    .click();
+  await page.getByRole("option", { name: /^Annual report, .*2017/u }).click();
+  await page.getByRole("gridcell", { name: /^63,598/u }).click();
   await expect(panel(page)).toContainText("Other filings give another number:");
   await panel(page).getByRole("listitem").getByRole("button").click();
+  await expect(markedNumber(page)).toHaveText("64,225");
+});
+
+test("a split does not make another number", async ({ page }) => {
+  await openWords(page, "Netflix");
+  await page.getByRole("combobox", { name: "Filing" }).click();
+  await page.getByRole("option", { name: /^Annual report, .*2024/u }).click();
+  await page
+    .getByRole("gridcell", { name: /^19\.83/u })
+    .first()
+    .click();
   await expect(markedNumber(page)).toHaveText("19.83");
+  await expect(panel(page)).not.toContainText("Other filings give another number:");
 });
 
 test("a filing without a statement says so, and the choice of the filing stays", async ({ page }) => {

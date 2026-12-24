@@ -193,6 +193,7 @@
             <CompanyPage
               bind:this={companyPage}
               {backend}
+              {companies}
               {panel}
               {choices}
               company={route.view.company}

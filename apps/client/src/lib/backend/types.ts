@@ -309,6 +309,14 @@ const about = object({
   ),
 });
 
+/** Where a place is inside a page. */
+const position = object({
+  /** Part of the page, from 1. */
+  part: integer,
+  /** The page does not have the place, so the part is the first one. */
+  lost: boolean,
+});
+
 /** One choice of the user. */
 export type Setting =
   | { readonly name: "theme"; readonly value: Theme }
@@ -322,7 +330,7 @@ export const ANSWERS = {
   filings: array(filing),
   reported_statement: nullable(reportedStatement),
   recent_companies: array(id),
-  page_part: integer,
+  page_part: position,
   page_sections: array(section),
   summary: nullable(summary),
   statement: standardStatement,

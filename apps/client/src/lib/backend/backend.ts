@@ -54,7 +54,7 @@ export interface Backend {
    * Finds the part of a page that shows a number, and returns its address. The address ends at the number if
    * its place is known. This fails if the page cannot be read, because a frame does not tell it.
    */
-  pageAddress(company: string, place: Place, language: Language): Promise<string>;
+  pageAddress(company: string, place: Place, language: Language): Promise<PageAddress>;
   /** Finds the sections of a document in its table of contents. Not every document has one. */
   pageSections(company: string, accession: string, document: string): Promise<readonly Section[]>;
   preferences(): Promise<Preferences>;
@@ -73,6 +73,13 @@ export interface PagePart {
   readonly part: number;
   /** Language of the links to the other parts. */
   readonly language: Language;
+}
+
+/** A page that the frame can show. */
+export interface PageAddress {
+  readonly address: string;
+  /** The page does not have the place, so it opens at its start. */
+  readonly lost: boolean;
 }
 
 /** Joins the path of a part of a page to the root of the protocol. */

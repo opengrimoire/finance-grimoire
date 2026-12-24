@@ -65,6 +65,14 @@
   const written = $derived(figure?.state === "reported" ? writtenAs(figure, words) : undefined);
   const source = $derived(figure?.state === "reported" ? figure.source : undefined);
   const place = $derived(panel.place);
+  /** The page does not have the place that the data names. */
+  let isLost = $state(false);
+  /** How the place of the number is known, if that is not obvious. */
+  const placeKind = $derived.by(() => {
+    if (source === undefined) return undefined;
+    if (isLost) return "statement";
+    return source.place.kind === "inline" ? undefined : source.place.kind;
+  });
   /** Address of the document at the regulator. */
   const original = $derived.by(() => {
     if (figure?.state === "given") return figure.address;
@@ -182,8 +190,8 @@
               {t.filed(source.filing.form, words.format.date(source.filing.filed))}
             </span>{/if}
         </p>
-        {#if source && source.place.kind !== "inline"}
-          <p class="mt-1 max-w-prose text-note text-text-2">{t.places[source.place.kind]}</p>
+        {#if placeKind !== undefined}
+          <p class="mt-1 max-w-prose text-note text-text-2">{t.places[placeKind]}</p>
         {/if}
       </div>
       {#if !covers}
@@ -224,7 +232,13 @@
     {/if}
     {#if place}
       <div class={["min-h-0 flex-1 px-4", dragged !== undefined && "pointer-events-none"]}>
-        <FilingPage {backend} company={checked.company} {place} {zoom} />
+        <FilingPage
+          {backend}
+          company={checked.company}
+          {place}
+          {zoom}
+          onlost={(lost: boolean) => (isLost = lost)}
+        />
       </div>
     {/if}
     {#if original !== undefined}

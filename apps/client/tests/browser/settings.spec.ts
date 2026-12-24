@@ -9,7 +9,9 @@ test.beforeEach(async ({ page }) => {
 test("the settings tell where the data comes from and what the app is", async ({ page }) => {
   const main = page.getByRole("main");
   await expect(main).toContainText("https://opengrimoire.github.io/finance-grimoire-data/");
-  await expect(main).toContainText("contacts only opengrimoire.github.io and github.com.");
+  await expect(main).toContainText(
+    "contacts only opengrimoire.github.io, github.com, and githubusercontent.com.",
+  );
   await expect(main).toContainText("Finance Grimoire 0.1.0");
   await expect(main).toContainText("not investment advice");
   await expect(main).toContainText("Securities and Exchange Commission");

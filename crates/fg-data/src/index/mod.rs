@@ -36,7 +36,7 @@ pub use read::{Heading, MeasureRow, StandardStatement, Summary};
 
 /// Changes with the tables and with every change of the code that gives other numbers for the same files.
 /// `tests/periods.rs` compares it with a hash of the numbers.
-pub const INDEX_VERSION: u32 = 3;
+pub const INDEX_VERSION: u32 = 4;
 const SCHEMA: &str = include_str!("schema.sql");
 /// Files that SQLite keeps next to a database.
 const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];

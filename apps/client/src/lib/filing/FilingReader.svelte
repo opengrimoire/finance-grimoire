@@ -103,6 +103,7 @@
           labelHidden
           options={places}
           value={place.anchor ?? START}
+          repeats
           onselect={choose}
         />
       </div>

@@ -12,12 +12,12 @@ export class Latest<Question, Answer> {
   /**
    * @param question - What to ask now. A new object asks again.
    * @param ask - Finds the answer.
-   * @param onanswer - Runs just before a new answer shows.
+   * @param onchange - Runs just before a new answer shows, or without an answer after an error.
    */
   constructor(
     question: () => Question,
     ask: (question: Question) => Promise<Answer>,
-    onanswer: (answer: Answer) => void,
+    onchange: (answer?: Answer) => void,
   ) {
     const next = $derived({ question: question(), tries: this.#tries });
     $effect(() => {
@@ -25,13 +25,15 @@ export class Latest<Question, Answer> {
       ask(next.question).then(
         (answer) => {
           if (isOld) return;
-          onanswer(answer);
+          onchange(answer);
           this.answer = answer;
           this.isBroken = false;
         },
         (error: unknown) => {
           console.error(error);
-          if (!isOld) this.isBroken = true;
+          if (isOld) return;
+          onchange();
+          this.isBroken = true;
         },
       );
       return () => {

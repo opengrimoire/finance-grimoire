@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import type { Figure } from "$lib/backend";
   import type { Companies } from "$lib/data/companies.svelte";
   import type { DataList } from "$lib/data/list.svelte";
@@ -77,7 +77,8 @@
       shown: figure,
       figure,
       focus: () => {
-        button.focus({ preventScroll: true });
+        // A search or new files can take the number away.
+        (button.isConnected ? button : field)?.focus({ preventScroll: true });
       },
     };
   }
@@ -133,6 +134,22 @@
     if ((column === "revenue" || column === "change") && figure)
       panel.follow(check(id, column, figure, button));
   }
+
+  // New files change a number, or take it away.
+  $effect(() => {
+    const checked = panel.checked;
+    if (checked?.table !== TABLE) return;
+    const brief = companies.briefs.get(checked.cell.row);
+    const summary = brief === undefined || brief === "broken" ? null : brief.summary;
+    if (checked.shown === summary?.revenue || checked.shown === summary?.change) return;
+    untrack(() => {
+      panel.close();
+    });
+  });
+
+  onMount(() => {
+    companies.askAgain();
+  });
 
   function retry(): void {
     void companies.follow().then(tick).then(search);

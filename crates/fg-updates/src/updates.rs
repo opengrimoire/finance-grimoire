@@ -151,7 +151,7 @@ impl Updates {
                     loopback: source.is_test(),
                     ..settings
                 };
-                match Web::new(settings) {
+                match Web::new(settings, &source.hosts()) {
                     Ok(web) => Some((ListStore::new(folder.join(LIST), source), web)),
                     Err(error) => {
                         eprintln!("the network cannot be used: {error}");

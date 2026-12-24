@@ -72,3 +72,22 @@ test("an old company still opens, and offers its update beside it", async ({ pag
   await opener(page).click();
   await expect(page.getByRole("heading", { name: "NVDA" })).toBeVisible();
 });
+
+test("a company whose files go away says so on its page, and downloads them again there", async ({
+  page,
+}) => {
+  await openApp(page);
+  await putCompanies(page, [nvidia({ ready: true, size: 0 })]);
+  await opener(page).click();
+  const content = page.getByRole("tabpanel");
+  await putCompanies(page, [nvidia({ step: { name: "failed", problem: "damaged" } })]);
+  await expect(content).toContainText("damaged on this device");
+  await content.getByRole("button", { name: "Try again" }).click();
+  await expect(content).toBeFocused();
+  await expect(content).toContainText("Waiting");
+  await putCompanies(page, [nvidia({ done: 2_100_000, step: { name: "downloading" } })]);
+  await expect(content.getByRole("progressbar", { name: "NVDA" })).toBeVisible();
+  await content.getByRole("button", { name: "Cancel" }).click();
+  await expect(content).toContainText("not on this device");
+  await expect(content.getByRole("button", { name: "Download, 5.3 MB" })).toBeVisible();
+});

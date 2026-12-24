@@ -207,7 +207,12 @@ async fn the_index_has_each_statement_in_the_words_of_the_company() {
         .library
         .read(COMPANY, |company| (company.facts(), company.lines()))
         .expect("the company");
-    let expected = reported_statements(&facts.expect("facts"), &lines.expect("lines"));
+    let expected = reported_statements(
+        &rules.splits,
+        COMPANY,
+        &facts.expect("facts"),
+        &lines.expect("lines"),
+    );
     assert_eq!(expected.len(), 9);
     // The second round reads the rows that the first question stored.
     for _ in 0..2 {

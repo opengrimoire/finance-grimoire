@@ -72,6 +72,12 @@ export class Companies {
     this.#backend.companyOpened(company).catch(console.error);
   }
 
+  /** Asks again for the numbers that could not be read. */
+  askAgain(): void {
+    for (const [id, brief] of this.briefs) if (brief === "broken") this.#asked.delete(id);
+    void this.#ask();
+  }
+
   /** Asks for the numbers that are missing or old. The core calculates new ones, so it gets one question at a time. */
   async #ask(): Promise<void> {
     const ready = (this.all ?? []).filter((company) => company.ready);

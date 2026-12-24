@@ -39,6 +39,21 @@ it("opens at once, and the same number closes it and gets the focus", async () =
   expect(number.focus).toHaveBeenCalledOnce();
 });
 
+it("closes when its table gets new content, and returns the focus only if the table is still there", async () => {
+  const panel = new SourcePanel();
+  const number = checked("f-1");
+  panel.toggle(number);
+  panel.renew("balance");
+  expect(panel.checked).toBeUndefined();
+  await tick();
+  expect(number.focus).not.toHaveBeenCalled();
+  panel.toggle(number);
+  panel.renew("income");
+  expect(panel.checked).toBeUndefined();
+  await tick();
+  expect(number.focus).toHaveBeenCalledOnce();
+});
+
 it("follows the keyboard only while it is open, and loads only the last page", () => {
   const panel = new SourcePanel();
   panel.follow(checked("f-1"));

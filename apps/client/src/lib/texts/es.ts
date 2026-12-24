@@ -83,6 +83,7 @@ export const es: Texts = {
     change: "Variación",
     numberOf: (what, company) => `${what}, ${company}`,
     none: "No hay empresas en este dispositivo.",
+    notHere: "Los archivos de esta empresa no están en este dispositivo.",
     download: (size) => `Descargar, ${size}`,
     update: (size) => `Actualizar, ${size}`,
     waiting: "En espera",
@@ -334,7 +335,7 @@ export const es: Texts = {
   problems: {
     data: "No se pueden leer los datos de este dispositivo.",
     address: "El navegador no se abrió.",
-    page: "No se puede leer esta página en este dispositivo. El enlace de abajo abre el original.",
+    page: "No se puede leer esta página en este dispositivo. El enlace a la SEC abre el original.",
     retry: "Intentar de nuevo",
     source: "No se puede leer la fuente de este número.",
   },

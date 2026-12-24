@@ -9,9 +9,11 @@
     place: Place;
     /** Size of a `rem` compared with the usual 16 px. */
     zoom: number;
+    /** Tells whether the page does not have the place. */
+    onlost?: (lost: boolean) => void;
   }
 
-  const { backend, company, place, zoom }: Props = $props();
+  const { backend, company, place, zoom, onlost }: Props = $props();
 
   /** What the frame shows. The one before stays until the address of the next one is known. */
   let shown = $state.raw<Page>();
@@ -21,8 +23,9 @@
     const { document } = place;
     let isCurrent = true;
     backend.pageAddress(company, place, words.language).then(
-      (address) => {
+      ({ address, lost }) => {
         if (!isCurrent) return;
+        onlost?.(lost);
         isUnreadable = false;
         shown = { address, title: document };
       },

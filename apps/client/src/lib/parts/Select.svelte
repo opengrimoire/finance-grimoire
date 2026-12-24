@@ -11,9 +11,19 @@
     onselect: (value: T) => void;
     labelHidden?: boolean;
     disabled?: boolean;
+    /** Also reports the option that is chosen already, for a menu that moves something each time. */
+    repeats?: boolean;
   }
 
-  const { label, options, value, onselect, labelHidden = false, disabled = false }: Props = $props();
+  const {
+    label,
+    options,
+    value,
+    onselect,
+    labelHidden = false,
+    disabled = false,
+    repeats = false,
+  }: Props = $props();
 
   const id = $props.id();
   const letters = new FirstLetters();
@@ -31,7 +41,7 @@
   function choose(index: number): void {
     open = false;
     const option = options[index];
-    if (option && option.value !== value) onselect(option.value);
+    if (option && (repeats || option.value !== value)) onselect(option.value);
   }
 
   function onkeydown(event: KeyboardEvent): void {

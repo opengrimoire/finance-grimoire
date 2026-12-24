@@ -2,5 +2,8 @@
 #
 # page: the static page with the signed list.
 # releases: the folder with one release for each batch.
+# downloads: the hosts that the releases send a download to, with every host below them. The app follows no other
+# redirect. GitHub uses release-assets.githubusercontent.com now, and has used other names below the same host.
 page = "https://opengrimoire.github.io/finance-grimoire-data/"
 releases = "https://github.com/opengrimoire/finance-grimoire-data/releases/download/"
+downloads = ["githubusercontent.com"]

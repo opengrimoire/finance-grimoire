@@ -49,9 +49,8 @@
       statement: asked.statement,
       content: await backend.statement(asked.company, asked.statement, asked.periods),
     }),
-    ({ id }) => {
-      // The files behind the number are new ones.
-      if (panel.cellIn(id)) panel.close();
+    (next) => {
+      panel.renew(next?.id);
     },
   );
   const answer = $derived(latest.answer);

@@ -16,8 +16,8 @@ const MAX_REDIRECTS: usize = 5;
 /// Why an address could not be read.
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum WebError {
-    /// The address, or one that a server named, is not a secure one.
-    #[error("{0} is not a secure address")]
+    /// The address, or one that a server named, is not a secure one or belongs to an unknown host.
+    #[error("{0} is not an address that the app may use")]
     Address(String),
     /// There is no network, or the server does not answer, or the connection broke.
     #[error("{address} cannot be reached: {reason}")]
@@ -96,12 +96,13 @@ pub struct Web {
 }
 
 impl Web {
-    /// Makes the client.
+    /// Makes the client. A redirect can only lead to one of the hosts, or to a host below one of them.
     ///
     /// # Errors
     ///
     /// Fails if the certificates of the system cannot be used.
-    pub fn new(settings: WebSettings) -> Result<Self, reqwest::Error> {
+    pub fn new(settings: WebSettings, hosts: &[&str]) -> Result<Self, reqwest::Error> {
+        let hosts: Vec<String> = hosts.iter().map(|&host| host.to_owned()).collect();
         let loopback = settings.loopback;
         let client = Client::builder()
             .user_agent(USER_AGENT)
@@ -114,7 +115,7 @@ impl Web {
                 if attempt.previous().len() > MAX_REDIRECTS {
                     let error = WebError::Redirects(first.to_string());
                     attempt.error(error)
-                } else if is_allowed(attempt.url(), loopback) {
+                } else if is_allowed(attempt.url(), loopback) && is_known(attempt.url(), &hosts) {
                     attempt.follow()
                 } else {
                     let error = WebError::Address(without_query(attempt.url()));
@@ -189,6 +190,16 @@ fn is_allowed(address: &Url, loopback: bool) -> bool {
     }
 }
 
+/// Tells whether an address belongs to one of the hosts, or to a host below one of them.
+fn is_known(address: &Url, hosts: &[String]) -> bool {
+    address.host_str().is_some_and(|host| {
+        hosts.iter().any(|known| {
+            host.strip_suffix(known.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+        })
+    })
+}
+
 /// Turns an error of the client into one of ours. The cause says more than the first sentence.
 pub(crate) fn failure(address: &Url, error: &reqwest::Error) -> WebError {
     if let Some(found) = WebError::inside(error) {
@@ -235,6 +246,23 @@ mod tests {
             let url = Url::parse(address).expect("an address");
             assert_eq!(is_allowed(&url, false), release, "{address}");
             assert_eq!(is_allowed(&url, true), test, "{address}");
+        }
+    }
+
+    #[test]
+    fn a_redirect_stays_at_the_known_hosts() {
+        let hosts = ["example.org".to_owned(), "127.0.0.1".to_owned()];
+        let cases = [
+            ("https://example.org/a", true),
+            ("https://files.example.org/a", true),
+            ("http://127.0.0.1:8080/a", true),
+            ("https://badexample.org/a", false),
+            ("https://example.org.example.com/a", false),
+            ("https://org/a", false),
+        ];
+        for (address, known) in cases {
+            let url = Url::parse(address).expect("an address");
+            assert_eq!(is_known(&url, &hosts), known, "{address}");
         }
     }
 

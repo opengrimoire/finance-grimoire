@@ -53,7 +53,12 @@ export const tauriBackend: Backend = {
   // Linux uses `filing://localhost/` and Windows `http://filing.localhost/`.
   pageAddress: async (company, place, language) => {
     const { accession, document, anchor } = place;
-    const part = await ask("page_part", ANSWERS.page_part, { company, accession, document, anchor });
-    return pageAddress(convertFileSrc("", PROTOCOL), company, place, { part, language });
+    const { part, lost } = await ask("page_part", ANSWERS.page_part, {
+      company,
+      accession,
+      document,
+      anchor,
+    });
+    return { address: pageAddress(convertFileSrc("", PROTOCOL), company, place, { part, language }), lost };
   },
 };

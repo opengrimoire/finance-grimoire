@@ -89,6 +89,8 @@ export const en = {
     /** Names a number of the list, for example "Revenue, Apple". */
     numberOf: (what: string, company: string): string => `${what}, ${company}`,
     none: "There is no company on this device.",
+    /** On the page of a company whose files are gone. */
+    notHere: "The files of this company are not on this device.",
     download: (size: string): string => `Download, ${size}`,
     update: (size: string): string => `Update, ${size}`,
     waiting: "Waiting",
@@ -347,7 +349,7 @@ export const en = {
   problems: {
     data: "The data on this device cannot be read.",
     address: "The browser did not open.",
-    page: "This page cannot be read on this device. The link below opens the original.",
+    page: "This page cannot be read on this device. The link to the SEC opens the original.",
     retry: "Try again",
     source: "The source of this number cannot be read.",
   },

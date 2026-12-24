@@ -11,6 +11,7 @@ use crate::figure::{Figure, Missing};
 use crate::history::{History, digits};
 use crate::labels::{clean, member, title};
 use crate::period::Period;
+use crate::split::Split;
 
 /// Endings of tags that only describe how a statement is built. They are not lines of the document.
 const STRUCTURE: [&str; 5] = ["Table", "Axis", "Domain", "Member", "LineItems"];
@@ -48,8 +49,15 @@ pub struct ReportedStatement {
 }
 
 /// Builds every statement of every filing of a company, with the newest filing first.
+///
+/// The splits only tell which numbers of two filings are the same. The numbers stay as the company wrote them.
 #[must_use]
-pub fn reported_statements(facts: &[Fact], lines: &[Line]) -> Vec<(Statement, ReportedStatement)> {
+pub fn reported_statements(
+    splits: &[Split],
+    company: &str,
+    facts: &[Fact],
+    lines: &[Line],
+) -> Vec<(Statement, ReportedStatement)> {
     type Filing<'a> = (Vec<&'a Fact>, Vec<&'a Line>);
     let mut filings: BTreeMap<_, Filing<'_>> = BTreeMap::new();
     for line in lines {
@@ -64,7 +72,11 @@ pub fn reported_statements(facts: &[Fact], lines: &[Line]) -> Vec<(Statement, Re
             facts.push(fact);
         }
     }
-    let history = History::new(facts, lines);
+    let splits = splits
+        .iter()
+        .filter(|split| split.company == company)
+        .collect();
+    let history = History::new(splits, facts, lines);
     filings
         .values()
         .flat_map(|(facts, lines)| {
@@ -423,7 +435,7 @@ mod tests {
     }
 
     fn build(statement: Statement, facts: &[Fact], lines: &[Line]) -> Option<ReportedStatement> {
-        reported_statements(facts, lines)
+        reported_statements(&[], "acme", facts, lines)
             .into_iter()
             .find_map(|(name, shown)| (name == statement).then_some(shown))
     }
@@ -576,7 +588,7 @@ mod tests {
         let mut own = line(1, 0, "Sales", "Sales", false);
         own.namespace.clone_from(&facts[0].namespace);
         let lines = [own, other];
-        let shown = reported_statements(&facts, &lines);
+        let shown = reported_statements(&[], "acme", &facts, &lines);
         let found: Vec<_> = shown
             .iter()
             .map(|(_, one)| {
@@ -598,6 +610,60 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn a_split_does_not_make_another_version() {
+        let split = Split {
+            company: "acme".to_owned(),
+            date: date(2026, 7, 1),
+            ratio: Decimal::TEN,
+            filing: String::new(),
+        };
+        let of = |tag: &str, unit: &str, accession: &str, filed: Date, value: Decimal| {
+            let mut one = fact(tag, Some(date(2025, 1, 1)), date(2025, 12, 31), 0, "");
+            accession.clone_into(&mut one.filing.accession);
+            one.filing.filed = filed;
+            one.unit = Some(unit.to_owned());
+            one.value = Some(value);
+            one.decimals = Some(if unit == "shares" { 0 } else { 2 });
+            one
+        };
+        let (before, after) = (date(2026, 2, 1), date(2027, 2, 1));
+        let facts = [
+            of(
+                "Basic",
+                "USD/shares",
+                FILING,
+                before,
+                Decimal::new(1_225, 2),
+            ),
+            of("Basic", "USD/shares", "later", after, Decimal::new(122, 2)),
+            of("Shares", "shares", FILING, before, Decimal::new(400, 0)),
+            of("Shares", "shares", "later", after, Decimal::new(4_000, 0)),
+            of("Paid", "USD/shares", FILING, before, Decimal::new(500, 2)),
+            of("Paid", "USD/shares", "later", after, Decimal::new(500, 2)),
+        ];
+        let lines: Vec<Line> = ["Basic", "Shares", "Paid"]
+            .iter()
+            .zip(0..)
+            .map(|(tag, position)| line(position, 0, tag, tag, false))
+            .collect();
+        let versions = |splits: &[Split]| -> Vec<usize> {
+            let shown = reported_statements(splits, "acme", &facts, &lines);
+            let rows = &shown[0].1.rows;
+            rows.iter()
+                .map(|row| row.figures[0].versions().len())
+                .collect()
+        };
+        assert_eq!(versions(&[]), [1, 1, 0]);
+        assert_eq!(versions(std::slice::from_ref(&split)), [0, 0, 1]);
+        let other = Split {
+            company: "other".to_owned(),
+            ..split
+        };
+        assert_eq!(versions(&[other]), [1, 1, 0]);
+    }
+
     #[test]
     fn a_line_without_a_total_has_only_its_parts() {
         let (start, end) = (Some(date(2025, 1, 1)), date(2025, 12, 31));

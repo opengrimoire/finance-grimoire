@@ -338,7 +338,16 @@ pub async fn reported_statement(
     answered(&downloads, answer).await
 }
 
-/// Returns the part of a page that has a number, counted from 1. A frame cannot tell that a page is
+/// Where a place is inside a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Position {
+    /// Part of the page, counted from 1.
+    part: usize,
+    /// The page does not have the place, so the part is the first one.
+    lost: bool,
+}
+
+/// Returns the part of a page that has a number. A frame cannot tell that a page is
 /// unreadable, so this also fails if it is.
 ///
 /// A damaged file is removed, so that the row of the company offers its download again.
@@ -351,7 +360,7 @@ pub async fn page_part(
     accession: String,
     document: String,
     anchor: Option<String>,
-) -> Result<usize, CommandError> {
+) -> Result<Position, CommandError> {
     let id = company.clone();
     let job = move |library: &Library, pages: &Pages| {
         find_part(
@@ -413,14 +422,14 @@ fn find_part(
     accession: &str,
     document: &str,
     anchor: Option<&str>,
-) -> Result<usize, CommandError> {
+) -> Result<Position, CommandError> {
     let page = pages.find(library, company, accession, document)?;
     let part = anchor.map_or(Some(0), |anchor| page.part_of(anchor));
-    if part.is_none() {
-        // The page can be read, so it still helps the user.
-        eprintln!("the page {document} of {accession} does not have the place {anchor:?}");
-    }
-    Ok(part.unwrap_or_default() + 1)
+    // Without the place, the page can still be read and helps the user.
+    Ok(Position {
+        part: part.unwrap_or_default() + 1,
+        lost: part.is_none(),
+    })
 }
 
 fn read_filings(library: &Library, company: &str) -> Result<Vec<Filing>, CommandError> {
@@ -576,7 +585,8 @@ mod tests {
     /// A test of `fg-data` proves that the index has the same statements.
     fn reported(library: &Library, company: &str) -> Vec<(Statement, ReportedStatement)> {
         let (facts, lines) = rows(library, company);
-        reported_statements(&facts, &lines)
+        let rules = Rules::built_in().expect("valid rules");
+        reported_statements(&rules.splits, company, &facts, &lines)
     }
 
     fn figures(
@@ -751,8 +761,10 @@ mod tests {
                 anchor,
             )
         };
-        assert_eq!(find(main, None).expect("a page"), 1);
-        assert_eq!(find(main, Some("none")).expect("a page"), 1);
+        for (anchor, lost) in [(None, false), (Some("none"), true)] {
+            let position = find(main, anchor).expect("a page");
+            assert_eq!(position, Position { part: 1, lost });
+        }
         for document in ["none.htm", "../facts.parquet"] {
             let error = find(document, None);
             assert!(matches!(error, Err(CommandError::Unreadable(_))));

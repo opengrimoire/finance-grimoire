@@ -39,6 +39,8 @@ pub struct Addresses {
     pub page: Url,
     /// The folder with one release for each batch.
     pub releases: Url,
+    /// Hosts that the releases send a download to. Each one stands for the hosts below it too.
+    pub downloads: Vec<String>,
 }
 
 impl Addresses {
@@ -71,6 +73,7 @@ impl Addresses {
         Ok(Self {
             page: base.join(TEST_PAGE).map_err(|_| invalid())?,
             releases: base.join(TEST_RELEASES).map_err(|_| invalid())?,
+            downloads: Vec::new(),
         })
     }
 }
@@ -125,12 +128,13 @@ impl Source {
         &self.addresses.page
     }
 
-    /// Returns the hosts that the app asks for data. A host can send a file from another address.
+    /// Returns the hosts that the app uses for data, also after a redirect.
     #[must_use]
     pub fn hosts(&self) -> Vec<&str> {
         let mut hosts: Vec<&str> = [&self.addresses.page, &self.addresses.releases]
             .into_iter()
             .filter_map(Url::host_str)
+            .chain(self.addresses.downloads.iter().map(String::as_str))
             .collect();
         hosts.dedup();
         hosts
@@ -204,7 +208,9 @@ mod tests {
 
     #[test]
     fn an_address_names_a_folder() {
-        let text = |page: &str| format!("page = \"{page}\"\nreleases = \"https://b.org/r/\"\n");
+        let text = |page: &str| {
+            format!("page = \"{page}\"\nreleases = \"https://b.org/r/\"\ndownloads = []\n")
+        };
         assert!(Addresses::parse(&text("https://a.org/data/")).is_ok());
         for page in ["https://a.org/data", "mailto:a@b.org", "a/b/"] {
             assert!(Addresses::parse(&text(page)).is_err(), "{page}");

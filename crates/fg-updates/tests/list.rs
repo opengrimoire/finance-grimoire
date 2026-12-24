@@ -185,7 +185,7 @@ async fn a_redirect_to_an_open_connection_is_refused() {
     assert!(is_circle, "{error}");
 
     scene.server.repair();
-    let release = Web::new(WebSettings::default()).expect("a client");
+    let release = Web::new(WebSettings::default(), &[]).expect("a client");
     let error = store.refresh(&release).await.expect_err("plain HTTP");
     let is_address = matches!(error, ListError::Web(WebError::Address(_)));
     assert!(is_address, "{error}");

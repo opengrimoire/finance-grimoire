@@ -26,7 +26,7 @@ const ABOUT: About = {
   version: "0.1.0",
   source: {
     address: "https://opengrimoire.github.io/finance-grimoire-data/",
-    hosts: ["opengrimoire.github.io", "github.com"],
+    hosts: ["opengrimoire.github.io", "github.com", "githubusercontent.com"],
   },
 };
 const FIRST_START: Preferences = { theme: "system", language: null, panel_share: null, kept: true };
@@ -131,8 +131,8 @@ export const fixtureBackend: Backend = {
     const { accession, document, anchor } = place;
     const answer = await fetch(`${PARTS}${company}/${accession}/${document}?${anchor ?? ""}`);
     if (!answer.ok) throw new Error(`The page has the status ${String(answer.status)}`);
-    const part = ANSWERS.page_part(await answer.json(), document);
-    return pageAddress(PAGES, company, place, { part, language });
+    const { part, lost } = ANSWERS.page_part(await answer.json(), document);
+    return { address: pageAddress(PAGES, company, place, { part, language }), lost };
   },
   pageSections: async (company, accession, document) => {
     const name = `${accession}/${document}`;

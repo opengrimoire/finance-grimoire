@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { putList } from "./list";
+import { putCompanies, putList } from "./list";
 
 const field = (page: Page) => page.getByRole("searchbox", { name: "Search by name or ticker" });
 const names = (page: Page) => page.getByRole("table", { name: "Companies" }).locator("[data-column=name]");
@@ -93,4 +93,25 @@ test("the settings show the space of each company, and delete it without a quest
   await expect(page.getByRole("button", { name: /^Delete the data of/u }).first()).toBeFocused();
   await page.getByRole("button", { name: "Companies" }).click();
   await expect(opener(page, "Apple")).toHaveAccessibleDescription("Download, 5.3 MB");
+});
+
+test("closing the panel after a search hid its number moves the keyboard to the field", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Revenue, Apple/u }).click();
+  const panel = page.getByRole("complementary");
+  await expect(panel).toBeVisible();
+  await field(page).fill("netflix");
+  await expect(names(page)).toHaveText(["Netflix"]);
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(field(page)).toBeFocused();
+});
+
+test("the panel of the list closes when the files of its company go away", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Revenue, Apple/u }).click();
+  const panel = page.getByRole("complementary");
+  await expect(panel).toBeVisible();
+  await putCompanies(page, []);
+  await expect(panel).toHaveCount(0);
 });

@@ -96,7 +96,7 @@ impl Content {
             origin,
             measures: measures.map(|measure| measure.id.clone()).collect(),
             columns,
-            reported: reported_statements(&facts, &lines),
+            reported: reported_statements(&rules.splits, id, &facts, &lines),
         })
     }
 
