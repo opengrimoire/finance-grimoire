@@ -60,6 +60,8 @@ The step stops when it cannot be sure of a price:
 
 The step also lists changes of more than 40%, and changes that the next price takes back. Look at each one, for example in the filing of the next quarter. Large falls are often real, so the step never removes a price for that reason. On the first day of a split, the files often still have the price of an old share. The step leaves out that one price and says so.
 
+Some quarters have no price in their last five trading days. For these, the step reads the [reports of funds](https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets) (Form 13F). Each report gives the value and the number of shares, and the price is the median of their quotients. The step keeps only the rows of our shares in `sec/holdings/` and deletes the large file. It also compares the reports with the prices of other shares on the same day, and lists each difference.
+
 ## When the pipeline improves
 
 The rows of a filing that is already published may become different. The build tells which companies have such filings, but it does not replace their files. To publish them again, renew the company:

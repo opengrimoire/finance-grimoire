@@ -5,7 +5,6 @@ Each row of these files has the closing price of the trading day before its sett
 
 import re
 import zipfile
-from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date
@@ -252,22 +251,3 @@ def _check_day(day: date, last_day: date, now: dict[str, Decimal], before: dict[
             f"{same} of {len(both)} securities have the same price on {last_day} and {day}. "
             "Check whether the exchanges were closed, and correct data/market.toml."
         )
-
-
-def by_ticker(prices: Iterable[ClosingPrice]) -> dict[str, list[ClosingPrice]]:
-    """Group prices by their ticker.
-
-    Parameters
-    ----------
-    prices : iterable of ClosingPrice
-        The prices.
-
-    Returns
-    -------
-    dict
-        The prices of each ticker, in the same order.
-    """
-    groups: defaultdict[str, list[ClosingPrice]] = defaultdict(list)
-    for price in prices:
-        groups[price.ticker].append(price)
-    return dict(groups)

@@ -50,7 +50,7 @@ This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.h
 Two SEC data sets contain real closing prices of US companies. Tested in December 2026 with the current S&P 500 members:
 
 - **[Fails-to-deliver data](https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data):** each row has the closing price of the previous trading day. The files go back to 2004. In the last 10 years they had a price for 41% of the trading days on average, and for 99% of the months. All 1,529 IBM prices matched Alpha Vantage. New files arrive 2 to 4 weeks late.
-- **[Form 13F data](https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets):** funds report the value and number of their shares, so value divided by shares gives the price at the end of the quarter. The median gave a price for 495 of 503 companies in one quarter. It matched the fails-to-deliver price in all 119 companies that had both.
+- **[Form 13F data](https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets):** funds report the value and number of their shares, so value divided by shares gives the price at the end of the quarter. The median gave a price for 495 of 503 companies in one quarter. It matched the fails-to-deliver price in all 119 companies that had both. In the build of December 2026, both sources had a price for the same share and day in 187 cases, and all of them were equal.
 
 These prices are not adjusted for splits, and they have no volume, highs or lows. They do not support daily returns or backtests. The SEC does not guarantee that they match other sources.
 

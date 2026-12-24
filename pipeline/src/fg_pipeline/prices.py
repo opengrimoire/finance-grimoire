@@ -3,9 +3,10 @@
 import logging
 import math
 import tomllib
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from itertools import pairwise
@@ -15,7 +16,8 @@ import pyarrow as pa
 
 from fg_pipeline.companies import Company
 from fg_pipeline.config import Config
-from fg_pipeline.fails import ClosingPrice, by_ticker, closing_prices, fetch_files, read_rows
+from fg_pipeline.fails import ClosingPrice, closing_prices, fetch_files, read_rows
+from fg_pipeline.holdings import fetch_quarter, find_files, quarter_ends, quarter_prices
 from fg_pipeline.market import Market, MarketError
 from fg_pipeline.rows import VALUE_DECIMALS, VALUE_DIGITS
 from fg_pipeline.store import write_rows
@@ -27,6 +29,8 @@ SPLITS_FILE = Path(__file__).resolve().parents[3] / "data" / "splits.toml"
 _log = logging.getLogger(__name__)
 # A larger change between two prices can be a split that nobody wrote down, or a wrong price.
 _LARGE_CHANGE = 0.4
+# A quarter needs a price in this many trading days before its end.
+_LAST_DAYS = 5
 # A change that the next price takes back can be one wrong price.
 _LARGE_REVERSAL = 0.15
 
@@ -35,6 +39,7 @@ class PriceSource(StrEnum):
     """Where a price comes from."""
 
     FAILS = "fails"
+    HOLDINGS = "holdings"
 
 
 @dataclass(frozen=True)
@@ -54,7 +59,10 @@ class Price:
     address : str
         Address of the file at the SEC.
     reported : date
-        Day of the row in the file: the settlement day of a fails-to-deliver file.
+        Day of the row in the file: the settlement day of a fails-to-deliver file, or the end of
+        the quarter in the reports of funds.
+    reports : int or None
+        How many holdings of funds the price comes from. None for a fails-to-deliver file.
     """
 
     ticker: str
@@ -63,6 +71,7 @@ class Price:
     source: PriceSource
     address: str
     reported: date
+    reports: int | None = None
 
 
 PRICE_SCHEMA = pa.schema(
@@ -73,6 +82,7 @@ PRICE_SCHEMA = pa.schema(
         pa.field("source", pa.string(), nullable=False),
         pa.field("address", pa.string(), nullable=False),
         pa.field("reported", pa.date32(), nullable=False),
+        pa.field("reports", pa.int32()),
     ]
 )
 
@@ -250,15 +260,18 @@ def write_prices(
     files = fetch_files(config, client)
     _log.info("%d files with prices", len(files))
     rows = ((row, file.url) for file in files for row in read_rows(file.path, config.network.max_file_bytes))
-    found = by_ticker(closing_prices(rows, market))
-    notes: list[str] = []
+    fails = [_from_fails(price) for price in closing_prices(rows, market)]
+    found = by_ticker(fails)
+    tickers = [ticker for company in companies for ticker in company.tickers]
+    if unknown := set(tickers) - set(market.tickers.values()):
+        raise MarketError(f"{sorted(unknown)} have no identifier in data/market.toml")
+    from_fails = {ticker: found.get(ticker, []) for ticker in tickers}
+    added, notes = fill_quarters(config, client, market, from_fails)
     for company in companies:
         own_splits = [split for split in splits if split.company == company.id]
         chosen: list[Price] = []
         for ticker in company.tickers:
-            if ticker not in market.tickers.values():
-                raise MarketError(f"{ticker} has no identifier in data/market.toml")
-            all_prices = [_from_fails(price) for price in found.get(ticker, [])]
+            all_prices = sorted([*from_fails[ticker], *added.get(ticker, [])], key=lambda price: price.day)
             prices = without_old_split_days(all_prices, own_splits)
             notes.append(describe(ticker, prices, own_splits))
             notes.extend(
@@ -278,3 +291,80 @@ def write_prices(
 
 def _from_fails(price: ClosingPrice) -> Price:
     return Price(price.ticker, price.day, price.value, PriceSource.FAILS, price.url, price.settled)
+
+
+def by_ticker(prices: Iterable[Price]) -> dict[str, list[Price]]:
+    """Group prices by their ticker.
+
+    Parameters
+    ----------
+    prices : iterable of Price
+        The prices.
+
+    Returns
+    -------
+    dict
+        The prices of each ticker, in the same order.
+    """
+    groups: defaultdict[str, list[Price]] = defaultdict(list)
+    for price in prices:
+        groups[price.ticker].append(price)
+    return dict(groups)
+
+
+def fill_quarters(
+    config: Config, client: Client, market: Market, prices: Mapping[str, Sequence[Price]]
+) -> tuple[dict[str, list[Price]], list[str]]:
+    """Find a price for each end of a quarter that has none in its last trading days.
+
+    The reports of funds are large, so only the quarters with such a gap are read. For the other shares,
+    the same reports check the prices that we have.
+
+    Parameters
+    ----------
+    config : Config
+        Settings of the pipeline.
+    client : Client
+        Client for the SEC.
+    market : Market
+        The calendar and the identifiers of our shares.
+    prices : mapping
+        The prices of each ticker from the fails-to-deliver files, oldest first.
+
+    Returns
+    -------
+    tuple
+        The new prices of each ticker, and what a person must know.
+    """
+    days = [price.day for found in prices.values() for price in found]
+    if not days:
+        return {}, []
+    files = find_files(config, client)
+    added: list[Price] = []
+    notes: list[str] = []
+    compared = 0
+    known = {ticker: {price.day: price for price in found} for ticker, found in prices.items()}
+    for end in quarter_ends(min(days) + timedelta(days=1), max(days)):
+        last_days = market.calendar.last_days(end, _LAST_DAYS)
+        missing = {ticker for ticker, found in known.items() if not found.keys() & set(last_days)}
+        if not missing:
+            continue
+        quarter = fetch_quarter(config, client, files, end, market.tickers)
+        if quarter is None:
+            notes.append(f"{end}: no price for {', '.join(sorted(missing))}, and no reports of funds yet")
+            continue
+        url, path = quarter
+        _log.info("%s: %s from the reports of funds", end, ", ".join(sorted(missing)))
+        for cusip, median in quarter_prices(path).items():
+            ticker = market.tickers[cusip]
+            price = Price(ticker, last_days[0], median.value, PriceSource.HOLDINGS, url, end, median.reports)
+            if ticker in missing:
+                added.append(price)
+                missing.remove(ticker)
+            elif own := known.get(ticker, {}).get(price.day):
+                compared += 1
+                if own.value != price.value:
+                    notes.append(f"{ticker}: {own.value} on {own.day}, but {price.value} from funds")
+        notes.extend(f"{ticker}: no price for the quarter until {end}" for ticker in sorted(missing))
+    notes.append(f"{len(added)} prices from the reports of funds, {compared} others compared")
+    return by_ticker(added), notes
