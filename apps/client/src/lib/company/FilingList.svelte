@@ -36,7 +36,7 @@
 {/snippet}
 
 <!-- The text is in line with the tabs. Only the band under the pointer is wider. -->
-<div class="-mx-2 min-h-0 flex-1 overflow-y-auto pb-4">
+<div class="-mx-2 min-h-64 grow basis-0 overflow-y-auto pb-4">
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div bind:this={table} role="table" aria-label={t.label} class="filings grid max-w-[42rem]" {onkeydown}>
     <div role="row" class="col-span-full grid grid-cols-subgrid text-text-2">

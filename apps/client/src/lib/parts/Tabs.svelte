@@ -42,35 +42,38 @@
   }
 </script>
 
-<div
-  bind:this={list}
-  role="tablist"
-  tabindex="-1"
-  aria-label={label}
-  class="flex gap-6 overflow-x-auto border-b border-rule"
-  {onkeydown}
->
-  {#each tabs as tab (tab.value)}
-    <button
-      {@attach tab.unavailable === undefined ? undefined : tooltip(tab.unavailable)}
-      type="button"
-      role="tab"
-      id="{id}-{tab.value}"
-      aria-disabled={tab.unavailable === undefined ? undefined : true}
-      aria-selected={tab.value === value}
-      aria-controls={tab.value === value ? panel : undefined}
-      tabindex={tab.value === value ? 0 : -1}
-      class={[
-        "min-h-control shrink-0 border-b-2 pt-0.5 -outline-offset-2",
-        tab.value === value ? "border-accent font-semibold text-text" : "border-transparent",
-        tab.unavailable !== undefined && "cursor-default text-text-3",
-        tab.value !== value && tab.unavailable === undefined && "text-text-2 hover:text-text",
-      ]}
-      onclick={() => {
-        if (tab.value !== value && tab.unavailable === undefined) onselect(tab.value);
-      }}
-    >
-      {tab.label}
-    </button>
-  {/each}
+<!-- Without room for all tabs in one line, they come closer and then use another line. None is ever cut. -->
+<div class="@container">
+  <div
+    bind:this={list}
+    role="tablist"
+    tabindex="-1"
+    aria-label={label}
+    class="flex flex-wrap gap-x-6 border-b border-rule @max-md:gap-x-4"
+    {onkeydown}
+  >
+    {#each tabs as tab (tab.value)}
+      <button
+        {@attach tab.unavailable === undefined ? undefined : tooltip(tab.unavailable)}
+        type="button"
+        role="tab"
+        id="{id}-{tab.value}"
+        aria-disabled={tab.unavailable === undefined ? undefined : true}
+        aria-selected={tab.value === value}
+        aria-controls={tab.value === value ? panel : undefined}
+        tabindex={tab.value === value ? 0 : -1}
+        class={[
+          "min-h-control shrink-0 border-b-2 pt-0.5 -outline-offset-2",
+          tab.value === value ? "border-accent font-semibold text-text" : "border-transparent",
+          tab.unavailable !== undefined && "cursor-default text-text-3",
+          tab.value !== value && tab.unavailable === undefined && "text-text-2 hover:text-text",
+        ]}
+        onclick={() => {
+          if (tab.value !== value && tab.unavailable === undefined) onselect(tab.value);
+        }}
+      >
+        {tab.label}
+      </button>
+    {/each}
+  </div>
 </div>

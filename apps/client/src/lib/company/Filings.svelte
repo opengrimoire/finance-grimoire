@@ -71,7 +71,7 @@
   }
 </script>
 
-<div bind:this={content} tabindex="-1" class="flex min-h-0 flex-1 flex-col outline-none">
+<div bind:this={content} tabindex="-1" class="flex grow flex-col outline-none">
   {#if isBroken}
     <Notice>
       {words.t.problems.data}

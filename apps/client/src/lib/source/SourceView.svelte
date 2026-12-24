@@ -172,12 +172,13 @@
           {label}
           {#if own !== null}<span class="ml-1 text-body font-normal text-text-2">{own}</span>{/if}
         </h2>
-        <p class="tabular-nums">
-          {sentenceOf(shown, words)}
-          {#if written !== undefined}<span class="ml-2 text-note text-text-2">{written}</span>{/if}
+        <p class="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+          <span>{sentenceOf(shown, words)}</span>
+          {#if written !== undefined}<span class="text-note text-text-2">{written}</span>{/if}
         </p>
-        <p class="text-note text-text-2">
-          {words.format.period(figure?.period ?? checked.period)}{#if source}<span class="ml-3">
+        <p class="flex flex-wrap gap-x-3 text-note text-text-2">
+          <span>{words.format.period(figure?.period ?? checked.period)}</span>
+          {#if source}<span>
               {t.filed(source.filing.form, words.format.date(source.filing.filed))}
             </span>{/if}
         </p>

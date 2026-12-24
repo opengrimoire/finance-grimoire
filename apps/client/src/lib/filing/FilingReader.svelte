@@ -62,7 +62,7 @@
   }
 </script>
 
-<div class="@container flex min-h-0 flex-1 flex-col gap-3 pb-4">
+<div class="@container flex grow flex-col gap-3 pb-4">
   <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
     <div class="-ml-3">
       <Button kind="quiet" data-list onclick={onclose}>
@@ -109,7 +109,7 @@
     {/if}
   </div>
   {#if sections}
-    <div class="flex min-h-0 flex-1 gap-4">
+    <div class="flex min-h-64 grow basis-0 gap-4">
       {#if places.length > 1}
         <div class="w-60 shrink-0 overflow-y-auto @max-3xl:hidden">
           <SectionList sections={places} value={place.anchor ?? START} onselect={choose} />

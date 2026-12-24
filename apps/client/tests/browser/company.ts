@@ -42,3 +42,11 @@ export async function openFilings(page: Page, name: string): Promise<void> {
   await page.getByRole("tab", { name: /Filings|Reportes/u }).click();
   await page.locator("[data-filing]").first().waitFor();
 }
+
+/** Doubles the size of text, as the settings of a system can do. Call it before the page opens. */
+export async function enlargeText(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    // This event comes before the app starts.
+    document.addEventListener("readystatechange", () => (document.documentElement.style.fontSize = "200%"));
+  });
+}

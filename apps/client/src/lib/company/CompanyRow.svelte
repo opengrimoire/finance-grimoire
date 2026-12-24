@@ -131,7 +131,7 @@
     </button>
   </div>
   <div role="cell" class="px-2 text-text-2 @max-lg:hidden">{profile?.tickers.join(", ")}</div>
-  <div role="cell" class="px-2 text-text-2 @max-3xl:hidden">{profile?.industry[words.language]}</div>
+  <div role="cell" class="px-2 text-text-2 @max-4xl:hidden">{profile?.industry[words.language]}</div>
   {#if company.ready}
     <div role="cell" class="px-2 text-right whitespace-nowrap tabular-nums @max-lg:hidden">
       {#if summary}{words.format.date(summary.last.period.end)}{/if}

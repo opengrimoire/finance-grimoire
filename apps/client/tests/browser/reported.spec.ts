@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import companies from "../../fixtures/answers/companies.json" with { type: "json" };
 import { ANSWERS } from "../../src/lib/backend/types";
-import { choose, markedNumber, numberCell, openCompany } from "./company";
+import { enlargeText, choose, markedNumber, numberCell, openCompany } from "./company";
 import { putCompanies } from "./list";
 
 const panel = (page: Page) => page.getByRole("complementary", { name: "Source" });
@@ -75,4 +75,25 @@ test("new files of the company close the number that came from the old ones", as
   );
   await expect(panel(page)).toHaveCount(0);
   await expect(numberCell(page, "15,956")).toBeVisible();
+});
+
+test("with large text in a small window, a number and the list of filings stay in reach", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 560 });
+  await enlargeText(page);
+  await openWords(page, "Apple");
+  await numberCell(page, "478,834").click();
+  await expect(markedNumber(page)).toHaveText("478,834");
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toBeHidden();
+  await page.getByRole("tab", { name: "Filings" }).click();
+  await page
+    .getByRole("button", { name: /^Annual report/u })
+    .last()
+    .click();
+  const filing = page.locator("iframe");
+  await filing.scrollIntoViewIfNeeded();
+  await expect(filing).toBeInViewport({ ratio: 0.9 });
+  expect((await filing.boundingBox())?.height).toBeGreaterThan(400);
 });

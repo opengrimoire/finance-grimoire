@@ -196,7 +196,7 @@
           <div role="row" class="col-span-full grid grid-cols-subgrid text-text-2">
             {@render head(t.name, "")}
             {@render head(t.ticker, "@max-lg:hidden")}
-            {@render head(t.industry, "@max-3xl:hidden")}
+            {@render head(t.industry, "@max-4xl:hidden")}
             {@render head(t.last, "text-right @max-lg:hidden")}
             {@render head(t.revenue, "text-right", t.months)}
             {@render head(t.change, "text-right", t.year)}
@@ -226,8 +226,15 @@
 <style>
   .companies {
     grid-template-columns:
-      minmax(8rem, 14rem) 7rem minmax(0, 1fr)
+      minmax(8rem, 12rem) 7rem minmax(0, 1fr)
       [numbers] 7.5rem 6.5rem 6.5rem auto;
+  }
+
+  /* The industry needs about 18rem to stay in one line. */
+  @container (width < 56rem) {
+    .companies {
+      grid-template-columns: minmax(0, 1fr) 7rem [numbers] 7.5rem 6.5rem 6.5rem auto;
+    }
   }
 
   @container (width < 48rem) {

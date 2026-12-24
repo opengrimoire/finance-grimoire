@@ -18,3 +18,7 @@ it("otherwise only whole columns are visible", () => {
 it("the labels stay readable without room for one column", () => {
   expect(labelWidthFor(200, 93, 3, 16)).toBe(160);
 });
+
+it("beside the source panel, the labels take the space of one period more", () => {
+  expect(labelWidthFor(428, 88, 40, 16)).toBe(252);
+});

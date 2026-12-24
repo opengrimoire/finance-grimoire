@@ -364,13 +364,13 @@
     </div>
     {#if before}
       <div
-        class="pointer-events-none absolute inset-y-0 z-10 w-6 bg-linear-to-r from-surface to-transparent"
+        class="pointer-events-none absolute inset-y-0 z-10 w-2 bg-linear-to-r from-surface to-transparent"
         style:left="{labelWidth}px"
       ></div>
     {/if}
     {#if after}
       <div
-        class="pointer-events-none absolute inset-y-0 z-10 w-6 bg-linear-to-l from-surface to-transparent"
+        class="pointer-events-none absolute inset-y-0 z-10 w-2 bg-linear-to-l from-surface to-transparent"
         style:right="{bars.right}px"
       ></div>
     {/if}

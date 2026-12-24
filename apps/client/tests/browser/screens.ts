@@ -1,5 +1,13 @@
 import type { Page } from "@playwright/test";
-import { chooseFiling, markedNumber, numberCell, openCompany, openFilings, openReported } from "./company";
+import {
+  enlargeText,
+  chooseFiling,
+  markedNumber,
+  numberCell,
+  openCompany,
+  openFilings,
+  openReported,
+} from "./company";
 import { putList } from "./list";
 
 /** A state of the interface that is worth looking at. */
@@ -18,14 +26,6 @@ async function check(page: Page, value: string): Promise<void> {
 async function chooseIn(page: Page, list: number, option: number): Promise<void> {
   await page.getByRole("combobox").nth(list).click();
   await page.getByRole("option").nth(option).click();
-}
-
-/** Doubles the size of text, as the settings of a system can do. */
-async function enlargeText(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    // This event comes before the app starts.
-    document.addEventListener("readystatechange", () => (document.documentElement.style.fontSize = "200%"));
-  });
 }
 
 async function openSettings(page: Page): Promise<void> {
@@ -81,6 +81,17 @@ export const SCREENS: readonly Screen[] = [
       await openCompany(page, "Netflix");
       await chooseIn(page, 0, 2);
       await chooseIn(page, 1, 2);
+      await numberCell(page, "14,767").waitFor();
+    },
+  },
+  {
+    name: "balance-sheet",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page);
+      await chooseIn(page, 0, 1);
+      await page
+        .getByRole("row", { name: /^(Total equity|Capital contable total|Total del capital)/u })
+        .waitFor();
     },
   },
   {
