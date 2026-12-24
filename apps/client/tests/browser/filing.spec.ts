@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { chooseFiling, markedNumber, numberCell, openCompany } from "./company";
+import { chooseFiling, markedNumber, numberCell, openReported } from "./company";
 
 /** Net sales in each annual report. The older one had no marks, so its place was found by a match. */
 const SALES = [
@@ -19,7 +19,7 @@ const SALES = [
 
 for (const { period, report, shown, document } of SALES) {
   test(`a click on a number shows it in its filing (${report})`, async ({ page }) => {
-    await openCompany(page);
+    await openReported(page);
     await chooseFiling(page, period);
     await numberCell(page, shown).click();
     const frame = page.locator("iframe");
@@ -58,7 +58,7 @@ async function openHostilePage(page: Page): Promise<string[]> {
   await page.route("**/filing/aapl/**", async (route) => {
     await route.fulfill({ response: await route.fetch(), body: HOSTILE });
   });
-  await openCompany(page);
+  await openReported(page);
   await numberCell(page, SALES[0].shown).click();
   return asked;
 }
@@ -84,7 +84,7 @@ test("each frame loads its page before it moves to the number", async ({ page })
   });
   // The page of 2017 never arrives, so the user leaves it before it was painted.
   await page.route(`**/${SALES[1].document}`, () => undefined);
-  await openCompany(page);
+  await openReported(page);
   const marked = markedNumber(page);
   await numberCell(page, SALES[0].shown).click();
   await expect(marked).toHaveText(SALES[0].shown);
@@ -98,7 +98,7 @@ test("each frame loads its page before it moves to the number", async ({ page })
 });
 
 test("a move to another number adds nothing to the history", async ({ page }) => {
-  await openCompany(page);
+  await openReported(page);
   const entries = await page.evaluate(() => history.length);
   await numberCell(page, SALES[0].shown).click();
   const marked = markedNumber(page);
@@ -114,7 +114,7 @@ test("a move to another number adds nothing to the history", async ({ page }) =>
 
 test("a page that cannot be read has a sentence and still a link", async ({ page }) => {
   await page.route(`**/${SALES[0].document}`, (route) => route.fulfill({ status: 404 }));
-  await openCompany(page);
+  await openReported(page);
   await numberCell(page, SALES[0].shown).click();
   const source = page.getByRole("complementary", { name: "Source" });
   await expect(source).toContainText("This page cannot be read on this device.");

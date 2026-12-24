@@ -1,10 +1,23 @@
 import type { Locator, Page } from "@playwright/test";
 
-/** Opens the only company of the fixtures at its income statement. */
-export async function openCompany(page: Page): Promise<void> {
+/** Opens a company of the fixtures at its newest quarters. */
+export async function openCompany(page: Page, name = "Boeing"): Promise<void> {
   await page.goto("/");
-  await page.getByRole("button", { name: "Apple", exact: true }).click();
+  await page.getByRole("button", { name, exact: true }).click();
   await page.getByRole("grid").waitFor();
+}
+
+/** Opens Apple at the income statement of its newest annual report, in the words of the company. */
+export async function openReported(page: Page): Promise<void> {
+  await openCompany(page, "Apple");
+  await page.getByRole("radio", { name: /As reported|Como se reportó/u }).click();
+  await numberCell(page, "478,834").waitFor();
+}
+
+/** Chooses an option of a list. */
+export async function choose(page: Page, list: string, option: string): Promise<void> {
+  await page.getByRole("combobox", { name: list }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
 }
 
 /** Shows another annual report of the company. `period` is its last day, as the interface writes it. */

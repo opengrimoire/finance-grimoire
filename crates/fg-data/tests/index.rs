@@ -150,7 +150,7 @@ async fn compare(device: &Device, index: &Index, day: Option<Date>) {
             );
             let mut rows = shown.rows.iter();
             for (measure, figure) in measures.iter().zip(&column.figures) {
-                if measure.statement != statement {
+                if measure.statement != statement && measure.also_in != Some(statement) {
                     continue;
                 }
                 let row = rows.next().expect("a row for each measure");
@@ -161,7 +161,11 @@ async fn compare(device: &Device, index: &Index, day: Option<Date>) {
             assert!(rows.next().is_none());
         }
     }
-    assert_eq!(seen, measures.len() * expected.columns.len());
+    let again = measures.iter().filter(|measure| measure.also_in.is_some());
+    assert_eq!(
+        seen,
+        (measures.len() + again.count()) * expected.columns.len()
+    );
 
     // Without the index, each figure is a new calculation.
     let step = if day.is_none() { SAMPLE } else { seen / 2 + 1 };

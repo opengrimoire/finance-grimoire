@@ -129,7 +129,7 @@ impl Index {
             .measures
             .measures
             .iter()
-            .filter(|measure| measure.statement == statement)
+            .filter(|measure| measure.statement == statement || measure.also_in == Some(statement))
             .map(|measure| measure.id.clone())
             .collect();
         self.ask_at(rules, company, &Rows(measures, periods), known_at)

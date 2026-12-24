@@ -62,8 +62,12 @@ test("one choice of a group and one tab receive the focus, and the arrows change
   const tab = page.getByRole("tab", { name: "Years" });
   await expect(tab).toHaveAttribute("aria-selected", "true");
   await tab.focus();
-  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Last 12 months" })).toBeFocused();
+  await expect(page.getByRole("tabpanel")).toHaveText("last");
+  // One that does not exist yet can have the focus, but not the content.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Later" })).toBeFocused();
   await expect(page.getByRole("tabpanel")).toHaveText("last");
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Quarters" })).toBeFocused();

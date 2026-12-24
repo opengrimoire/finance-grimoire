@@ -73,6 +73,8 @@
       table: TABLE,
       cell: { row: id, column },
       label: t.numberOf(t[column], company ? nameOf(company) : id),
+      period: figure.period,
+      shown: figure,
       figure,
       focus: () => {
         button.focus({ preventScroll: true });

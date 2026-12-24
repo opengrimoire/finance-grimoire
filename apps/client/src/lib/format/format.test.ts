@@ -5,7 +5,7 @@ import { en } from "$lib/texts/en";
 import { es } from "$lib/texts/es";
 import { systemLanguage } from "$lib/texts/index.svelte";
 import { shift } from "./decimal";
-import { Format, lengthOf, rowStyle, scaleOf } from "./format";
+import { Format, lengthOf, rowStyle, scaleOf, sizeOf } from "./format";
 
 const english = new Format("en-US", en);
 const spanish = new Format("es-MX", es);
@@ -154,4 +154,18 @@ it("a document in thousands is shown in thousands", () => {
 it("the first language of the system that the app has is used", () => {
   expect(systemLanguage(["fr-CA", "es-419", "en"])).toBe("es");
   expect(systemLanguage(["fr"])).toBe("en");
+});
+
+it("a standard table is shown in the largest unit that keeps its numbers readable", () => {
+  const sized = (...values: readonly string[]): number =>
+    sizeOf(values.map((value) => reportedExample(value, "USD")));
+  expect(sized("478834000000", "12")).toBe(6);
+  expect(sized("-1234567")).toBe(3);
+  expect(sized("999")).toBe(0);
+  expect(sizeOf([reportedExample("14776353000", "shares")])).toBe(0);
+});
+
+it("a month has its name in the language of the interface", () => {
+  expect(new Format("en-US", en).month(9)).toBe("September");
+  expect(new Format("es-MX", es).month(12)).toBe("diciembre");
 });

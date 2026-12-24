@@ -1,11 +1,21 @@
 import { tick } from "svelte";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Figure } from "$lib/backend";
 import { reportedExample, sourceAt } from "$lib/backend/examples";
 import { type Checked, FOLLOW_DELAY, SourcePanel } from "./panel.svelte";
 
 function checked(row: string, focus = vi.fn()): Checked {
   const figure = reportedExample("1", "USD", { source: sourceAt(row) });
-  return { company: "aapl", table: "income", cell: { row, column: "2026" }, label: row, figure, focus };
+  return {
+    company: "aapl",
+    table: "income",
+    cell: { row, column: "2026" },
+    label: row,
+    period: figure.period,
+    shown: figure,
+    figure,
+    focus,
+  };
 }
 
 beforeEach(() => {
@@ -49,4 +59,59 @@ it("does not open a page after it was closed", () => {
   panel.close();
   vi.advanceTimersByTime(FOLLOW_DELAY);
   expect(panel.place).toBeUndefined();
+});
+
+describe("a number whose source is asked for", () => {
+  /** Makes a number whose source arrives when the test wants it. */
+  function asked(row: string): { number: Checked; answer: () => void; fail: () => void } {
+    const { promise, resolve, reject } = Promise.withResolvers<Figure>();
+    const known = checked(row);
+    return {
+      number: { ...known, figure: () => promise },
+      answer: () => {
+        resolve(reportedExample("1", "USD", { source: sourceAt(row) }));
+      },
+      fail: () => {
+        reject(new Error("no answer"));
+      },
+    };
+  }
+
+  it("keeps the page before until the source is known", async () => {
+    const panel = new SourcePanel();
+    panel.toggle(checked("f-1"));
+    const next = asked("f-2");
+    panel.follow(next.number);
+    vi.advanceTimersByTime(FOLLOW_DELAY);
+    expect(panel.checked?.label).toBe("f-2");
+    expect(panel.current).toBeUndefined();
+    expect(panel.place?.anchor).toBe("f-1");
+    next.answer();
+    await vi.runAllTimersAsync();
+    expect(panel.current?.state).toBe("reported");
+    expect(panel.place?.anchor).toBe("f-2");
+  });
+
+  it("ignores an answer that comes too late", async () => {
+    const panel = new SourcePanel();
+    const slow = asked("f-1");
+    panel.toggle(slow.number);
+    panel.toggle(checked("f-2"));
+    slow.answer();
+    await vi.runAllTimersAsync();
+    expect(panel.place?.anchor).toBe("f-2");
+  });
+
+  it("says when the source cannot be read", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const panel = new SourcePanel();
+    const broken = asked("f-1");
+    panel.toggle(broken.number);
+    broken.fail();
+    await vi.runAllTimersAsync();
+    expect(panel.isBroken).toBe(true);
+    panel.toggle(checked("f-2"));
+    expect(panel.isBroken).toBe(false);
+    log.mockRestore();
+  });
 });

@@ -5,10 +5,10 @@
   import Navigation from "$lib/app/Navigation.svelte";
   import { Route, type View } from "$lib/app/route.svelte";
   import SettingsPage from "$lib/app/SettingsPage.svelte";
-  import type { Backend } from "$lib/backend";
+  import type { Backend, CompanyStatus } from "$lib/backend";
+  import { Choices, TABS } from "$lib/company/choices.svelte";
   import CompaniesPage from "$lib/company/CompaniesPage.svelte";
   import CompanyPage from "$lib/company/CompanyPage.svelte";
-  import { nameOf } from "$lib/company/search";
   import { Companies } from "$lib/data/companies.svelte";
   import { DataList } from "$lib/data/list.svelte";
   import IconButton from "$lib/parts/IconButton.svelte";
@@ -36,6 +36,7 @@
 
   const route = new Route();
   const panel = new SourcePanel();
+  const choices = new Choices();
   // The backend never changes while the app is open.
   // svelte-ignore state_referenced_locally
   const list = new DataList(backend);
@@ -51,6 +52,7 @@
   let space = $state(0);
   let main = $state<HTMLElement>();
   let companiesPage = $state<ReturnType<typeof CompaniesPage>>();
+  let companyPage = $state<ReturnType<typeof CompanyPage>>();
   let menuButton = $state<HTMLElement>();
   let isMenuOpen = $state(false);
   let areKeysOpen = $state(false);
@@ -101,9 +103,15 @@
   const isWriting = (target: EventTarget | null): boolean =>
     target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 
-  function nameIn(company: string): string {
-    const status = companies.all?.find(({ id }) => id === company);
-    return status ? nameOf(status) : "";
+  const statusOf = (company: string): CompanyStatus | undefined =>
+    companies.all?.find(({ id }) => id === company);
+
+  /** Returns the position of the tab that a key chooses. The code of a key is the same on every keyboard. */
+  function tabOf({ code, ctrlKey, altKey, shiftKey }: KeyboardEvent): number | undefined {
+    const digit = /^(?:Digit|Numpad)(\d)$/u.exec(code)?.[1];
+    if (digit === undefined || !ctrlKey || altKey || shiftKey) return undefined;
+    const position = Number(digit) - 1;
+    return position in TABS ? position : undefined;
   }
 
   /** The slash is a letter in a text, and the other keys work everywhere. */
@@ -118,6 +126,9 @@
     } else if (isSearch(event)) {
       event.preventDefault();
       void search();
+    } else if (companyPage && !isCovered && tabOf(event) !== undefined) {
+      event.preventDefault();
+      companyPage.chooseTab(tabOf(event) ?? 0);
     } else if (event.key === "?" && !event.ctrlKey && !event.altKey && !isWriting(event.target)) {
       event.preventDefault();
       areKeysOpen = true;
@@ -176,7 +187,14 @@
           />
         {:else if route.view.area === "company"}
           {#key route.view.company}
-            <CompanyPage {backend} {panel} company={route.view.company} name={nameIn(route.view.company)} />
+            <CompanyPage
+              bind:this={companyPage}
+              {backend}
+              {panel}
+              {choices}
+              company={route.view.company}
+              status={statusOf(route.view.company)}
+            />
           {/key}
         {:else}
           <SettingsPage {companies} onkeys={() => (areKeysOpen = true)} />
@@ -199,7 +217,7 @@
 
 <!-- It is always here, because a screen reader ignores an area that appears together with its text. -->
 <p class="sr-only" aria-live="polite">
-  {#if panel.checked}{panel.checked.label}, {sentenceOf(panel.checked.figure, words)}{/if}
+  {#if panel.checked}{panel.checked.label}, {sentenceOf(panel.checked.shown, words)}{/if}
 </p>
 
 {#if areKeysOpen}

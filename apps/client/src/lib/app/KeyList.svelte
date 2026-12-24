@@ -19,6 +19,7 @@
     { action: t.choose, keys: [t.names.shift, t.names.arrows] },
     { action: t.copy, keys: [t.names.control, "C"] },
     { action: t.escape, keys: [t.names.escape] },
+    { action: t.tabs, keys: [t.names.control, t.names.oneToFive] },
     { action: t.back, keys: [t.names.alt, t.names.left] },
     { action: t.list, keys: ["?"] },
   ]);

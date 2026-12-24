@@ -46,3 +46,18 @@ it("does not accept a number without a source", () => {
   expect([accepted, withoutKey, plain, text]).toHaveLength(4);
   expect(show(keyed).textContent.trim()).toBe("2");
 });
+
+it("marks a number that filings give with other values too", () => {
+  words.language = "en";
+  const keyed = (restated: boolean): KeyedNumber => ({
+    state: "reported",
+    value: "2000000",
+    unit: "USD",
+    restated,
+    key: { year: 2026, span: { kind: "year" }, measure: "revenue" },
+  });
+  const spoken = (figure: KeyedNumber): string | undefined =>
+    show(figure).querySelector(".sr-only")?.textContent;
+  expect(spoken(keyed(true))).toBe(`, ${words.t.otherVersions}`);
+  expect(spoken(keyed(false))).toBeUndefined();
+});

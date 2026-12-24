@@ -29,6 +29,7 @@ fn measure(id: &str, kind: Kind, tags: &[&str]) -> Measure {
     Measure {
         id: id.to_owned(),
         statement: Statement::Income,
+        also_in: None,
         kind,
         quantity: Quantity::Money,
         tags: tags

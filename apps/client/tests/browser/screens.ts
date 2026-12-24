@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { chooseFiling, markedNumber, numberCell, openCompany } from "./company";
+import { chooseFiling, markedNumber, numberCell, openCompany, openReported } from "./company";
 import { putList } from "./list";
 
 /** A state of the interface that is worth looking at. */
@@ -12,6 +12,12 @@ export interface Screen {
 async function check(page: Page, value: string): Promise<void> {
   await numberCell(page, value).click();
   await markedNumber(page).waitFor();
+}
+
+/** Chooses an option by its place, because its name depends on the language. */
+async function chooseIn(page: Page, list: number, option: number): Promise<void> {
+  await page.getByRole("combobox").nth(list).click();
+  await page.getByRole("option").nth(option).click();
 }
 
 /** Doubles the size of text, as the settings of a system can do. */
@@ -61,18 +67,34 @@ export const SCREENS: readonly Screen[] = [
       await page.getByRole("searchbox").fill("ne");
     },
   },
-  { name: "statement", open: openCompany },
+  { name: "statement", open: (page) => openCompany(page) },
+  {
+    name: "statement-source",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page);
+      await check(page, "15,956");
+    },
+  },
+  {
+    name: "statement-twelve-months",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page, "Netflix");
+      await chooseIn(page, 0, 2);
+      await chooseIn(page, 1, 2);
+    },
+  },
+  { name: "reported", open: openReported },
   {
     name: "source",
     open: async (page: Page): Promise<void> => {
-      await openCompany(page);
+      await openReported(page);
       await check(page, "478,834");
     },
   },
   {
     name: "source-matched",
     open: async (page: Page): Promise<void> => {
-      await openCompany(page);
+      await openReported(page);
       await chooseFiling(page, "2017");
       await check(page, "229,234");
     },
@@ -88,7 +110,7 @@ export const SCREENS: readonly Screen[] = [
     name: "large-text-source",
     open: async (page: Page): Promise<void> => {
       await enlargeText(page);
-      await openCompany(page);
+      await openReported(page);
       await check(page, "478,834");
     },
   },

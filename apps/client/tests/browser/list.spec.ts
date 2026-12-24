@@ -1,6 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { ListState } from "../../src/lib/backend";
-import { numberCell } from "./company";
 import { putList } from "./list";
 
 const good = { version: 3, expires: "2026-12-01T00:00:00Z", expired: false, revoked: false };
@@ -11,7 +10,7 @@ test("an expired list has a notice, and the data still opens", async ({ page }) 
   await page.goto("/");
   await expect(page.getByRole("status")).toContainText("1 Dec 2026");
   await companies(page).click();
-  await expect(numberCell(page, "478,834")).toBeVisible();
+  await expect(page.getByRole("grid", { name: "Income statement" })).toBeVisible();
 });
 
 test("a device without a network is quiet when its list is good", async ({ page }) => {

@@ -30,6 +30,7 @@
   ] as const;
 
   let statement = $state<(typeof statements)[number]["value"]>("income");
+  const parts = [...lengths, { value: "later", label: "Later", unavailable: "Work in progress" }] as const;
   let length = $state<(typeof lengths)[number]["value"]>("quarters");
   let price = $state("");
   let pending = $state(false);
@@ -94,9 +95,9 @@
     <div class="w-full min-w-0">
       <Tabs
         label="Company"
-        tabs={lengths}
+        tabs={parts}
         value={length}
-        onselect={(value) => (length = value)}
+        onselect={(value) => (length = value === "later" ? length : value)}
         panel="panel"
       />
       <div id="panel" role="tabpanel" aria-label={length} class="py-3">{length}</div>

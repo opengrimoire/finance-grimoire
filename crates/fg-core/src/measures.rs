@@ -190,6 +190,9 @@ pub struct Measure {
     pub id: String,
     /// Statement that has it.
     pub statement: Statement,
+    /// Another statement that shows it too. The cash flow starts with the net income.
+    #[serde(default)]
+    pub also_in: Option<Statement>,
     /// How it behaves over time.
     pub kind: Kind,
     /// What it counts.

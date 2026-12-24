@@ -3,10 +3,12 @@
   import { preferences, USUAL_PANEL_SHARE } from "$lib/app/preferences.svelte";
   import type { Backend } from "$lib/backend";
   import FilingPage from "$lib/filing/FilingPage.svelte";
+  import Button from "$lib/parts/Button.svelte";
   import IconButton from "$lib/parts/IconButton.svelte";
   import { openLayer } from "$lib/parts/layers";
   import Link from "$lib/parts/Link.svelte";
   import { widen } from "$lib/parts/motion";
+  import Notice from "$lib/parts/Notice.svelte";
   import { words } from "$lib/texts/index.svelte";
   import { originalAddress } from "./address";
   import BackButton from "./BackButton.svelte";
@@ -46,8 +48,12 @@
   const width = $derived(covers ? space : Math.round((share * space) / 100));
 
   const t = $derived(words.t.source);
-  const figure = $derived(checked.figure);
-  const source = $derived(figure.state === "reported" ? figure.source : undefined);
+  const figure = $derived(panel.current);
+  /** Words of the company, when the table has other ones. */
+  const own = $derived(
+    figure?.state === "reported" && figure.source.label !== checked.label ? figure.source.label : null,
+  );
+  const source = $derived(figure?.state === "reported" ? figure.source : undefined);
   const place = $derived(panel.place);
 
   /** The number whose original did not open. The message goes away with the next number. */
@@ -138,12 +144,15 @@
         <BackButton {panel} />
       {/if}
       <div class="min-w-0 flex-1 select-text">
-        <h2 class="pt-1 text-section font-semibold">{checked.label}</h2>
+        <h2 class="pt-1 text-section font-semibold">
+          {checked.label}
+          {#if own !== null}<span class="ml-1 text-body font-normal text-text-2">{own}</span>{/if}
+        </h2>
         <p class="tabular-nums">
-          {sentenceOf(figure, words)}
+          {sentenceOf(checked.shown, words)}
         </p>
         <p class="text-note text-text-2">
-          {words.format.period(figure.period)}{#if source}<span class="ml-3">
+          {words.format.period(checked.period)}{#if source}<span class="ml-3">
               {t.filed(source.filing.form, words.format.date(source.filing.filed))}
             </span>{/if}
         </p>
@@ -161,6 +170,22 @@
         />
       {/if}
     </header>
+    {#if panel.isBroken}
+      <div class="px-4">
+        <Notice>
+          {words.t.problems.source}
+          {#snippet action()}
+            <Button
+              onclick={() => {
+                panel.retry();
+              }}
+            >
+              {words.t.problems.retry}
+            </Button>
+          {/snippet}
+        </Notice>
+      </div>
+    {/if}
     {#if place}
       <div class={["min-h-0 flex-1 px-4", dragged !== undefined && "pointer-events-none"]}>
         <FilingPage

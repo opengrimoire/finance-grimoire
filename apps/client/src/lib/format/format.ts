@@ -76,6 +76,17 @@ export function scaleOf(figures: readonly Figure[]): number {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
 }
 
+/** Returns the power of ten that suits the largest amount of money: 0, 3 or 6. */
+export function sizeOf(figures: readonly Showable[]): number {
+  const digits = figures.flatMap((figure) => {
+    const found = valueOf(figure);
+    return found?.measure === "money" ? [wholeDigits(found.value)] : [];
+  });
+  const most = Math.max(0, ...digits);
+  if (most > 8) return 6;
+  return most > 5 ? 3 : 0;
+}
+
 /** Returns how many decimals a number needs until its first digit shows. */
 function decimalsToShow(value: Decimal): number {
   const size = Math.abs(Number(value));
@@ -111,11 +122,13 @@ export class Format {
   readonly #locale: string;
   readonly #numbers = new Map<number, Intl.NumberFormat>();
   readonly #month: Intl.DateTimeFormat;
+  readonly #monthName: Intl.DateTimeFormat;
 
   constructor(locale: string, texts: Texts) {
     this.#locale = locale;
     this.#texts = texts;
     this.#month = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
+    this.#monthName = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
   }
 
   /** Writes a number with a fixed count of decimals. The digits never pass through floating point. */
@@ -201,6 +214,11 @@ export class Format {
     const [year = "", , date = ""] = day.split("-");
     const month = this.#month.format(Date.parse(day)).replace(".", "").slice(0, 3);
     return `${String(Number(date))} ${month} ${year}`;
+  }
+
+  /** Names a month, from 1 to 12, for a sentence. */
+  month(month: number): string {
+    return this.#monthName.format(Date.UTC(2000, month - 1));
   }
 
   /** Writes a period as "Year to 26 Sep 2026". */

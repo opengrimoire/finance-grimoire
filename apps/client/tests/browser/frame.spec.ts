@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import findProblems from "./axe";
-import { markedNumber, numberCell, openCompany } from "./company";
+import { markedNumber, numberCell, openReported } from "./company";
 
 const WIDE = { width: 1440, height: 900 };
 const NARROW = { width: 640, height: 700 };
@@ -49,7 +49,7 @@ test("a planned area keeps its place and only says that it is in progress", asyn
 
 test("a number opens its source beside the table, and the keyboard goes on", async ({ page }) => {
   await page.setViewportSize(WIDE);
-  await openCompany(page);
+  await openReported(page);
   const table = page.getByRole("grid");
   const cell = numberCell(page, SALES);
   await cell.click();
@@ -82,7 +82,7 @@ test("a number opens its source beside the table, and the keyboard goes on", asy
 
 test("the panel keeps the width that the user chose", async ({ page }) => {
   await page.setViewportSize(WIDE);
-  await openCompany(page);
+  await openReported(page);
   await numberCell(page, SALES).click();
   const source = page.getByRole("complementary", { name: "Source" });
   await expect(markedNumber(page)).toHaveText(SALES);
@@ -102,7 +102,7 @@ test("the panel keeps the width that the user chose", async ({ page }) => {
   expect(Math.abs(chosen - 606)).toBeLessThan(10);
 
   await page.reload();
-  await openCompany(page);
+  await openReported(page);
   await numberCell(page, SALES).click();
   await expect.poll(async () => Math.abs((await width()) - chosen)).toBeLessThan(10);
   await page.getByRole("separator").press("End");
@@ -114,7 +114,7 @@ test("the panel keeps the width that the user chose", async ({ page }) => {
 
 test("without room, the panel covers the page and has a way back", async ({ page }) => {
   await page.setViewportSize(NARROW);
-  await openCompany(page);
+  await openReported(page);
   await numberCell(page, SALES).click();
   const source = page.getByRole("complementary", { name: "Source" });
   const back = page.getByRole("button", { name: "Back to the table" });
@@ -148,7 +148,7 @@ test("the menu does not come back after the window was wide", async ({ page }) =
 
 test("the lists keep the keyboard while another table is prepared", async ({ page }) => {
   await page.setViewportSize(WIDE);
-  await openCompany(page);
+  await openReported(page);
   const statement = page.getByRole("combobox", { name: "Statement" });
   await statement.press("Enter");
   await page.keyboard.press("ArrowDown");
@@ -159,7 +159,7 @@ test("the lists keep the keyboard while another table is prepared", async ({ pag
 
 test("the menu, the way back and the list of keys work without a mouse", async ({ page }) => {
   await page.setViewportSize(NARROW);
-  await openCompany(page);
+  await openReported(page);
   await page.getByRole("button", { name: "Menu" }).press("Enter");
   await page.getByRole("button", { name: "Settings" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
@@ -173,7 +173,7 @@ test("the menu, the way back and the list of keys work without a mouse", async (
 });
 
 test("the link opens the original document at the regulator", async ({ page }) => {
-  await openCompany(page);
+  await openReported(page);
   await numberCell(page, SALES).click();
   await page.getByRole("link", { name: "Open at the SEC" }).click();
   const opened = await page.evaluate(() => localStorage.getItem("opened"));
@@ -185,7 +185,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     test(`is accessible, ${colorScheme}, ${String(size.width)}`, async ({ page }) => {
       await page.setViewportSize(size);
       await page.emulateMedia({ colorScheme });
-      await openCompany(page);
+      await openReported(page);
       expect(await findProblems(page)).toEqual([]);
       await numberCell(page, SALES).click();
       await expect(markedNumber(page)).toHaveText(SALES);

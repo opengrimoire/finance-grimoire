@@ -837,6 +837,7 @@ mod tests {
         let measure = |id: &str, tag: &str| Measure {
             id: id.to_owned(),
             statement: Statement::Balance,
+            also_in: None,
             kind: Kind::Balance,
             quantity: Quantity::Money,
             tags: vec![Alternative(vec![Term {

@@ -3,6 +3,7 @@
 # version: the form of this file. An app refuses a higher number.
 #
 # measure
+#   also_in: another statement that shows the line too.
 #   kind: `flow` adds up over time, `balance` is measured at one moment, and `average` belongs to a period but does not add up.
 #   tags: ways to read it from one filing, with the best one first. A list inside the list is a sum.
 #     A number counts only when the statement itself shows it. `origin = "note"` also accepts a note, and `origin = "cover"` reads the cover.
@@ -139,6 +140,7 @@ tags = [
 [[measure]]
 id = "net_income"
 statement = "income"
+also_in = "cash_flow"
 kind = "flow"
 tags = ["ProfitLoss", "NetIncomeLoss"]
 
