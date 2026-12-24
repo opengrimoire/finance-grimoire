@@ -308,7 +308,7 @@ mod tests {
                 Figure::Reported { value, .. } => {
                     Some(i64::try_from(*value).expect("a small number"))
                 }
-                Figure::Missing { .. } => None,
+                _ => None,
             })
             .collect()
     }

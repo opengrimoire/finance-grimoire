@@ -1,0 +1,188 @@
+import type { Figure, Period } from "$lib/backend";
+import type { Texts } from "$lib/texts/en";
+import { type Decimal, isZero, shift, wholeDigits } from "./decimal";
+
+/** A minus sign as wide as a plus sign. */
+const MINUS = "\u2212";
+/** A dash for a value that is missing. */
+const DASH = "\u2013";
+const DAY = 24 * 60 * 60 * 1000;
+
+/** What a unit measures. It decides the decimals and whether the scale of the table applies. */
+export type Measure = "money" | "per_share" | "shares" | "percent" | "ratio" | "days";
+
+const OWN_UNITS: Readonly<Record<string, Measure>> = {
+  shares: "shares",
+  pure: "ratio",
+  percent: "percent",
+  days: "days",
+};
+const DECIMALS: Readonly<Record<Measure, number>> = {
+  money: 0,
+  per_share: 2,
+  shares: 0,
+  percent: 1,
+  ratio: 2,
+  days: 0,
+};
+
+/** Returns what a unit such as `USD`, `USD/shares` or `percent` measures. */
+export function measureOf(unit: string): Measure {
+  return OWN_UNITS[unit] ?? (unit.endsWith("/shares") ? "per_share" : "money");
+}
+
+/** How the numbers of a row are written. */
+export interface Style {
+  /** Power of ten that money and shares are divided by. */
+  readonly scale: number;
+  /** Decimals of the row, or none for the usual ones of the unit. */
+  readonly decimals?: number | undefined;
+}
+
+/** Length of a period. The days decide, because fiscal labels of filings contain errors. */
+export type Length = "moment" | "quarter" | "half" | "nineMonths" | "year" | "other";
+
+export function lengthOf({ start, end }: Period): Length {
+  if (start === null) return "moment";
+  const days = (Date.parse(end) - Date.parse(start)) / DAY + 1;
+  const ranges = [
+    ["quarter", 80, 100],
+    ["half", 170, 195],
+    ["nineMonths", 260, 285],
+    ["year", 350, 380],
+  ] as const;
+  return ranges.find(([, least, most]) => days >= least && days <= most)?.[0] ?? "other";
+}
+
+const valueOf = (figure: Figure): { value: Decimal; measure: Measure } | undefined =>
+  "value" in figure ? { value: figure.value, measure: measureOf(figure.unit) } : undefined;
+
+const isScaled = (measure: Measure): boolean => measure === "money" || measure === "shares";
+
+/**
+ * Returns the power of ten in which a document writes most of its money: 0, 3 or 6. The precision of
+ * the reported numbers tells it.
+ */
+export function scaleOf(figures: readonly Figure[]): number {
+  const counts = new Map<number, number>();
+  for (const figure of figures) {
+    if (figure.state !== "reported" || measureOf(figure.unit) !== "money" || figure.decimals === null)
+      continue;
+    const scale = Math.min(6, Math.max(0, Math.floor(-figure.decimals / 3) * 3));
+    counts.set(scale, (counts.get(scale) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+}
+
+/** Returns the style of a row. A row has more decimals when a small number would look like zero. */
+export function rowStyle(figures: readonly Figure[], scale: number): Style {
+  const least = Math.max(
+    0,
+    ...figures.flatMap((figure) => {
+      const found = valueOf(figure);
+      if (!found || !isScaled(found.measure) || isZero(found.value)) return [];
+      const shown = shift(found.value, -scale);
+      if (Math.abs(Number(shown)) >= 0.5) return [];
+      return [Math.abs(Number(shown)) >= 0.05 ? 1 : 2];
+    }),
+  );
+  return least === 0 ? { scale } : { scale, decimals: least };
+}
+
+/** Writes every number, unit, period and date in one language. */
+export class Format {
+  readonly #texts: Texts;
+  readonly #locale: string;
+  readonly #numbers = new Map<number, Intl.NumberFormat>();
+  readonly #month: Intl.DateTimeFormat;
+
+  constructor(locale: string, texts: Texts) {
+    this.#locale = locale;
+    this.#texts = texts;
+    this.#month = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
+  }
+
+  /** Writes a number with a fixed count of decimals. The digits never pass through floating point. */
+  number(value: Decimal, decimals: number): string {
+    let format = this.#numbers.get(decimals);
+    if (!format) {
+      format = new Intl.NumberFormat(this.#locale, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+        useGrouping: "always",
+        signDisplay: "negative",
+      });
+      this.#numbers.set(decimals, format);
+    }
+    return format.format(value as `${number}`).replace("-", MINUS);
+  }
+
+  /** Writes the value of a figure as a table shows it, or the sign for its state. */
+  figure(figure: Figure, style: Style): string {
+    if (figure.state === "missing") return DASH;
+    if (figure.state === "meaningless") return this.#texts.states.meaningless;
+    if (figure.state === "not_applicable") return this.#texts.states.notApplicable;
+    const measure = measureOf(figure.unit);
+    const decimals = style.decimals ?? DECIMALS[measure];
+    if (measure === "percent") return `${this.number(shift(figure.value, 2), decimals)}%`;
+    return this.number(isScaled(measure) ? shift(figure.value, -style.scale) : figure.value, decimals);
+  }
+
+  /** Writes a figure for a spreadsheet: no groups, and the plain hyphen as the minus sign. */
+  plain(figure: Figure, style: Style): string {
+    if (!("value" in figure)) return "";
+    return this.figure(figure, style).replaceAll(",", "").replace(MINUS, "-");
+  }
+
+  /** Writes a number completely, with its unit. */
+  exact(value: Decimal, unit: string): string {
+    if (measureOf(unit) === "percent") return `${this.number(shift(value, 2), 2)}%`;
+    const decimals = Math.max(value.split(".")[1]?.length ?? 0, DECIMALS[measureOf(unit)]);
+    return `${this.number(value, decimals)} ${this.unit(unit)}`.trim();
+  }
+
+  /** Writes a large number with words, for a sentence or an axis: "391.0 billion". */
+  large(value: Decimal): string {
+    const digits = wholeDigits(value);
+    const power = ([12, 9, 6] as const).find((candidate) => digits > candidate);
+    if (power === undefined) return this.number(value, 0);
+    return `${this.number(shift(value, -power), 1)} ${this.#texts.large[power]}`;
+  }
+
+  /** Names a unit, for example "US dollars per share". */
+  unit(unit: string): string {
+    const { units, currencies } = this.#texts;
+    const measure = measureOf(unit);
+    if (measure === "shares") return units.shares;
+    if (measure === "days") return units.days;
+    if (measure === "ratio") return units.times;
+    if (measure === "percent") return "%";
+    const code = unit.split("/", 1)[0] ?? unit;
+    const currency = currencies[code] ?? code;
+    return measure === "per_share" ? units.perShare(currency) : currency;
+  }
+
+  /** Writes the line above a table that says in what its numbers are. */
+  tableUnit(figures: readonly Figure[], scale: number): string {
+    const units = new Set(figures.flatMap((figure) => ("value" in figure ? [figure.unit] : [])));
+    const money = [...units].find((unit) => measureOf(unit) === "money");
+    if (money === undefined) return "";
+    const has = (measure: Measure): boolean => [...units].some((unit) => measureOf(unit) === measure);
+    return this.#texts.units.table(scale, this.unit(money), {
+      shares: has("shares"),
+      perShare: has("per_share"),
+    });
+  }
+
+  /** Writes a day as "26 Sep 2026". The order is the same in both languages. */
+  date(day: string): string {
+    const [year = "", , date = ""] = day.split("-");
+    const month = this.#month.format(Date.parse(day)).replace(".", "").slice(0, 3);
+    return `${String(Number(date))} ${month} ${year}`;
+  }
+
+  /** Writes a period as "Year to 26 Sep 2026". */
+  period(period: Period): string {
+    return `${this.#texts.periods[lengthOf(period)]} ${this.date(period.end)}`;
+  }
+}

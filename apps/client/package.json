@@ -15,8 +15,6 @@
     "shots:app": "scripts/shot-app.sh"
   },
   "devDependencies": {
-    "@floating-ui/dom": "^1.8.1",
-    "@lucide/svelte": "^1.94.0",
     "@playwright/test": "1.66.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
@@ -32,7 +30,9 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@floating-ui/dom": "^1.8.1",
     "@fontsource-variable/source-sans-3": "^5.3.2",
+    "@lucide/svelte": "^1.94.0",
     "@tauri-apps/api": "~2.12.5"
   }
 }

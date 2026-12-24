@@ -42,6 +42,34 @@ describe("answers of the core", () => {
     expect(() => ANSWERS.filings([{ ...filing, filed: "today" }], "filings")).toThrow("a date");
     expect(() => ANSWERS.companies(["../aapl"], "companies")).toThrow("an identifier");
   });
+
+  /** The core writes exactly this shape. Its own test has the same example. */
+  it("can have a calculated number with inputs, and every state", () => {
+    const period = { end: "2026-09-26", start: null };
+    const calculated = {
+      state: "calculated",
+      value: "-12.5",
+      unit: "USD",
+      period,
+      formula: "sum",
+      inputs: [
+        { state: "missing", period, reason: "not_reported" },
+        { state: "meaningless", period, reason: "negative_base" },
+        { state: "not_applicable", period, reason: "no_such_item" },
+      ],
+    };
+    const statement = (figure: unknown): unknown => [
+      {
+        filing: { cik: 1, accession: "a", form: "10-K", filed: "2026-01-01" },
+        title: "Income",
+        periods: [period],
+        rows: [{ label: "Sales", depth: 0, figures: [figure] }],
+      },
+    ];
+    expect(ANSWERS.reported_statements(statement(calculated), "answer")).toEqual(statement(calculated));
+    const wrong = { ...calculated, inputs: [{ ...calculated, value: "1e5" }] };
+    expect(() => ANSWERS.reported_statements(statement(wrong), "answer")).toThrow("inputs[0].value");
+  });
 });
 
 describe("the address of a page", () => {

@@ -1,4 +1,15 @@
-import { array, type Infer, integer, nullable, object, oneOf, string, text, variant } from "./schema";
+import {
+  array,
+  type Infer,
+  integer,
+  nullable,
+  object,
+  oneOf,
+  type Schema,
+  string,
+  text,
+  variant,
+} from "./schema";
 
 const date = text(/^\d{4}-\d{2}-\d{2}$/u, "a date");
 const decimal = text(/^-?\d+(?:\.\d+)?$/u, "a number");
@@ -21,7 +32,17 @@ const place = object({
 
 const source = object({ filing: filingKey, namespace: string, tag: string, place });
 
-const figure = variant("state", {
+/** A number calculated from others. Each input can be checked too. */
+export interface Calculated {
+  readonly state: "calculated";
+  readonly value: string;
+  readonly unit: string;
+  readonly period: Period;
+  readonly formula: "difference" | "sum";
+  readonly inputs: readonly Figure[];
+}
+
+const simpleFigure = variant("state", {
   reported: object({
     state: oneOf("reported"),
     value: decimal,
@@ -31,7 +52,29 @@ const figure = variant("state", {
     source,
   }),
   missing: object({ state: oneOf("missing"), period, reason: oneOf("not_reported") }),
+  meaningless: object({ state: oneOf("meaningless"), period, reason: oneOf("negative_base") }),
+  not_applicable: object({ state: oneOf("not_applicable"), period, reason: oneOf("no_such_item") }),
 });
+
+/** A number that can be shown, with its source, or the reason why it is missing. */
+export type Figure = Infer<typeof simpleFigure> | Calculated;
+
+const calculated: Schema<Calculated> = object({
+  state: oneOf("calculated"),
+  value: decimal,
+  unit: string,
+  period,
+  formula: oneOf("difference", "sum"),
+  // The inputs have the same type, so the reader is found only when it is needed.
+  inputs: (value, path) => array(figure)(value, path),
+});
+
+const figure: Schema<Figure> = (value, path) =>
+  isCalculated(value) ? calculated(value, path) : simpleFigure(value, path);
+
+function isCalculated(value: unknown): boolean {
+  return typeof value === "object" && value !== null && "state" in value && value.state === "calculated";
+}
 
 const reportedStatement = object({
   filing: filingKey,
@@ -59,7 +102,5 @@ export const ANSWERS = {
 export type Period = Infer<typeof period>;
 export type Place = Infer<typeof place>;
 export type Source = Infer<typeof source>;
-/** A number that can be shown, with its source, or the reason why it is missing. */
-export type Figure = Infer<typeof figure>;
 export type ReportedStatement = Infer<typeof reportedStatement>;
 export type Filing = Infer<typeof filing>;
