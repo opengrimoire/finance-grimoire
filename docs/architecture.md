@@ -1,0 +1,143 @@
+# Architecture
+
+Labels such as **Decided** and **Proposed** are explained in [AGENTS.md](../AGENTS.md).
+
+## Platforms
+
+**Decided:**
+
+- One multi-platform app built with Tauri v2, Rust and Svelte 5, similar to [Ganbaru](https://github.com/opengrimoire/ganbaru). Check how Ganbaru solves a problem before you design a new solution.
+- The desktop is the main platform. The order is Linux and Windows, then Android. Apple platforms have no date.
+- AI uses the official command-line tools of the providers, with the user's own subscription, on the user's computer. It is opt-in.
+
+## Parts
+
+| Part | Language | Job |
+| --- | --- | --- |
+| `pipeline/` | Python | Runs Arelle on original filings. It writes raw facts, the order of statement lines, and the places of older numbers. Nothing else. |
+| `crates/fg-core` | Rust | Types, periods, standardized measures, formulas, ratios and forecast. No input or output. |
+| `crates/fg-data` | Rust | Parquet, filing text, local index and queries |
+| `crates/fg-updates` | Rust | Signed list, downloads and verification |
+| `crates/fg-publish` | Rust | Maintainer tool: clean pages, packing, cross-check and signing. It never ships. |
+| `apps/client` | Svelte and Rust | Interface and a thin Tauri command layer |
+
+Each rule about numbers exists once, in Rust. The maintainer tool and the app share it, so they cannot disagree. The crates do not depend on Tauri.
+
+## Languages
+
+**Decided econometrics:** all models are built into the app. The user never installs R, Python or anything else to run them.
+
+**Decided languages for now, by where the code runs:**
+
+- **App core: Rust.** It covers parsing, storage, ratios, valuation, portfolios, common statistics and the main forecasts. It is the only option here that runs well on every target device.
+- **Advanced econometrics: R inside the app.** [webR](https://github.com/r-wasm/webr) is R compiled to WebAssembly, so the app can ship it with fixed package versions. It must first pass the checks below.
+- **Data pipeline: Python is allowed.** It runs on maintainer machines, not on user devices. XBRL processing uses Arelle (Apache 2.0) instead of a new parser. OCR is only for documents without structured data. Python packages are managed with `uv`, never with `pip` directly.
+
+**Proposed for languages:**
+
+- **Phones:** a phone asks the desktop for advanced econometrics results.
+- **R and Python as references.** Tests compare Rust results with established R and Python packages.
+- **R and Python as plugins.** Desktop users can run their own analyses with them. No built-in feature needs them.
+- **C only through existing libraries** with maintained Rust bindings.
+
+Rust has strong linear algebra and optimization crates, but its econometrics crates are young. Do not depend on one without checking its results, maintainers and use.
+
+webR was tested in Node in December 2026. ARIMA, GARCH, VAR and panel models ran in less than 1 second each, after a start of about 3 seconds. With the packages for these models, it adds about 100 MB to the app. Before the app depends on it:
+
+- Test it inside Tauri on Linux and Windows, without an internet connection.
+- Compare its results with normal R.
+- Resolve the licenses of `numDeriv` and `rbibutils`. They are GPL-2 only, which can conflict with AGPL 3.0, and `fixest`, `fGarch` and `plm` need them.
+
+## Facts and their places
+
+A fact is one number or text that a company reported. Each row has its filer, filing, tag, dimensions, unit, period, exact value and place in the document.
+
+- **Raw first.** The original files stay unchanged on the maintainer machine. Everything else is derived from them and can be rebuilt.
+- **Exact numbers.** A value is `DECIMAL(38, 8)`. The pipeline rejects a value with more decimals and never rounds it. Floating point is only for statistics.
+- **Known at the time.** A later report of the same number is a new row. Every query takes a "known at" date.
+- **Missing is missing.** A value that was not found has a reason and never becomes zero.
+
+The place of a number has one of four kinds:
+
+| Kind | Meaning | What the app does |
+| --- | --- | --- |
+| `inline` | The document marks the number (inline XBRL) | Highlights it |
+| `matched` | An older filing with one safe match | Highlights it |
+| `later` | A later filing marks the same value and period | Opens that filing and says so |
+| `statement` | Only the statement or section is known | Opens it and says that the exact cell was not found |
+
+Never highlight a guess.
+
+## Storage
+
+**Decided:**
+
+- **Shared numbers** are Parquet files with zstd compression. The Rust `parquet` crate reads them directly.
+- **Filing text** is in separate compressed files. Images are a separate, optional set.
+- **Published files never change.** They are split by filing date, never by period. A new batch adds new files.
+- **The local index** is a SQLite database with standardized measures. It stores each number as an integer plus a scale. It can always be rebuilt from the files, and it never syncs.
+- **User data** is in its own SQLite database with migrations, because it will sync later. Never mix the two databases.
+- **Market-wide screens** will use one shared file with only standardized measures, so that nobody needs the files of every company.
+- **No DuckDB in the first version.** Queries stay behind one interface, so that it can be added on the desktop later.
+
+**Open:** when to merge old batches.
+
+## Data distribution
+
+**Decided:**
+
+- The first version uses HTTPS. The project's shared data later also travels over BitTorrent. Each user downloads only the data they need, because the project cannot pay for large storage.
+- Nothing is served from the maintainer's home over HTTPS.
+- With BitTorrent, uploading to other users is opt-in. Before the first download, tell the user that peers can see their IP address and the files they request, and explain how to hide the address.
+- The maintainer runs the first permanent BitTorrent seed.
+
+**Proposed:**
+
+- Host the data files on GitHub Releases of a separate public repository, and the signed list on a small static page. Both addresses are configuration.
+- Keep the transport behind one interface. HTTPS stays available for blocked networks and for users who do not want peers to see their address.
+- Use an existing library such as `librqbit`. Do not write a new BitTorrent implementation.
+- Add an independent HTTPS mirror, such as the Internet Archive, so that the data survives if the first host stops.
+- To hide an address, explain a VPN and support a proxy. Do not suggest Tor, because BitTorrent clients can reveal the real address through it.
+
+## Signing
+
+**Decided:**
+
+- The host is not trusted. The app accepts data only through The Update Framework (TUF), with the Rust crate `tough`. The signed list has the hashes of the catalog files, and the catalog has the hashes of the data files.
+- **The main key** only names the publishing key. It stays offline. The maintainer creates it by hand, never through an agent. Its public half ships in the app.
+- **The publishing key** signs the list and has a password. The maintainer approves each update after a summary of the changes and the cross-check.
+- Tests use throwaway keys. A release build refuses data that is signed with a test key.
+- The app refuses a list that is older than the last one it saw. An expired list shows a notice and never blocks data that is already on the device.
+- A signature proves who published a file, not that the numbers are right. The links and hashes of the original filings cover that.
+- Plugins and code never travel through data distribution.
+
+## Filing viewer
+
+The page of a filing is untrusted, even when it is signed. The maintainer tool converts the marked numbers to plain elements and then cleans the page with an allow list. The app serves the page through its own protocol, in a frame with an empty `sandbox` attribute and a policy without scripts or network.
+
+## Data between devices
+
+**Decided:**
+
+- **Synced:** small user data, such as portfolios, investor profile, thesis and settings.
+- **On demand:** company data. It can reach terabytes, so it never syncs. A phone asks the user's own desktop or server for what it needs.
+- Phones never use BitTorrent.
+- Phone access starts on the home network. Later it works from anywhere, as in Ganbaru.
+
+**Proposed:**
+
+- Return finished results or reduced chart points to the phone, not whole files. Keep a small cache of the companies that the user follows. `ChatLiveRead` in Ganbaru is an example of a live read.
+- Make sync much simpler than in Ganbaru: one person's devices, with no shared spaces. Do not adopt its sync engine. Evaluate its pairing, transport and chat provider crates for reuse.
+
+**Open:**
+
+- Which Ganbaru crates to reuse, and whether to share or copy them.
+- How a phone later reaches the user's desktop from anywhere. The project cannot pay for a server, so check the self-hosted relay and VPN options of Ganbaru first.
+
+## Charts, countries and plugins
+
+**Proposed charts:** Svelte with D3 for scales, layout and interaction. SVG is enough for tens of points per series. Draw dense series on canvas or WebGL, because one SVG element per point is slow. Reduce points to the screen resolution before drawing.
+
+**Proposed country support:** put sources, taxonomies, tax rules, depreciation rules, calendars and currencies in one module per country. The core has no country-specific logic.
+
+**Proposed plugins:** a plugin runs in a separate process with only the permissions that the user grants. Plugins are code, so they never arrive or run automatically through data distribution or sync.
