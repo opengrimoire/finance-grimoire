@@ -28,9 +28,13 @@ const TEXT_ATTRIBUTES = new Set([
   "title",
 ]);
 
-const COLOR = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|oklch|oklab)\(/giu;
+const COLOR =
+  /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklch|oklab|color)\(/giu;
+/** Color names in a declaration. The list has the names that people really type. */
+const NAMED_COLOR =
+  /(?:color|background|border[a-z-]*|fill|stroke|outline|shadow)\s*:[^;{}"]*(?<![\w-])(?:black|white|red|green|blue|yellow|orange|purple|pink|gr[ae]y|silver|gold|navy|teal)(?![\w-])/giu;
 const NATIVE_DIALOG =
-  /\b(?:window|globalThis)\s*\.\s*(?:confirm|alert|prompt)\b|(?<![.\w])(?:confirm|alert)\(/gu;
+  /\b(?:window|globalThis)\s*\.\s*(?:confirm|alert|prompt)\b|(?<![.\w])(?:confirm|alert|prompt)\(/gu;
 const LETTER = /\p{L}/u;
 
 /** Returns the 1-based line of a character position. */
@@ -52,6 +56,8 @@ interface SyntaxNode {
   start: number;
   name?: string;
   data?: string;
+  value?: unknown;
+  operator?: string;
 }
 
 function isSyntaxNode(value: unknown): value is SyntaxNode {
@@ -75,13 +81,26 @@ function visit(value: unknown, onNode: (node: SyntaxNode) => boolean): void {
   for (const child of Object.values(value)) visit(child, onNode);
 }
 
-function hasLiteralText(attribute: SyntaxNode): boolean {
-  let found = false;
-  visit(Object.values(attribute), (node) => {
-    if (node.type === "Text" && LETTER.test(node.data ?? "")) found = true;
-    return true;
-  });
-  return found;
+/** Child fields of an expression that can be shown. A call or a comparison is not shown text. */
+const SHOWN_PARTS: Record<string, readonly string[]> = {
+  ConditionalExpression: ["consequent", "alternate"],
+  LogicalExpression: ["left", "right"],
+  BinaryExpression: ["left", "right"],
+  TemplateLiteral: ["quasis", "expressions"],
+  ExpressionTag: ["expression"],
+  HtmlTag: ["expression"],
+};
+
+/** Tells whether a value shows letters that are written in the source. */
+function showsLiteralText(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(showsLiteralText);
+  if (!isSyntaxNode(value)) return false;
+  if (value.type === "Text") return LETTER.test(value.data ?? "");
+  if (value.type === "Literal") return typeof value.value === "string" && LETTER.test(value.value);
+  if (value.type === "TemplateElement") return LETTER.test(JSON.stringify(value.value));
+  if (value.type === "BinaryExpression" && value.operator !== "+") return false;
+  const fields = new Map<string, unknown>(Object.entries(value));
+  return (SHOWN_PARTS[value.type] ?? []).some((part) => showsLiteralText(fields.get(part)));
 }
 
 /** Finds native selects and texts that are not in the catalogs. */
@@ -92,11 +111,11 @@ export function checkTemplate(file: string, source: string): Problem[] {
   };
   visit(parse(source, { modern: true }).fragment, (node) => {
     if (node.type === "RegularElement" && node.name === "select") add(node, "native select");
-    if (node.type === "Text" && LETTER.test(node.data ?? "")) {
-      add(node, `text outside the catalogs: ${(node.data ?? "").trim()}`);
+    if (["Text", "ExpressionTag", "HtmlTag"].includes(node.type) && showsLiteralText(node)) {
+      add(node, "text outside the catalogs");
     }
     if (node.type !== "Attribute") return true;
-    if (TEXT_ATTRIBUTES.has(node.name ?? "") && hasLiteralText(node)) {
+    if (TEXT_ATTRIBUTES.has(node.name ?? "") && showsLiteralText(node.value)) {
       add(node, `text outside the catalogs in "${node.name ?? ""}"`);
     }
     return false;
@@ -107,7 +126,12 @@ export function checkTemplate(file: string, source: string): Problem[] {
 /** Applies every rule that fits a file. */
 export function checkFile(file: string, source: string): Problem[] {
   const problems: Problem[] = [];
-  if (!COLOR_FILES.has(file)) problems.push(...matches(file, source, COLOR, "color outside the token file"));
+  if (!COLOR_FILES.has(file)) {
+    problems.push(...matches(file, source, COLOR, "color outside the token file"));
+    if (!/\.(?:ts|rs)$/u.test(file)) {
+      problems.push(...matches(file, source, NAMED_COLOR, "color outside the token file"));
+    }
+  }
   if (/\.(?:svelte|ts)$/u.test(file)) problems.push(...matches(file, source, NATIVE_DIALOG, "native dialog"));
   if (file.endsWith(".svelte") && !file.startsWith(DEVELOPMENT_PAGES)) {
     problems.push(...checkTemplate(file, source));
@@ -123,7 +147,7 @@ function trackedFiles(): string[] {
   );
   return output
     .split("\n")
-    .filter((file) => /\.(?:svelte|ts|css|rs)$/u.test(file) && !/fixtures\/|tests?\//u.test(file));
+    .filter((file) => /\.(?:svelte|ts|css|rs)$/u.test(file) && !/(?:^|\/)(?:fixtures|tests?)\//u.test(file));
 }
 
 if (import.meta.main) {

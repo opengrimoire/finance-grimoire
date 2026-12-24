@@ -1,1 +1,6 @@
 @import "tailwindcss";
+
+/* The default colors of Tailwind do not exist here. Only our tokens do. */
+@theme {
+  --color-*: initial;
+}

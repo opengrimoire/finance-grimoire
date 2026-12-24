@@ -2,7 +2,7 @@
 
 Each entry says why a direct dependency is here. Check the version, license, maintainers and advisories before you add one. A dependency that ships in the app needs the approval of the maintainer.
 
-Protections that stay on: no install scripts, binary wheels only for Python, lock files with hashes, and a wait of three days before a new version can enter a lock file.
+Protections that stay on: no install scripts, binary wheels only for Python, and lock files with hashes. npm and Python packages also wait three days before a new version can enter a lock file.
 
 ## In the app
 

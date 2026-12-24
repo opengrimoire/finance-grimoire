@@ -74,7 +74,7 @@ Never highlight a guess.
 
 - **Shared numbers** are Parquet files with zstd compression. The Rust `parquet` crate reads them directly.
 - **Filing text** is in separate compressed files. Images are a separate, optional set.
-- **Published files never change.** They are split by filing date, never by period. A new batch adds new files.
+- **Published files never change.** They are split by company, so that a user can get one without the rest, and by filing date, never by period. A new batch adds new files.
 - **The local index** is a SQLite database with standardized measures. It stores each number as an integer plus a scale. It can always be rebuilt from the files, and it never syncs.
 - **User data** is in its own SQLite database with migrations, because it will sync later. Never mix the two databases.
 - **Market-wide screens** will use one shared file with only standardized measures, so that nobody needs the files of every company.

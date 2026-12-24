@@ -1,4 +1,4 @@
-# Each entry has the date and the reason. An advisory with a fix is never ignored.
+# Each entry has the date and the reason. An advisory with a fix that can be installed is never ignored.
 [advisories]
 ignore = [
   # 2026-12-24, unmaintained. Optional part of serde_with, which Tauri uses. It is not compiled here.

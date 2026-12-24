@@ -12,6 +12,10 @@ describe("repository rules", () => {
     expect(messages("apps/client/src/a.css", "a { color: rgb(1 2 3) }")).toHaveLength(1);
     expect(messages("apps/client/src/lib/styles/tokens.css", "a { color: #0F5E6B }")).toEqual([]);
     expect(messages("apps/client/src/a.css", "#app { color: var(--color-text) }")).toEqual([]);
+    expect(messages("apps/client/src/a.css", "a { border: 1px solid red }")).toHaveLength(1);
+    expect(
+      messages("apps/client/src/a.css", "a { white-space: nowrap; color: var(--color-red) }"),
+    ).toHaveLength(0);
   });
 
   it("finds native controls", () => {
@@ -21,6 +25,11 @@ describe("repository rules", () => {
   });
 
   it("finds a text outside the catalogs", () => {
+    expect(messages("apps/client/src/A.svelte", `<p>{open ? "Close" : t.open}</p>`)).toHaveLength(1);
+    expect(messages("apps/client/src/A.svelte", "<p title={`Close ${a}`}></p>")).toHaveLength(1);
+    expect(messages("apps/client/src/A.svelte", `<p>{format("short", a)}{a === "x" ? 1 : 2}</p>`)).toEqual(
+      [],
+    );
     expect(messages("apps/client/src/A.svelte", "<p>Net sales</p>")).toHaveLength(1);
     expect(messages("apps/client/src/A.svelte", '<button aria-label="Close"></button>')).toHaveLength(1);
     expect(messages("apps/client/src/A.svelte", '{#if a}<p title="No {a}">1</p>{/if}')).toHaveLength(1);

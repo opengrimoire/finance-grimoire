@@ -21,7 +21,6 @@ const ALLOWED = new Set([
   "MIT-CMU",
   "MPL-2.0",
   "OFL-1.1",
-  "OpenSSL",
   "PSF-2.0",
   "Python-2.0",
   "Unicode-3.0",

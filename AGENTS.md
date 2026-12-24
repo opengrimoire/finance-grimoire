@@ -108,7 +108,7 @@ The repository started as school and university work. That code is only in the G
 
 ## Commands
 
-Run `pnpm install` and `pnpm run setup` once. The setup installs the Python packages, a browser for tests and a Git hook that checks commit messages.
+You need Node, Rust, `uv`, `cargo-audit` and the [system libraries of Tauri](https://v2.tauri.app/start/prerequisites/). `shots:app` also needs `xvfb` and `ffmpeg`. Run `pnpm install` and `pnpm run setup` once. The setup installs the Python packages, a browser for tests and a Git hook that checks commit messages.
 
 | Command | What it does |
 | --- | --- |
@@ -120,4 +120,4 @@ Run `pnpm install` and `pnpm run setup` once. The setup installs the Python pack
 | `pnpm run shots:app` | Saves one screenshot of the real app on a virtual display |
 | `pnpm run check:rules` | Finds colors outside the token file, native controls, texts outside the catalogs and wrong commit messages |
 
-`validate` needs only small fixtures, so it also runs in CI. Put an exception to an audit in `.cargo/audit.toml` with its date and reason. An advisory with a fix is never ignored.
+`validate` needs only small fixtures, so it also runs in CI. Put an exception to an audit in `.cargo/audit.toml` with its date and reason. An advisory with a fix that can be installed is never ignored.
