@@ -24,7 +24,7 @@ test("a device without a network is quiet when its list is good", async ({ page 
 test("another try takes the notice away", async ({ page }) => {
   await putList(page, { list: null, problem: "connection" });
   await page.goto("/");
-  const retry = page.getByRole("button", { name: "Try again" });
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
   await expect(retry).toBeVisible();
   const answer: ListState = { list: good, problem: null };
   await page.evaluate((text) => {

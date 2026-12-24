@@ -67,8 +67,22 @@ export const en = {
     menu: "Menu",
   },
   companies: {
-    label: "Companies on this device",
+    label: "Companies",
     none: "There is no company on this device.",
+    download: (size: string): string => `Download, ${size}`,
+    update: (size: string): string => `Update, ${size}`,
+    waiting: "Waiting",
+    progress: (done: string, size: string): string => `${done} of ${size}`,
+    cancel: "Cancel",
+    /** Name of a button for a screen reader, because every row has the same ones. */
+    actionOf: (action: string, company: string): string => `${action}, ${company}`,
+    /** For the other problems, the texts of the list fit too. */
+    problems: {
+      connection: "The connection was lost. Another try goes on from where it stopped.",
+      server: "The server does not give the files now. What has arrived stays here.",
+      signature: "A file is not the one that the list of data promises, so the app refused it.",
+      content: "The app cannot read the files of this company.",
+    },
   },
   list: {
     no_source: "This build of the app cannot download data.",
@@ -85,7 +99,8 @@ export const en = {
       "The key that signed this list of data was replaced. The app needs a new list before it can download data.",
     newer_app: "New data needs a newer version of the app. The data on this device still works.",
     content: "The app cannot read the new list of data. The data on this device still works.",
-    disk: "The app cannot store data on this device. Check the free space.",
+    disk: "The app cannot store data on this device.",
+    space: "This device does not have enough free space.",
   },
   statements: {
     label: "Statement",

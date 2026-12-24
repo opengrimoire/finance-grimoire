@@ -1,4 +1,4 @@
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { type Backend, pageAddress } from "./backend";
 import { nothing, type Schema } from "./schema";
 import { ANSWERS } from "./types";
@@ -17,7 +17,14 @@ async function ask<T>(
 /** The core inside the desktop app. */
 export const tauriBackend: Backend = {
   refreshList: () => ask("refresh_list", ANSWERS.refresh_list),
-  companies: () => ask("companies", ANSWERS.companies),
+  followCompanies: (onchange) => {
+    const channel = new Channel<unknown>((companies) => {
+      onchange(ANSWERS.companies(companies, "companies"));
+    });
+    return ask("follow_companies", nothing, { channel });
+  },
+  startDownload: (company) => ask("start_download", nothing, { company }),
+  cancelDownload: (company) => ask("cancel_download", nothing, { company }),
   filings: (company) => ask("filings", ANSWERS.filings, { company }),
   reportedStatements: (company, statement) =>
     ask("reported_statements", ANSWERS.reported_statements, { company, statement }),

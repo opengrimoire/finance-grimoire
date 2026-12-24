@@ -132,6 +132,12 @@ describe("words", () => {
     expect(english.tableUnit([calculated("1", "percent")], 6)).toBe("");
   });
 
+  it("write the size of files, and something small is not zero", () => {
+    expect(english.size(5_345_678)).toBe("5.3 MB");
+    expect(spanish.size(12_000)).toBe("0.1 MB");
+    expect(english.size(0)).toBe("0.0 MB");
+  });
+
   it("write a number completely", () => {
     expect(english.exact("478834000000", "USD")).toBe("478,834,000,000 US dollars");
     expect(spanish.exact("7.4", "USD/shares")).toBe("7.40 dólares estadounidenses por acción");

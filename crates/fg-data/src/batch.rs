@@ -154,6 +154,25 @@ pub fn batch_folder(number: u32) -> String {
     format!("batch-{number}")
 }
 
+/// Returns the name of a published file.
+#[must_use]
+pub fn file_name(company: &str, number: u32, kind: FileKind) -> String {
+    format!("{company}-{number}-{}", kind.suffix())
+}
+
+/// Tells whether a name is the one of a published file of a company.
+#[must_use]
+pub fn is_file_of(company: &str, name: &str) -> bool {
+    let number = name
+        .strip_prefix(company)
+        .and_then(|rest| rest.strip_prefix('-')?.split('-').next()?.parse().ok());
+    number.is_some_and(|number| {
+        FileKind::ALL
+            .iter()
+            .any(|kind| file_name(company, number, *kind) == name)
+    })
+}
+
 /// Returns the number of a batch from the name of its folder.
 #[must_use]
 pub fn folder_number(folder: &str) -> Option<u32> {
@@ -191,4 +210,25 @@ fn is_hash(text: &str) -> bool {
         && text
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_published_names_belong_to_a_company() {
+        for kind in FileKind::ALL {
+            assert!(is_file_of("brk-b", &file_name("brk-b", 12, kind)));
+        }
+        for name in [
+            "aapl-1-facts.parquet",
+            "brk-b-01-facts.parquet",
+            "brk-b-1-notes.txt",
+            "brk-b-facts.parquet",
+            "facts.parquet",
+        ] {
+            assert!(!is_file_of("brk-b", name), "{name}");
+        }
+    }
 }

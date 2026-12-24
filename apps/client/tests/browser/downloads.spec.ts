@@ -1,0 +1,68 @@
+import { expect, type Page, test } from "@playwright/test";
+import type { CompanyStatus } from "../../src/lib/backend";
+
+const SIZE = 5_300_000;
+
+/** Opens the app and waits until it listens to the core. */
+async function openApp(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("list", { name: "Companies" }).waitFor();
+}
+
+/** Lets the core report these companies, also while the app is open. */
+async function putCompanies(page: Page, companies: readonly CompanyStatus[]): Promise<void> {
+  await page.evaluate((text) => {
+    localStorage.setItem("companies", text);
+    dispatchEvent(new Event("companies"));
+  }, JSON.stringify(companies));
+}
+
+const nvidia = (change: Partial<CompanyStatus> = {}): CompanyStatus => ({
+  id: "nvda",
+  ready: false,
+  size: SIZE,
+  done: 0,
+  step: { name: "idle" },
+  ...change,
+});
+
+test("a company downloads in its row and opens when it is complete", async ({ page }) => {
+  await openApp(page);
+  await putCompanies(page, [nvidia()]);
+  await page.getByRole("button", { name: "NVDA Download, 5.3 MB" }).click();
+  await expect(page.getByRole("button", { name: "NVDA Waiting" })).toBeFocused();
+  await putCompanies(page, [nvidia({ done: 2_100_000, step: { name: "downloading" } })]);
+  await expect(page.getByRole("button", { name: "NVDA 2.1 MB of 5.3 MB" })).toBeFocused();
+  await expect(page.getByRole("progressbar", { name: "NVDA" })).toHaveAttribute("aria-valuenow", "2100000");
+  await putCompanies(page, [nvidia({ ready: true, size: 0 })]);
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await page.getByRole("button", { name: "NVDA", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "NVDA" })).toBeVisible();
+});
+
+test("a cancelled download can start again, and the keyboard keeps its place", async ({ page }) => {
+  await openApp(page);
+  await putCompanies(page, [nvidia({ done: 1, step: { name: "downloading" } })]);
+  await page.getByRole("button", { name: "Cancel, NVDA" }).click();
+  await expect(page.getByRole("button", { name: "NVDA Download, 5.3 MB" })).toBeFocused();
+});
+
+test("a failed download says why, and goes on only when another try can help", async ({ page }) => {
+  await openApp(page);
+  await putCompanies(page, [nvidia({ step: { name: "failed", problem: "newer_app" } })]);
+  const row = page.getByRole("listitem").filter({ hasText: "NVDA" });
+  await expect(row).toContainText("newer version of the app");
+  await expect(row.getByRole("button")).toHaveCount(1);
+  await putCompanies(page, [nvidia({ step: { name: "failed", problem: "connection" } })]);
+  await expect(row).toContainText("The connection was lost");
+  await row.getByRole("button", { name: "Try again, NVDA" }).click();
+  await expect(page.getByRole("button", { name: "NVDA Waiting" })).toBeFocused();
+});
+
+test("an old company still opens, and offers its update beside it", async ({ page }) => {
+  await openApp(page);
+  await putCompanies(page, [nvidia({ ready: true, size: 1_200_000 })]);
+  await page.getByRole("button", { name: "Update, 1.2 MB, NVDA" }).click();
+  await page.getByRole("button", { name: "NVDA Waiting" }).click();
+  await expect(page.getByRole("heading", { name: "NVDA" })).toBeVisible();
+});

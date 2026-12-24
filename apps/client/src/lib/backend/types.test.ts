@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pageAddress } from "./backend";
 import { fixtureBackend } from "./fixtures";
-import { ANSWERS, type Figure, STATEMENTS } from "./types";
+import { ANSWERS, type CompanyStatus, type Figure, STATEMENTS } from "./types";
 
 const place = {
   kind: "inline",
@@ -12,7 +12,6 @@ const place = {
 
 describe("answers of the core", () => {
   it("have the shape that the interface expects", async () => {
-    expect(await fixtureBackend.companies()).toEqual(["aapl"]);
     const filings = await fixtureBackend.filings("aapl");
     expect(filings.map((filing) => filing.period)).toEqual(["2026-09-26", "2019-09-28", "2017-09-30"]);
     const figures: Figure[] = [];
@@ -25,6 +24,16 @@ describe("answers of the core", () => {
       }
     }
     expect(new Set(figures.map((figure) => figure.state))).toContain("reported");
+  });
+
+  it("have a company in every step of a download", async () => {
+    const companies = await new Promise<readonly CompanyStatus[]>((resolve) => {
+      void fixtureBackend.followCompanies(resolve);
+    });
+    expect(companies.filter(({ ready }) => ready).map(({ id }) => id)).toEqual(["aapl"]);
+    expect(new Set(companies.map(({ step }) => step.name))).toEqual(
+      new Set(["idle", "waiting", "downloading", "failed"]),
+    );
   });
 
   it("are refused when a field is unknown, missing or of another type", () => {
@@ -40,7 +49,7 @@ describe("answers of the core", () => {
     expect(() => ANSWERS.filings([{ ...filing, extra: 1 }], "filings")).toThrow("filings[0].extra");
     expect(() => ANSWERS.filings([{ ...filing, cik: undefined }], "filings")).toThrow("filings[0].cik");
     expect(() => ANSWERS.filings([{ ...filing, filed: "today" }], "filings")).toThrow("a date");
-    expect(() => ANSWERS.companies(["../aapl"], "companies")).toThrow("an identifier");
+    expect(() => ANSWERS.companies([{ id: "../aapl" }], "companies")).toThrow("an identifier");
   });
 
   /** The core writes exactly this shape. Its own test has the same example. */

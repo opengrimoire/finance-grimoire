@@ -152,6 +152,13 @@ impl Company {
         }
     }
 
+    /// Tells whether a name belongs to the list of files, also while the app writes it.
+    #[must_use]
+    pub fn is_list_of_files(name: &str) -> bool {
+        name.strip_prefix(INSTALLED)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    }
+
     /// Returns the batches, oldest first.
     #[must_use]
     pub fn batches(&self) -> &[Batch] {

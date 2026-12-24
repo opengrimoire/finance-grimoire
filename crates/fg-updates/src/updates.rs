@@ -1,5 +1,6 @@
 //! The list of data that the app uses now, and how it gets a new one.
 
+use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -42,6 +43,19 @@ pub enum Problem {
     Content,
     /// The device cannot store or read a file.
     Disk,
+    /// The device has no room for the files.
+    Space,
+    /// The key that signed the list was replaced, and there is no newer list yet.
+    Revoked,
+}
+
+impl From<&io::Error> for Problem {
+    fn from(error: &io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Self::Space,
+            _ => Self::Disk,
+        }
+    }
 }
 
 impl From<&WebError> for Problem {
@@ -212,11 +226,23 @@ impl Updates {
 
     async fn fetch(&self) -> Result<List, Problem> {
         let (store, web) = self.source.as_ref().ok_or(Problem::NoSource)?;
+        self.may_change()?;
+        store.refresh(web).await.map_err(|error| {
+            eprintln!("{error}");
+            Problem::from(&error)
+        })
+    }
+
+    /// Returns the source and the way to it.
+    pub(crate) fn source(&self) -> Result<(&Source, &Web), Problem> {
+        let (store, web) = self.source.as_ref().ok_or(Problem::NoSource)?;
+        Ok((store.source(), web))
+    }
+
+    /// Fails if this app may not change the data on the device.
+    pub(crate) fn may_change(&self) -> Result<(), Problem> {
         match self.device.is_ours() {
-            Ok(true) => store.refresh(web).await.map_err(|error| {
-                eprintln!("{error}");
-                Problem::from(&error)
-            }),
+            Ok(true) => Ok(()),
             Ok(false) => Err(Problem::OtherApp),
             Err(error) => {
                 eprintln!("the data of the app cannot be locked: {error}");

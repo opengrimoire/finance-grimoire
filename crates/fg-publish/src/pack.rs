@@ -8,7 +8,7 @@ use std::{fs, io};
 
 use fg_core::fact::FilingKey;
 use fg_data::batch::{
-    Batch, DataFile, FileKind, SCHEMA_VERSION, batch_folder, folder_number, page_name,
+    Batch, DataFile, FileKind, SCHEMA_VERSION, batch_folder, file_name, folder_number, page_name,
 };
 use fg_data::hash::sha256;
 use fg_data::rows::{RowError, read_facts, read_lines};
@@ -208,7 +208,7 @@ impl Published {
                 FileKind::Lines => copy_rows(&source.lines(), &keep_lines)?,
                 FileKind::Pages => join_pages(&pages).map_err(PackError::Tar)?,
             };
-            let name = format!("{company}-{number}-{}", kind.suffix());
+            let name = file_name(company, number, kind);
             self.write_once(number, &name, &content)?;
             files.push(DataFile {
                 kind,

@@ -2,10 +2,14 @@
 
 pub mod catalog;
 pub mod device;
+pub mod downloads;
 pub mod layout;
 pub mod list;
+mod shelf;
 pub mod source;
+mod space;
 mod test_mark;
+mod transfer;
 mod transport;
 pub mod updates;
 pub mod web;

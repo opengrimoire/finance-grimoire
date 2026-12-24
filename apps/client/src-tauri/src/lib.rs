@@ -6,9 +6,11 @@ mod folders;
 mod window;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use fg_data::library::Library;
 use fg_data::user::{Settings, UserData, UserDataError};
+use fg_updates::downloads::{DownloadSettings, Downloads};
 use fg_updates::updates::Updates;
 use fg_updates::web::WebSettings;
 use folders::Folders;
@@ -29,12 +31,20 @@ pub fn run() -> tauri::Result<()> {
         .setup(|app| {
             let source = folders::source()?;
             let folders = Folders::find(app.handle(), source.as_ref())?;
-            app.manage(Library::new(folders.data.join(COMPANIES)));
-            app.manage(tauri::async_runtime::block_on(Updates::open(
+            let library = Library::new(folders.data.join(COMPANIES));
+            let updates = tauri::async_runtime::block_on(Updates::open(
                 folders.data,
                 source,
                 WebSettings::default(),
-            ))?);
+            ))?;
+            let downloads = Downloads::new(
+                Arc::new(updates),
+                library.clone(),
+                DownloadSettings::default(),
+            );
+            app.manage(library);
+            app.manage(downloads.clone());
+            tauri::async_runtime::spawn(async move { downloads.run().await });
             let (data, settings) = tauri::async_runtime::block_on(open_user_data(&folders.user))?;
             app.manage(data);
             window::create(app.handle(), settings.theme, settings.window)?;
@@ -50,7 +60,9 @@ pub fn run() -> tauri::Result<()> {
             },
         )
         .invoke_handler(tauri::generate_handler![
-            commands::companies,
+            commands::follow_companies,
+            commands::start_download,
+            commands::cancel_download,
             commands::refresh_list,
             commands::filings,
             commands::reported_statements,

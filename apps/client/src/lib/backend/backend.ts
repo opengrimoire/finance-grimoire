@@ -1,4 +1,5 @@
 import type {
+  CompanyStatus,
   Filing,
   ListState,
   Place,
@@ -12,7 +13,12 @@ import type {
 export interface Backend {
   /** Asks the source for a new list of data. The answer also tells why it did not get one. */
   refreshList(): Promise<ListState>;
-  companies(): Promise<readonly string[]>;
+  /** Calls the function with the companies of the list and of this device, now and after each change. */
+  followCompanies(onchange: (companies: readonly CompanyStatus[]) => void): Promise<void>;
+  /** Puts a company in the queue. A failure shows in its status. */
+  startDownload(company: string): Promise<void>;
+  /** Ends a download. The data that was complete before stays. */
+  cancelDownload(company: string): Promise<void>;
   /** Lists the filings of a company, with the newest first. */
   filings(company: string): Promise<readonly Filing[]>;
   /** Returns a statement of each filing as the company wrote it, with the newest first. */

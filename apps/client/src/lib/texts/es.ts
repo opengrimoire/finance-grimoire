@@ -67,8 +67,20 @@ export const es: Texts = {
     menu: "Menú",
   },
   companies: {
-    label: "Empresas en este dispositivo",
+    label: "Empresas",
     none: "No hay empresas en este dispositivo.",
+    download: (size) => `Descargar, ${size}`,
+    update: (size) => `Actualizar, ${size}`,
+    waiting: "En espera",
+    progress: (done, size) => `${done} de ${size}`,
+    cancel: "Cancelar",
+    actionOf: (action, company) => `${action}, ${company}`,
+    problems: {
+      connection: "Se perdió la conexión. Otro intento continúa desde donde se detuvo.",
+      server: "El servidor no entrega los archivos en este momento. Lo que ya llegó se conserva.",
+      signature: "Un archivo no es el que promete la lista de datos, así que la aplicación lo rechazó.",
+      content: "La aplicación no puede leer los archivos de esta empresa.",
+    },
   },
   list: {
     no_source: "Esta versión de la aplicación no puede descargar datos.",
@@ -86,7 +98,8 @@ export const es: Texts = {
     newer_app:
       "Los datos nuevos necesitan una versión más reciente de la aplicación. Los datos de este dispositivo funcionan.",
     content: "La aplicación no puede leer la nueva lista de datos. Los datos de este dispositivo funcionan.",
-    disk: "La aplicación no puede guardar datos en este dispositivo. Revisa el espacio libre.",
+    disk: "La aplicación no puede guardar datos en este dispositivo.",
+    space: "Este dispositivo no tiene suficiente espacio libre.",
   },
   statements: {
     label: "Estado financiero",

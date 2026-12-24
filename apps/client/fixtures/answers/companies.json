@@ -1,1 +1,1 @@
-["aapl"]
+[{"id":"aapl","ready":true,"size":0,"done":0,"step":{"name":"idle"}},{"id":"dis","ready":false,"size":5300000,"done":2100000,"step":{"name":"downloading"}},{"id":"ko","ready":false,"size":5300000,"done":0,"step":{"name":"waiting"}},{"id":"msft","ready":false,"size":5300000,"done":800000,"step":{"name":"failed","problem":"connection"}},{"id":"nvda","ready":false,"size":5300000,"done":0,"step":{"name":"idle"}}]

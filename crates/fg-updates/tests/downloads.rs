@@ -1,0 +1,417 @@
+//! Downloads of whole companies from a server that can misbehave, onto a device that can too.
+
+mod common;
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use common::server::Answer;
+use common::{COMPANY, Scene, later};
+use fg_data::batch::{FileKind, file_name};
+use fg_data::company::Company;
+use fg_data::library::Library;
+use fg_updates::downloads::{CompanyStatus, DownloadSettings, Downloads, Step};
+use fg_updates::updates::{Problem, Updates};
+use fg_updates::web::WebSettings;
+use tokio::task::JoinHandle;
+
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// An app that is open. It closes at once when the test drops it, like after a crash.
+struct App {
+    downloads: Downloads,
+    library: Library,
+    folder: PathBuf,
+    job: JoinHandle<()>,
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        self.job.abort();
+    }
+}
+
+fn quick() -> DownloadSettings {
+    DownloadSettings {
+        pause: Duration::from_millis(10),
+        report: Duration::ZERO,
+        spare: 0,
+        ..DownloadSettings::default()
+    }
+}
+
+impl App {
+    async fn open(scene: &Scene, settings: DownloadSettings) -> Self {
+        let data = scene.folder.join("app");
+        let source = scene.source(scene.first_root());
+        let updates = Updates::open(data.clone(), Some(source), WebSettings::default())
+            .await
+            .expect("valid rules");
+        let folder = data.join("companies");
+        let library = Library::new(folder.clone());
+        let downloads = Downloads::new(Arc::new(updates), library.clone(), settings);
+        let worker = downloads.clone();
+        Self {
+            job: tokio::spawn(async move { worker.run().await }),
+            folder: folder.join(COMPANY),
+            downloads,
+            library,
+        }
+    }
+
+    /// Opens an app that has the newest list.
+    async fn with_list(scene: &Scene) -> Self {
+        let app = Self::open(scene, quick()).await;
+        assert_eq!(app.downloads.refresh().await.problem, None);
+        app.until(|_| true).await;
+        app
+    }
+
+    /// Waits until the company has a certain state.
+    async fn until(&self, fits: impl Fn(&CompanyStatus) -> bool) -> CompanyStatus {
+        let mut state = self.downloads.watch();
+        let found = state.wait_for(|companies| companies.iter().any(&fits));
+        let companies = tokio::time::timeout(PATIENCE, found)
+            .await
+            .expect("the state comes in time")
+            .expect("the app is open");
+        companies
+            .iter()
+            .find(|one| fits(one))
+            .expect("the company")
+            .clone()
+    }
+
+    async fn until_ready(&self) -> CompanyStatus {
+        self.until(|one| one.ready && one.size == 0 && one.step == Step::Idle)
+            .await
+    }
+
+    async fn until_failed(&self, problem: Problem) -> CompanyStatus {
+        self.until(|one| one.step == Step::Failed { problem }).await
+    }
+
+    fn files(&self) -> BTreeSet<String> {
+        let Ok(entries) = fs::read_dir(&self.folder) else {
+            return BTreeSet::new();
+        };
+        entries
+            .map(|entry| entry.expect("an entry").file_name())
+            .map(|name| name.into_string().expect("a plain name"))
+            .collect()
+    }
+
+    /// Reads everything that a download brought.
+    fn check(&self) {
+        self.library
+            .read(COMPANY, |company| {
+                assert!(!company.facts().expect("facts").is_empty());
+                assert!(!company.lines().expect("lines").is_empty());
+                for filing in company.filings() {
+                    for document in &filing.documents {
+                        company
+                            .read_page(&filing.accession, &document.name)
+                            .expect("a page");
+                    }
+                }
+            })
+            .expect("the company");
+    }
+}
+
+fn installed(batch: u32) -> BTreeSet<String> {
+    let mut files = BTreeSet::from(FileKind::ALL.map(|kind| file_name(COMPANY, batch, kind)));
+    files.insert("installed.json".to_owned());
+    files
+}
+
+#[tokio::test]
+async fn a_company_arrives_with_its_progress() {
+    let scene = Scene::new("downloads-one").await;
+    let app = App::with_list(&scene).await;
+    let before = app.until(|one| one.step == Step::Idle).await;
+    assert!(!before.ready && before.size > 0 && before.done == 0);
+
+    let mut state = app.downloads.watch();
+    let steps = tokio::spawn(async move {
+        let mut steps = Vec::new();
+        while state.changed().await.is_ok() {
+            let one = state.borrow_and_update()[0].clone();
+            let is_ready = one.ready;
+            steps.push(one);
+            if is_ready {
+                break;
+            }
+        }
+        steps
+    });
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    app.check();
+    assert_eq!(app.files(), installed(1));
+    let steps = steps.await.expect("the steps");
+    assert!(steps.iter().any(|one| one.step == Step::Downloading));
+    assert!(steps.iter().all(|one| one.done <= one.size));
+    let done: Vec<u64> = steps
+        .iter()
+        .filter(|one| !one.ready && one.step == Step::Downloading)
+        .map(|one| one.done)
+        .collect();
+    assert!(done.is_sorted(), "{done:?}");
+}
+
+#[tokio::test]
+async fn a_lost_connection_goes_on_from_there() {
+    let scene = Scene::new("downloads-resume").await;
+    let app = App::with_list(&scene).await;
+    scene.server.answer("facts", Answer::Cut(1000));
+    app.downloads.start(COMPANY).await;
+    let failed = app.until_failed(Problem::Connection).await;
+    assert!(!failed.ready && failed.done == 3000, "{failed:?}");
+    assert!(app.library.companies().expect("a folder").is_empty());
+
+    scene.server.repair();
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    app.check();
+    let requests = scene.server.requests();
+    let first = &requests[0];
+    assert!(
+        first.starts_with("/releases/") && first.ends_with(" from 3000"),
+        "the original address and the rest of the file: {requests:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_closed_app_goes_on_at_its_next_start() {
+    let scene = Scene::new("downloads-closed").await;
+    let app = App::with_list(&scene).await;
+    scene.server.answer("lines", Answer::Cut(500));
+    app.downloads.start(COMPANY).await;
+    app.until_failed(Problem::Connection).await;
+    drop(app);
+
+    scene.server.repair();
+    let app = App::open(&scene, quick()).await;
+    app.until_ready().await;
+    app.check();
+    assert_eq!(app.files(), installed(1));
+    let requests = scene.server.requests();
+    assert!(
+        requests.iter().all(|request| !request.contains("facts")),
+        "a complete file does not come again: {requests:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_damaged_part_starts_again() {
+    let scene = Scene::new("downloads-part").await;
+    let app = App::with_list(&scene).await;
+    scene.server.answer("facts", Answer::Cut(1000));
+    app.downloads.start(COMPANY).await;
+    app.until_failed(Problem::Connection).await;
+    let part = app.folder.join(format!("{COMPANY}-1-facts.parquet.part"));
+    fs::write(part, [0; 700]).expect("a damaged part");
+    scene.server.repair();
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    app.check();
+}
+
+#[tokio::test]
+async fn a_server_without_ranges_sends_the_whole_file() {
+    let scene = Scene::new("downloads-whole").await;
+    let app = App::with_list(&scene).await;
+    scene.server.answer("facts", Answer::Cut(1000));
+    app.downloads.start(COMPANY).await;
+    app.until_failed(Problem::Connection).await;
+    scene.server.repair();
+    scene.server.answer("facts", Answer::Whole);
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    app.check();
+}
+
+#[tokio::test]
+async fn a_wrong_file_is_refused() {
+    let scene = Scene::new("downloads-wrong").await;
+    let app = App::with_list(&scene).await;
+    let facts = scene
+        .folder
+        .join(format!("published/batch-1/{COMPANY}-1-facts.parquet"));
+    let mut changed = fs::read(&facts).expect("the facts");
+    changed[100] ^= 1;
+    let longer = [changed.clone(), vec![0]].concat();
+    for (answer, problem) in [
+        (Answer::Content(changed), Problem::Signature),
+        (Answer::Content(longer), Problem::Signature),
+        (Answer::Endless, Problem::Signature),
+        (Answer::Status(404), Problem::Server),
+        (Answer::Status(503), Problem::Server),
+        (
+            Answer::Redirect("http://example.org/a".to_owned()),
+            Problem::Server,
+        ),
+    ] {
+        scene.server.repair();
+        scene.server.answer("facts", answer.clone());
+        app.downloads.start(COMPANY).await;
+        let failed = app.until_failed(problem).await;
+        assert!(!failed.ready && failed.done == 0, "{answer:?}: {failed:?}");
+        assert_eq!(app.files(), BTreeSet::from(["wanted".to_owned()]));
+        // The next problem is only new when the old one is gone.
+        app.downloads.cancel(COMPANY).await;
+        app.until(|one| one.step == Step::Idle).await;
+        assert!(app.files().is_empty());
+    }
+    scene.server.repair();
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+}
+
+#[tokio::test]
+async fn a_cancelled_download_leaves_nothing() {
+    let scene = Scene::new("downloads-cancel").await;
+    let app = App::with_list(&scene).await;
+    let settings = DownloadSettings {
+        pause: PATIENCE,
+        ..quick()
+    };
+    drop(app);
+    let app = App::open(&scene, settings).await;
+    scene.server.answer("lines", Answer::Cut(10));
+    app.downloads.start(COMPANY).await;
+    app.until(|one| one.step == Step::Downloading && one.done > 10)
+        .await;
+    app.downloads.cancel(COMPANY).await;
+    let after = app.until(|one| one.step == Step::Idle).await;
+    assert!(!after.ready && after.done == 0);
+    assert!(app.files().is_empty());
+}
+
+#[tokio::test]
+async fn a_full_disk_is_known_before_the_download() {
+    let scene = Scene::new("downloads-space").await;
+    drop(App::with_list(&scene).await);
+    let settings = DownloadSettings {
+        spare: i64::MAX.unsigned_abs(),
+        ..quick()
+    };
+    let app = App::open(&scene, settings).await;
+    scene.server.repair();
+    app.downloads.start(COMPANY).await;
+    app.until_failed(Problem::Space).await;
+    assert!(scene.server.requests().is_empty());
+}
+
+#[tokio::test]
+async fn an_update_keeps_the_old_company_until_the_new_one_is_complete() {
+    let scene = Scene::new("downloads-update").await;
+    let app = App::with_list(&scene).await;
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+
+    scene.pack(COMPANY);
+    scene.sign(&common::in_a_month()).await;
+    assert_eq!(app.downloads.refresh().await.problem, None);
+    app.until(|one| one.ready && one.size > 0).await;
+    scene.server.answer("pages", Answer::Status(503));
+    app.downloads.start(COMPANY).await;
+    let failed = app.until_failed(Problem::Server).await;
+    assert!(failed.ready && failed.done > 0);
+    app.check();
+
+    scene.server.repair();
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    app.check();
+    assert_eq!(app.files(), installed(2));
+}
+
+#[tokio::test]
+async fn a_removed_company_can_come_back() {
+    let scene = Scene::new("downloads-remove").await;
+    let app = App::with_list(&scene).await;
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    fs::write(app.folder.join("notes.txt"), "of the user").expect("a file");
+    app.downloads.remove(COMPANY).await.expect("no problem");
+    let after = app.until(|one| !one.ready).await;
+    assert_eq!((after.done, after.step), (0, Step::Idle));
+    assert_eq!(app.files(), BTreeSet::from(["notes.txt".to_owned()]));
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    app.check();
+}
+
+#[tokio::test]
+async fn a_damaged_file_comes_again() {
+    let scene = Scene::new("downloads-damaged").await;
+    let app = App::with_list(&scene).await;
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    drop(app);
+    let app = App::open(&scene, quick()).await;
+    fs::remove_file(app.folder.join(format!("{COMPANY}-1-lines.parquet"))).expect("a file");
+    scene.server.repair();
+    app.downloads.refresh().await;
+    let found = app.until(|one| !one.ready).await;
+    assert!(found.done > 0 && found.done < found.size);
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    app.check();
+    let files = scene.server.requests();
+    let files = files.iter().filter(|one| one.starts_with("/releases/"));
+    assert_eq!(files.count(), 1, "only the missing file comes");
+}
+
+#[tokio::test]
+async fn an_expired_list_brings_nothing_new() {
+    let scene = Scene::new("downloads-expired").await;
+    scene.pack(COMPANY);
+    scene.sign(&later(Duration::from_secs(2))).await;
+    let app = App::with_list(&scene).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    app.downloads.start(COMPANY).await;
+    app.until_failed(Problem::Expired).await;
+
+    scene.sign(&common::in_a_month()).await;
+    app.downloads.refresh().await;
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+}
+
+#[tokio::test]
+async fn a_withdrawn_batch_goes_without_a_download() {
+    let scene = Scene::new("downloads-withdrawn").await;
+    let app = App::with_list(&scene).await;
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    let mut batches = scene.published.catalog().expect("a catalog").companies[COMPANY].clone();
+    let mut second = batches[0].clone();
+    second.number = 2;
+    for file in &mut second.files {
+        let name = file_name(COMPANY, 2, file.kind);
+        fs::copy(app.folder.join(&file.name), app.folder.join(&name)).expect("a copy");
+        file.name = name;
+    }
+    for (number, filing) in second.filings.iter_mut().enumerate() {
+        filing.accession = format!("0000320193-26-{number:06}");
+    }
+    batches.push(second);
+    Company::install(&app.folder, batches).expect("two batches");
+    scene.server.repair();
+    app.downloads.refresh().await;
+    let mut state = app.downloads.watch();
+    while app.files() != installed(1) {
+        let change = tokio::time::timeout(PATIENCE, state.changed()).await;
+        change.expect("in time").expect("the app is open");
+    }
+    app.until_ready().await;
+    app.check();
+    let requests = scene.server.requests();
+    assert!(!requests.iter().any(|one| one.starts_with("/releases/")));
+}

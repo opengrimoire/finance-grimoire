@@ -165,6 +165,12 @@ export class Format {
     return `${this.number(shift(value, -power), 1)} ${this.#texts.large[power]}`;
   }
 
+  /** Writes the size of files: "5.3 MB". Something small is never zero. */
+  size(bytes: number): string {
+    const megabytes = Math.max(bytes === 0 ? 0 : 0.1, bytes / 1e6);
+    return `${this.number(megabytes.toFixed(1), 1)} MB`;
+  }
+
   /** Names a unit, for example "US dollars per share". */
   unit(unit: string): string {
     const { units, currencies } = this.#texts;

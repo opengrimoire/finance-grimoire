@@ -114,7 +114,7 @@ const filing = object({
 });
 
 /** Why the app could not get new data. */
-const LIST_PROBLEMS = [
+const PROBLEMS = [
   "no_source",
   "other_app",
   "connection",
@@ -125,14 +125,36 @@ const LIST_PROBLEMS = [
   "newer_app",
   "content",
   "disk",
+  "space",
+  "revoked",
 ] as const;
-export type ListProblem = (typeof LIST_PROBLEMS)[number];
+export type Problem = (typeof PROBLEMS)[number];
 
 const listState = object({
   /** The list on this device, if there is one. */
   list: nullable(object({ version: integer, expires: moment, expired: boolean, revoked: boolean })),
   /** What happened at the last try to get a new list. */
-  problem: nullable(oneOf(...LIST_PROBLEMS)),
+  problem: nullable(oneOf(...PROBLEMS)),
+});
+
+/** What happens with a company now. A failed download goes on from where it stopped. */
+const step = variant("name", {
+  idle: object({ name: oneOf("idle") }),
+  waiting: object({ name: oneOf("waiting") }),
+  downloading: object({ name: oneOf("downloading") }),
+  failed: object({ name: oneOf("failed"), problem: oneOf(...PROBLEMS) }),
+});
+
+/** A company of the list or of this device. */
+const companyStatus = object({
+  id,
+  /** It can be opened. */
+  ready: boolean,
+  /** Bytes that a download brings. It is zero when this device has everything. */
+  size: integer,
+  /** Bytes of them that are already here. */
+  done: integer,
+  step,
 });
 
 export const THEMES = ["system", "light", "dark"] as const;
@@ -159,12 +181,13 @@ export type Setting =
 /** Readers for the answer of each command. */
 export const ANSWERS = {
   refresh_list: listState,
-  companies: array(id),
+  companies: array(companyStatus),
   filings: array(filing),
   reported_statements: array(reportedStatement),
   preferences,
 };
 
+export type CompanyStatus = Infer<typeof companyStatus>;
 export type ListState = Infer<typeof listState>;
 export type Preferences = Infer<typeof preferences>;
 export type Period = Infer<typeof period>;

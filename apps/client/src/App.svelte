@@ -8,6 +8,7 @@
   import type { Backend } from "$lib/backend";
   import CompaniesPage from "$lib/company/CompaniesPage.svelte";
   import CompanyPage from "$lib/company/CompanyPage.svelte";
+  import { Companies } from "$lib/data/companies.svelte";
   import { DataList } from "$lib/data/list.svelte";
   import IconButton from "$lib/parts/IconButton.svelte";
   import { returnFocus } from "$lib/parts/layers";
@@ -37,8 +38,13 @@
   // The backend never changes while the app is open.
   // svelte-ignore state_referenced_locally
   const list = new DataList(backend);
+  // svelte-ignore state_referenced_locally
+  const companies = new Companies(backend);
 
-  onMount(() => void list.refresh());
+  onMount(() => {
+    void companies.follow();
+    void list.refresh();
+  });
 
   let width = $state(0);
   let space = $state(0);
@@ -138,7 +144,7 @@
       <main bind:this={main} tabindex="-1" inert={isCovered} class="min-w-0 flex-1 bg-surface outline-none">
         {#if route.view.area === "companies"}
           <CompaniesPage
-            {backend}
+            {companies}
             {list}
             onopen={(company) => {
               open({ area: "company", company });

@@ -125,6 +125,15 @@ Never highlight a guess.
 - Only one open copy of the app changes the data. A second copy shows the data and says why it cannot get more.
 - A build with a test root keeps its data in its own folder. Only such a build reads `FG_TEST_SERVER`, the address of a server on the same device. A development build can use another folder for all its data with `FG_APP_DATA`.
 
+**How the app downloads a company:**
+
+- A company folder has the files of its batches under their published names, and `installed.json`. The app writes that file last and in one step, so a company is visible only when all its files are complete and verified. Until then the old version stays.
+- `Downloads` in `crates/fg-updates` is the only owner of this work. It does one job at a time, so a download, an update and a clean-up never meet.
+- A file arrives as `<name>.part`. The app goes on from there after a lost connection or a closed app. It checks the size and the hash before it gives the file its name.
+- An empty file named `wanted` marks a company that the user asked for. After a restart the app puts it in the queue again.
+- The app checks the free space before each file and keeps 200 MB free.
+- When the maintainer withdraws a batch, the app removes it without a new download.
+
 **Proposed:** a signed list is valid for 90 days and the root for three years (`data/publishing.toml`). A shorter time warns people sooner when somebody holds back new lists, but the maintainer must sign more often.
 
 ## Filing viewer

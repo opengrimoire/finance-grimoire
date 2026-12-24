@@ -34,7 +34,7 @@ describe("the notice about the list of data", () => {
   it("can name every problem of the core", () => {
     const problems = [
       ...["no_source", "other_app", "connection", "server", "expired"],
-      ...["older", "signature", "newer_app", "content", "disk"],
+      ...["older", "signature", "newer_app", "content", "disk", "space", "revoked"],
     ];
     for (const problem of problems)
       expect(noticeOf(ANSWERS.refresh_list({ list: null, problem }, "answer"))).toBe(problem);

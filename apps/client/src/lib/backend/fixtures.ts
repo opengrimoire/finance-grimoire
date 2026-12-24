@@ -1,6 +1,6 @@
 import { type Backend, pageAddress } from "./backend";
 import type { Schema } from "./schema";
-import { ANSWERS, type Preferences } from "./types";
+import { ANSWERS, type CompanyStatus, type Preferences } from "./types";
 
 /** Where the choices of a test stay when the page loads again. */
 const CHOICES = "choices";
@@ -8,6 +8,8 @@ const CHOICES = "choices";
 const OPENED = "opened";
 /** Where a test puts the state of the list of data that it wants. */
 const LIST = "list";
+/** Where a test puts the companies that it wants. An event with this name on the window shows them. */
+const COMPANIES = "companies";
 
 const FIRST_START: Preferences = { theme: "system", language: null, panel_share: null, kept: true };
 
@@ -24,6 +26,20 @@ function choices(): Preferences {
   return stored === null ? FIRST_START : ANSWERS.preferences(JSON.parse(stored), CHOICES);
 }
 
+async function companies(): Promise<readonly CompanyStatus[]> {
+  const wanted = localStorage.getItem(COMPANIES);
+  return wanted === null
+    ? read("companies", ANSWERS.companies)
+    : ANSWERS.companies(JSON.parse(wanted), COMPANIES);
+}
+
+/** Changes a company as the core does it, and tells the interface. */
+async function change(id: string, to: Partial<CompanyStatus>): Promise<void> {
+  const changed = (await companies()).map((company) => (company.id === id ? { ...company, ...to } : company));
+  localStorage.setItem(COMPANIES, JSON.stringify(changed));
+  dispatchEvent(new Event(COMPANIES));
+}
+
 /** Answers that the core gave before. They serve tests and screenshots, and are never in a release. */
 export const fixtureBackend: Backend = {
   refreshList: () => {
@@ -32,7 +48,12 @@ export const fixtureBackend: Backend = {
       ? read("list", ANSWERS.refresh_list)
       : Promise.resolve(ANSWERS.refresh_list(JSON.parse(wanted), LIST));
   },
-  companies: () => read("companies", ANSWERS.companies),
+  followCompanies: async (onchange) => {
+    addEventListener(COMPANIES, () => void companies().then(onchange));
+    onchange(await companies());
+  },
+  startDownload: (company) => change(company, { step: { name: "waiting" } }),
+  cancelDownload: (company) => change(company, { step: { name: "idle" }, done: 0 }),
   filings: (company) => read(`${company}/filings`, ANSWERS.filings),
   reportedStatements: (company, statement) => read(`${company}/${statement}`, ANSWERS.reported_statements),
   pageAddress: (company, place) => pageAddress("/filing/", company, place),

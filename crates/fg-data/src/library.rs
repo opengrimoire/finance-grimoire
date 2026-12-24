@@ -1,6 +1,6 @@
 //! All companies on the device.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::{fs, io};
@@ -41,22 +41,32 @@ impl Library {
     ///
     /// Fails if the folder exists and cannot be read.
     pub fn companies(&self) -> io::Result<Vec<String>> {
+        let mut companies = self.folders()?;
+        companies.retain(|id| !matches!(Company::open(self.path.join(id)), Ok(None)));
+        Ok(companies.into_iter().collect())
+    }
+
+    /// Lists every folder that can be the one of a company, also when it is not complete.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the folder exists and cannot be read.
+    pub fn folders(&self) -> io::Result<BTreeSet<String>> {
         let entries = match fs::read_dir(&self.path) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeSet::new()),
             Err(error) => return Err(error),
         };
-        let mut names = Vec::new();
+        let mut names = BTreeSet::new();
         for entry in entries {
-            let name = entry?.file_name();
-            if let Some(name) = name.to_str()
-                && let Some(folder) = self.folder(name)
-                && !matches!(Company::open(folder), Ok(None))
+            let entry = entry?;
+            if let Ok(name) = entry.file_name().into_string()
+                && is_id(&name)
+                && entry.file_type()?.is_dir()
             {
-                names.push(name.to_owned());
+                names.insert(name);
             }
         }
-        names.sort();
         Ok(names)
     }
 

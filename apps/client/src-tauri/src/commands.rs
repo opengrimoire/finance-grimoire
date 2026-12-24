@@ -6,8 +6,10 @@ use fg_data::company::{Company, CompanyError, Filing};
 use fg_data::library::Library;
 use fg_data::rows::RowError;
 use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
-use fg_updates::updates::{ListState, Updates};
+use fg_updates::downloads::{CompanyStatus, Downloads};
+use fg_updates::updates::ListState;
 use serde::Serialize;
+use tauri::ipc::Channel;
 use tauri::{AppHandle, State, Url};
 use thiserror::Error;
 
@@ -121,18 +123,49 @@ fn allowed_address(address: &str) -> Option<Url> {
     (url.scheme() == "https" && is_known && is_plain).then_some(url)
 }
 
-/// Lists the companies on the device.
-#[tauri::command(async)]
-pub fn companies(library: State<'_, Library>) -> Result<Vec<String>, CommandError> {
-    library
-        .companies()
-        .map_err(|error| CommandError::Unreadable(error.to_string()))
+/// Tells the interface about the companies of the list and of the device, now and after each change.
+#[tauri::command]
+pub async fn follow_companies(
+    downloads: State<'_, Downloads>,
+    channel: Channel<Vec<CompanyStatus>>,
+) -> Result<(), CommandError> {
+    let mut companies = downloads.watch();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let now = companies.borrow_and_update().clone();
+            // The interface is gone when it cannot get a message.
+            if channel.send(now).is_err() || companies.changed().await.is_err() {
+                return;
+            }
+        }
+    });
+    Ok(())
+}
+
+/// Puts a company in the queue of the downloads. A failure shows in the state of the company.
+#[tauri::command]
+pub async fn start_download(
+    downloads: State<'_, Downloads>,
+    company: String,
+) -> Result<(), CommandError> {
+    downloads.start(&company).await;
+    Ok(())
+}
+
+/// Ends the download of a company, and keeps the data that was complete before.
+#[tauri::command]
+pub async fn cancel_download(
+    downloads: State<'_, Downloads>,
+    company: String,
+) -> Result<(), CommandError> {
+    downloads.cancel(&company).await;
+    Ok(())
 }
 
 /// Asks the source for a new list. A failure is a part of the answer, because the app goes on.
 #[tauri::command]
-pub async fn refresh_list(updates: State<'_, Updates>) -> Result<ListState, CommandError> {
-    Ok(updates.refresh().await)
+pub async fn refresh_list(downloads: State<'_, Downloads>) -> Result<ListState, CommandError> {
+    Ok(downloads.refresh().await)
 }
 
 /// Lists the filings of a company, with the newest first.
@@ -203,6 +236,7 @@ mod tests {
 
     use fg_core::fact::PlaceKind;
     use fg_core::figure::Figure;
+    use fg_updates::downloads::Step;
     use fg_updates::updates::{ListSummary, Problem};
 
     use super::*;
@@ -232,7 +266,7 @@ mod tests {
 
     /// `notice.test.ts` has the same names, because the interface needs a text for each one.
     #[test]
-    fn the_problems_of_the_list_have_the_names_that_the_interface_knows() {
+    fn the_problems_have_the_names_that_the_interface_knows() {
         let problems = [
             (Problem::NoSource, "no_source"),
             (Problem::OtherApp, "other_app"),
@@ -244,11 +278,35 @@ mod tests {
             (Problem::NewerApp, "newer_app"),
             (Problem::Content, "content"),
             (Problem::Disk, "disk"),
+            (Problem::Space, "space"),
+            (Problem::Revoked, "revoked"),
         ];
         for (problem, name) in problems {
             let written = serde_json::to_value(problem).expect("JSON");
             assert_eq!(written, name);
         }
+    }
+
+    /// The answer has a company in each step. `types.test.ts` reads it with the types of the interface.
+    fn companies_in_every_step(library: &Library) -> Vec<CompanyStatus> {
+        let ready = library.companies().expect("companies").into_iter();
+        let status = |id: &str, ready, done, step| CompanyStatus {
+            id: id.to_owned(),
+            ready,
+            size: if ready { 0 } else { 5_300_000 },
+            done,
+            step,
+        };
+        let problem = Problem::Connection;
+        ready
+            .map(|id| status(&id, true, 0, Step::Idle))
+            .chain([
+                status("dis", false, 2_100_000, Step::Downloading),
+                status("ko", false, 0, Step::Waiting),
+                status("msft", false, 800_000, Step::Failed { problem }),
+                status("nvda", false, 0, Step::Idle),
+            ])
+            .collect()
     }
 
     /// The interface is tested with these answers, so they must be what the commands return.
@@ -258,7 +316,7 @@ mod tests {
         let mut answers = vec![
             (
                 "companies".to_owned(),
-                serde_json::to_string(&library.companies().expect("companies")),
+                serde_json::to_string(&companies_in_every_step(&library)),
             ),
             (
                 "aapl/filings".to_owned(),
