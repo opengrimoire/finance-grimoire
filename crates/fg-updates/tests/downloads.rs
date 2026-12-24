@@ -523,7 +523,8 @@ async fn a_repair_removes_only_what_is_damaged() {
     content[100] ^= 1;
     fs::write(&facts, content).expect("another content");
     app.downloads.repair(COMPANY).await.expect("no problem");
-    let after = app.until(|one| !one.ready).await;
+    let after = app.until_failed(Problem::Damaged).await;
+    assert!(!after.ready);
     assert!(after.done > 0 && after.done < after.size);
     app.downloads.start(COMPANY).await;
     app.until_ready().await;

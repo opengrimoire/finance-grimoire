@@ -8,6 +8,7 @@
   import type { Backend } from "$lib/backend";
   import CompaniesPage from "$lib/company/CompaniesPage.svelte";
   import CompanyPage from "$lib/company/CompanyPage.svelte";
+  import { nameOf } from "$lib/company/search";
   import { Companies } from "$lib/data/companies.svelte";
   import { DataList } from "$lib/data/list.svelte";
   import IconButton from "$lib/parts/IconButton.svelte";
@@ -49,6 +50,7 @@
   let width = $state(0);
   let space = $state(0);
   let main = $state<HTMLElement>();
+  let companiesPage = $state<ReturnType<typeof CompaniesPage>>();
   let menuButton = $state<HTMLElement>();
   let isMenuOpen = $state(false);
   let areKeysOpen = $state(false);
@@ -77,8 +79,16 @@
 
   const open = (view: View): void =>
     void change(() => {
+      if (view.area === "company") companies.opened(view.company);
       route.open(view);
     });
+
+  async function search(): Promise<void> {
+    await change(() => {
+      route.open({ area: "companies" });
+    });
+    companiesPage?.search();
+  }
 
   function back(): void {
     if (isCovered) panel.close();
@@ -91,11 +101,23 @@
   const isWriting = (target: EventTarget | null): boolean =>
     target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 
+  function nameIn(company: string): string {
+    const status = companies.all?.find(({ id }) => id === company);
+    return status ? nameOf(status) : "";
+  }
+
+  /** The slash is a letter in a text, and the other keys work everywhere. */
+  const isSearch = ({ key, ctrlKey, altKey, shiftKey, target }: KeyboardEvent): boolean =>
+    !altKey && (ctrlKey ? !shiftKey && key.toLowerCase() === "k" : key === "/" && !isWriting(target));
+
   function onkeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || areKeysOpen) return;
     if (event.key === "ArrowLeft" && event.altKey && !event.ctrlKey && !event.shiftKey) {
       event.preventDefault();
       back();
+    } else if (isSearch(event)) {
+      event.preventDefault();
+      void search();
     } else if (event.key === "?" && !event.ctrlKey && !event.altKey && !isWriting(event.target)) {
       event.preventDefault();
       areKeysOpen = true;
@@ -144,7 +166,9 @@
       <main bind:this={main} tabindex="-1" inert={isCovered} class="min-w-0 flex-1 bg-surface outline-none">
         {#if route.view.area === "companies"}
           <CompaniesPage
+            bind:this={companiesPage}
             {companies}
+            {panel}
             {list}
             onopen={(company) => {
               open({ area: "company", company });
@@ -152,10 +176,10 @@
           />
         {:else if route.view.area === "company"}
           {#key route.view.company}
-            <CompanyPage {backend} {panel} company={route.view.company} />
+            <CompanyPage {backend} {panel} company={route.view.company} name={nameIn(route.view.company)} />
           {/key}
         {:else}
-          <SettingsPage onkeys={() => (areKeysOpen = true)} />
+          <SettingsPage {companies} onkeys={() => (areKeysOpen = true)} />
         {/if}
       </main>
       {#if panel.checked && space > 0}

@@ -68,6 +68,18 @@ export const es: Texts = {
   },
   companies: {
     label: "Empresas",
+    search: "Buscar por nombre o clave",
+    found: (count, first) => `${first}, ${count === 1 ? "1 empresa" : `${String(count)} empresas`}`,
+    notFound: "Ninguna empresa tiene este nombre o esta clave.",
+    name: "Empresa",
+    ticker: "Clave",
+    industry: "Industria",
+    last: "Último trimestre",
+    months: "12 meses",
+    revenue: "Ingresos",
+    year: "En un año",
+    change: "Variación",
+    numberOf: (what, company) => `${what}, ${company}`,
     none: "No hay empresas en este dispositivo.",
     download: (size) => `Descargar, ${size}`,
     update: (size) => `Actualizar, ${size}`,
@@ -80,6 +92,8 @@ export const es: Texts = {
       server: "El servidor no entrega los archivos en este momento. Lo que ya llegó se conserva.",
       signature: "Un archivo no es el que promete la lista de datos, así que la aplicación lo rechazó.",
       content: "La aplicación no puede leer los archivos de esta empresa.",
+      damaged:
+        "Un archivo de esta empresa se dañó en este dispositivo, así que la aplicación lo eliminó. Otro intento lo descarga de nuevo.",
     },
   },
   list: {
@@ -100,6 +114,7 @@ export const es: Texts = {
     content: "La aplicación no puede leer la nueva lista de datos. Los datos de este dispositivo funcionan.",
     disk: "La aplicación no puede guardar datos en este dispositivo.",
     space: "Este dispositivo no tiene suficiente espacio libre.",
+    damaged: "Un archivo de este dispositivo se dañó, así que la aplicación lo eliminó.",
   },
   statements: {
     label: "Estado financiero",
@@ -131,6 +146,13 @@ export const es: Texts = {
     languages: { en: "English", es: "Español" },
     keyboard: "Teclado",
     showKeys: "Atajos de teclado",
+    storage: "Datos en este dispositivo",
+    noStorage: "Ninguno",
+    remove: "Eliminar",
+    total: "Total",
+    removeOf: (company) => `Eliminar los datos de ${company}`,
+    notRemoved: (company) =>
+      `La aplicación no pudo eliminar todos los datos de ${company}. Quizá otro programa los usa.`,
     notKept: "Tus preferencias no se pueden guardar. Funcionan hasta que cierres la aplicación.",
   },
   keys: {
@@ -141,6 +163,7 @@ export const es: Texts = {
     choose: "Elegir varias celdas",
     copy: "Copiar las celdas elegidas",
     escape: "Cerrar el menú o el panel del documento",
+    search: "Buscar una empresa",
     back: "Volver",
     list: "Atajos de teclado",
     names: {

@@ -4,7 +4,7 @@ import { numberCell } from "./company";
 import { putList } from "./list";
 
 const good = { version: 3, expires: "2026-12-01T00:00:00Z", expired: false, revoked: false };
-const companies = (page: Page) => page.getByRole("button", { name: "AAPL" });
+const companies = (page: Page) => page.getByRole("button", { name: "Apple", exact: true });
 
 test("an expired list has a notice, and the data still opens", async ({ page }) => {
   await putList(page, { list: { ...good, expired: true }, problem: "connection" });

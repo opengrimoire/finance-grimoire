@@ -230,6 +230,7 @@ const PROBLEMS = [
   "disk",
   "space",
   "revoked",
+  "damaged",
 ] as const;
 export type Problem = (typeof PROBLEMS)[number];
 

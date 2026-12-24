@@ -44,7 +44,7 @@ test("a planned area keeps its place and only says that it is in progress", asyn
   // It says that it is disabled, so the click needs force.
   await planned.last().click({ force: true });
   await expect(page.getByRole("tooltip")).toHaveText("Work in progress");
-  await expect(page.getByRole("button", { name: "AAPL" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apple", exact: true })).toBeVisible();
 });
 
 test("a number opens its source beside the table, and the keyboard goes on", async ({ page }) => {

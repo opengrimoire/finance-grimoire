@@ -68,6 +68,23 @@ export const en = {
   },
   companies: {
     label: "Companies",
+    search: "Search by name or ticker",
+    /** What a screen reader says while the user types. */
+    found: (count: number, first: string): string =>
+      `${first}, ${count === 1 ? "1 company" : `${String(count)} companies`}`,
+    notFound: "No company has this name or ticker.",
+    name: "Company",
+    ticker: "Ticker",
+    industry: "Industry",
+    last: "Last quarter",
+    /** Small line above "Revenue". */
+    months: "12 months",
+    revenue: "Revenue",
+    /** Small line above "Change". */
+    year: "In a year",
+    change: "Change",
+    /** Names a number of the list, for example "Revenue, Apple". */
+    numberOf: (what: string, company: string): string => `${what}, ${company}`,
     none: "There is no company on this device.",
     download: (size: string): string => `Download, ${size}`,
     update: (size: string): string => `Update, ${size}`,
@@ -82,6 +99,8 @@ export const en = {
       server: "The server does not give the files now. What has arrived stays here.",
       signature: "A file is not the one that the list of data promises, so the app refused it.",
       content: "The app cannot read the files of this company.",
+      damaged:
+        "A file of this company was damaged on this device, so the app removed it. Another try downloads it again.",
     },
   },
   list: {
@@ -101,6 +120,7 @@ export const en = {
     content: "The app cannot read the new list of data. The data on this device still works.",
     disk: "The app cannot store data on this device.",
     space: "This device does not have enough free space.",
+    damaged: "A file on this device was damaged, so the app removed it.",
   },
   statements: {
     label: "Statement",
@@ -131,6 +151,14 @@ export const en = {
     languages: { en: "English", es: "Español" },
     keyboard: "Keyboard",
     showKeys: "Keyboard shortcuts",
+    storage: "Data on this device",
+    noStorage: "None",
+    remove: "Delete",
+    total: "Total",
+    /** Names the button that deletes the data of one company. */
+    removeOf: (company: string): string => `Delete the data of ${company}`,
+    notRemoved: (company: string): string =>
+      `The app could not delete all the data of ${company}. Another program may be using it.`,
     notKept: "Your choices cannot be stored. They work until you close the app.",
   },
   keys: {
@@ -141,6 +169,7 @@ export const en = {
     choose: "Choose several cells",
     copy: "Copy the chosen cells",
     escape: "Close the menu or the source panel",
+    search: "Search a company",
     back: "Back",
     list: "Keyboard shortcuts",
     names: {

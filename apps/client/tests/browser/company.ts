@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 /** Opens the only company of the fixtures at its income statement. */
 export async function openCompany(page: Page): Promise<void> {
   await page.goto("/");
-  await page.getByRole("button", { name: "AAPL", exact: true }).click();
+  await page.getByRole("button", { name: "Apple", exact: true }).click();
   await page.getByRole("grid").waitFor();
 }
 

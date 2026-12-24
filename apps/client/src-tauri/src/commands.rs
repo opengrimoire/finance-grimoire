@@ -399,6 +399,7 @@ mod tests {
             (Problem::Disk, "disk"),
             (Problem::Space, "space"),
             (Problem::Revoked, "revoked"),
+            (Problem::Damaged, "damaged"),
         ];
         for (problem, name) in problems {
             let written = serde_json::to_value(problem).expect("JSON");

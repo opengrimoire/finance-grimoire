@@ -29,7 +29,12 @@ async function openSettings(page: Page): Promise<void> {
 }
 
 export const SCREENS: readonly Screen[] = [
-  { name: "start" },
+  {
+    name: "start",
+    open: async (page: Page): Promise<void> => {
+      await page.getByRole("button", { name: /^(Change|Variación), Netflix/u }).waitFor();
+    },
+  },
   {
     name: "list-expired",
     open: async (page: Page): Promise<void> => {
@@ -37,6 +42,23 @@ export const SCREENS: readonly Screen[] = [
       await putList(page, { list, problem: "connection" });
       await page.reload();
       await page.getByRole("status").waitFor();
+    },
+  },
+  {
+    name: "first-start-offline",
+    open: async (page: Page): Promise<void> => {
+      await page.evaluate(() => {
+        localStorage.setItem("companies", "[]");
+      });
+      await putList(page, { list: null, problem: "connection" });
+      await page.reload();
+      await page.getByRole("status").waitFor();
+    },
+  },
+  {
+    name: "search",
+    open: async (page: Page): Promise<void> => {
+      await page.getByRole("searchbox").fill("ne");
     },
   },
   { name: "statement", open: openCompany },
@@ -74,6 +96,8 @@ export const SCREENS: readonly Screen[] = [
   {
     name: "keys",
     open: async (page: Page): Promise<void> => {
+      // In the search field, a question mark is a letter.
+      await openSettings(page);
       await page.keyboard.press("?");
       await page.getByRole("dialog").waitFor();
     },

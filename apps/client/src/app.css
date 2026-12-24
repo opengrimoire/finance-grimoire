@@ -46,6 +46,11 @@
     background-color: transparent;
   }
 
+  /* Escape empties a search field. The button of the engine has its own look and color. */
+  input[type="search"]::-webkit-search-cancel-button {
+    display: none;
+  }
+
   kbd {
     font-family: inherit;
   }

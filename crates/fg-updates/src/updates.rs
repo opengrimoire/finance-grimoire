@@ -48,6 +48,8 @@ pub enum Problem {
     Space,
     /// The key that signed the list was replaced, and there is no newer list yet.
     Revoked,
+    /// A file on the device changed, so the app removed it. It can be downloaded again.
+    Damaged,
 }
 
 impl From<&io::Error> for Problem {

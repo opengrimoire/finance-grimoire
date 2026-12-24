@@ -213,7 +213,9 @@ impl<'a> Shelf<'a> {
     }
 
     /// Checks the files of the company and removes the ones that are not right, so they come again.
-    pub fn repair(&self) -> io::Result<()> {
+    /// Tells whether there were any.
+    pub fn repair(&self) -> io::Result<bool> {
+        let mut is_damaged = false;
         let installed = Company::open(self.folder).map_err(io::Error::other)?;
         for file in installed
             .iter()
@@ -224,9 +226,10 @@ impl<'a> Shelf<'a> {
             if !file.is_at(&path)? {
                 eprintln!("{} changed on this device", path.display());
                 remove(&path)?;
+                is_damaged = true;
             }
         }
-        Ok(())
+        Ok(is_damaged)
     }
 
     /// Removes files that nothing uses, and an empty folder. It leaves every name that the app does not

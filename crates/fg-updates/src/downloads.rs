@@ -333,7 +333,8 @@ impl Downloads {
         .unwrap_or(Err(Problem::Disk))
     }
 
-    /// Removes the damaged files of a company, so that it can be downloaded again. The other ones stay.
+    /// Removes the damaged files of a company, so that it can be downloaded again. The other ones stay,
+    /// and the status of the company says what happened.
     ///
     /// # Errors
     ///
@@ -346,8 +347,12 @@ impl Downloads {
                 .updates
                 .may_change()
                 .and_then(|()| this.change(&id, |shelf| shelf.repair()));
+            if repaired == Ok(true) {
+                let mut queue = lock(&this.0.queue);
+                queue.failed.insert(id, Problem::Damaged);
+            }
             this.look();
-            repaired
+            repaired.map(drop)
         })
         .await
         .unwrap_or(Err(Problem::Disk))
@@ -524,11 +529,11 @@ impl Downloads {
             })
     }
 
-    fn change(
+    fn change<T>(
         &self,
         company: &str,
-        job: impl FnOnce(&Shelf) -> io::Result<()>,
-    ) -> Result<(), Problem> {
+        job: impl FnOnce(&Shelf) -> io::Result<T>,
+    ) -> Result<T, Problem> {
         self.within(company, job)?.map_err(|error| {
             eprintln!("the files of {company} cannot be changed: {error}");
             (&error).into()

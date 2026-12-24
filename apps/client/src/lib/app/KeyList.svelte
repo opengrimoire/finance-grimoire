@@ -13,6 +13,7 @@
   const t = $derived(words.t.keys);
   /** Only the keys that work now. A new one comes with its feature. */
   const keys = $derived([
+    { action: t.search, keys: ["/"] },
     { action: t.move, keys: [t.names.arrows] },
     { action: t.check, keys: [t.names.enter] },
     { action: t.choose, keys: [t.names.shift, t.names.arrows] },

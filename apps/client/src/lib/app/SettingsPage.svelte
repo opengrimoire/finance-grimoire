@@ -4,13 +4,16 @@
   import Notice from "$lib/parts/Notice.svelte";
   import Segmented from "$lib/parts/Segmented.svelte";
   import { words } from "$lib/texts/index.svelte";
+  import type { Companies } from "$lib/data/companies.svelte";
+  import StorageList from "./StorageList.svelte";
   import { preferences } from "./preferences.svelte";
 
   interface Props {
+    companies: Companies;
     onkeys: () => void;
   }
 
-  const { onkeys }: Props = $props();
+  const { companies, onkeys }: Props = $props();
 
   const t = $derived(words.t.settings);
 </script>
@@ -36,6 +39,8 @@
         onselect={(language: Language) => void preferences.chooseLanguage(language)}
       />
     </dd>
+    <dt class="self-start pt-1.5 text-text-2">{t.storage}</dt>
+    <dd class="max-sm:mb-4"><StorageList {companies} /></dd>
     <dt class="text-text-2">{t.keyboard}</dt>
     <dd><Button onclick={onkeys}>{t.showKeys}</Button></dd>
   </dl>

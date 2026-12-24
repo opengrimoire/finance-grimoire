@@ -21,11 +21,13 @@
     backend: Backend;
     panel: SourcePanel;
     company: string;
+    /** Its name, or its short name until the app knows it. */
+    name: string;
   }
 
-  const { backend, panel, company }: Props = $props();
+  const { backend, panel, company, name }: Props = $props();
 
-  let name = $state<StatementName>("income");
+  let statement = $state<StatementName>("income");
   /** Filing that the user chose, or none for the newest one. */
   let chosen = $state<string>();
   /** Newest filing that has the statement. */
@@ -37,7 +39,7 @@
 
   const t = $derived(words.t.statements);
   const accession = $derived(chosen ?? newest);
-  let statements = $derived(load(company, name));
+  let statements = $derived(load(company, statement));
 
   async function load(id: string, statement: StatementName): Promise<readonly ReportedStatement[]> {
     const [listed, all] = await Promise.all([backend.filings(id), backend.reportedStatements(id, statement)]);
@@ -49,7 +51,7 @@
   function retry(): void {
     // The button goes away, so the focus moves to the place of the new content.
     content?.focus();
-    statements = load(company, name);
+    statements = load(company, statement);
   }
 
   function check(shown: ReportedStatement, id: string, cell: Cell, figure: Figure): Checked {
@@ -65,15 +67,15 @@
 </script>
 
 <div class="flex h-full flex-col gap-4 px-6 pt-4">
-  <h1 class="text-name font-semibold">{company.toUpperCase()}</h1>
+  <h1 class="text-name font-semibold">{name}</h1>
   <div class="flex flex-wrap gap-4">
     <Select
       label={t.label}
       options={STATEMENTS.map((value) => ({ value, label: t[value] }))}
-      value={name}
+      value={statement}
       onselect={(value) => {
         panel.clear();
-        name = value;
+        statement = value;
       }}
     />
     {#if accession !== undefined}
@@ -97,11 +99,11 @@
     {:then all}
       {const shown = $derived(all.find(({ filing }) => filing.accession === accession))}
       {#if shown}
-        {const id = $derived(`${shown.filing.accession} ${name}`)}
+        {const id = $derived(`${shown.filing.accession} ${statement}`)}
         {#key id}
           <DataTable
             bind:this={table}
-            label={t[name]}
+            label={t[statement]}
             {...reportedTable(shown, words.t, words.format)}
             marked={panel.cellIn(id)}
             oncheck={(cell: Cell, figure: Figure) => {
