@@ -17,6 +17,8 @@
   --color-surface: #fafbf8;
   --color-raised: #ffffff;
   --color-hover: #e9ede6;
+  /* Over the page, behind a dialog */
+  --color-scrim: rgb(24 33 28 / 0.35);
   /* Lines */
   --color-rule: #cbd2c8;
   --color-rule-strong: #78837a;
@@ -83,6 +85,7 @@
   --color-surface: #161b18;
   --color-raised: #1e2521;
   --color-hover: #252d28;
+  --color-scrim: rgb(0 0 0 / 0.55);
   --color-rule: #323b35;
   --color-rule-strong: #748077;
   --color-text: #e4e9e3;

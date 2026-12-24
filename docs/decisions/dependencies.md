@@ -12,6 +12,8 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `svelte` | MIT | Interface |
 | `tailwindcss` | MIT | Layout classes over our own tokens. It leaves only CSS in the app. |
 | `@fontsource-variable/source-sans-3` | OFL-1.1 | The font of the interface, included so that the app never asks the network for it. Its digits have equal width. |
+| `@floating-ui/dom` | MIT | Keeps menus and notes inside the window. CSS cannot do it yet in the oldest WebKitGTK that we support. |
+| `@lucide/svelte` | ISC | Icons. Only the ones that we import are in the app. |
 | `serde`, `serde_json`, `thiserror` | MIT or Apache-2.0 | Typed data files and errors |
 | `parquet` | Apache-2.0 | Reads the shared numbers. Only its `zstd` part is on, without Arrow. |
 | `zstd` | MIT | Reads and writes the compressed pages of filings |

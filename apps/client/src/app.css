@@ -30,3 +30,23 @@
     cursor: pointer;
   }
 }
+
+/* The only surfaces with a shadow: menus, notes and dialogs. */
+@utility floating {
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-float);
+  background-color: var(--color-raised);
+  color: var(--color-text);
+  box-shadow: var(--shadow-float);
+}
+
+@layer base {
+  /* The dialog itself darkens the page, because the backdrop of an old engine cannot read the tokens. */
+  dialog::backdrop {
+    background-color: transparent;
+  }
+
+  kbd {
+    font-family: inherit;
+  }
+}
