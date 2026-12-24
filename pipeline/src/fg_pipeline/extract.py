@@ -1,0 +1,136 @@
+"""Turns the original files of a company into its Parquet files."""
+
+import json
+import logging
+import re
+from collections.abc import Sequence
+from dataclasses import asdict
+from pathlib import Path
+
+from fg_pipeline.config import Config
+from fg_pipeline.edgar import Archive, Filing, StoredFile
+from fg_pipeline.facts import read_inline, read_instance, standard_of
+from fg_pipeline.match import add_later_places, match_facts
+from fg_pipeline.report import ReportError, open_report
+from fg_pipeline.statements import fact_labels, read_lines
+from fg_pipeline.store import read_facts, write_facts, write_lines
+from fg_pipeline.store import read_lines as read_stored_lines
+from fg_pipeline.tables import read_tables
+from fg_pipeline.web import Client, write_atomically
+
+# A new number makes every report be extracted again. Raise it when the rows of a report change.
+VERSION = 1
+_LINKBASE = re.compile(r"_(?:cal|def|lab|pre|ref)\.xml$", re.IGNORECASE)
+_log = logging.getLogger(__name__)
+
+
+def extract_report(config: Config, client: Client, archive: Archive, filing: Filing) -> Path:
+    """Extract one report, unless it is already done.
+
+    Parameters
+    ----------
+    config : Config
+        Settings of the pipeline.
+    client : Client
+        Client for the downloads.
+    archive : Archive
+        The original files.
+    filing : Filing
+        The report.
+
+    Returns
+    -------
+    Path
+        Folder with `facts.parquet` and `lines.parquet`.
+    """
+    folder = config.data_dir / "reports" / str(VERSION) / filing.accession
+    if (folder / "facts.parquet").exists():
+        return folder
+    files = archive.fetch(filing)
+    source = archive.folder(filing)
+    with open_report(config, client, source / _entry(filing, files)) as report:
+        lines = read_lines(report)
+        standard = standard_of(report)
+        if filing.inline:
+            facts = read_inline(report, filing.accession, lines)
+        else:
+            facts = read_instance(report, filing.accession, filing.primary)
+            tables = read_tables((source / filing.primary).read_bytes())
+            facts = match_facts(facts, fact_labels(report), lines, tables)
+    write_lines(folder / "lines.parquet", [(filing, lines)])
+    # The facts come last: their file says that the report is done.
+    write_facts(folder / "facts.parquet", [(filing, standard, facts)])
+    _log.info("%s %s %s: %d facts", filing.accession, filing.form, filing.period, len(facts))
+    return folder
+
+
+def extract_company(
+    config: Config, client: Client, archive: Archive, name: str, filings: Sequence[Filing]
+) -> Path:
+    """Extract the reports of a company and join them.
+
+    Parameters
+    ----------
+    config : Config
+        Settings of the pipeline.
+    client : Client
+        Client for the downloads.
+    archive : Archive
+        The original files.
+    name : str
+        Name of the folder of the company.
+    filings : sequence of Filing
+        Its reports, oldest first.
+
+    Returns
+    -------
+    Path
+        Folder with `facts.parquet`, `lines.parquet` and `filings.json`.
+    """
+    folders = [extract_report(config, client, archive, filing) for filing in filings]
+    reports = [read_facts(folder / "facts.parquet") for folder in folders]
+    facts = []
+    for number, (filing, (standard, found)) in enumerate(zip(filings, reports, strict=True)):
+        if not filing.inline:
+            found = add_later_places(found, (after for _, after in reports[number + 1 :]))
+        facts.append((filing, standard, found))
+    target = config.data_dir / "companies" / name
+    write_facts(target / "facts.parquet", facts)
+    write_lines(
+        target / "lines.parquet",
+        (
+            (filing, read_stored_lines(folder / "lines.parquet"))
+            for filing, folder in zip(filings, folders, strict=True)
+        ),
+    )
+    documents = [
+        asdict(filing)
+        | {
+            "folder": str(archive.folder(filing)),
+            "documents": [
+                asdict(file) for file in archive.stored(filing).values() if _is_shown(filing, file)
+            ],
+        }
+        for filing in filings
+    ]
+    write_atomically(target / "filings.json", json.dumps(documents, indent=1).encode())
+    return target
+
+
+def _entry(filing: Filing, files: dict[str, StoredFile]) -> str:
+    """Return the file that has the facts: the document itself, or the instance of an older report."""
+    if filing.inline:
+        return filing.primary
+    instances = [
+        name
+        for name, file in files.items()
+        if file.type == "EX-101.INS" and name.endswith(".xml") and not _LINKBASE.search(name)
+    ]
+    if len(instances) != 1:
+        raise ReportError(f"{filing.accession} has {len(instances)} instances")
+    return instances[0]
+
+
+def _is_shown(filing: Filing, file: StoredFile) -> bool:
+    """Tell whether the app can open the document. An exhibit 13 holds the statements of some reports."""
+    return file.name == filing.primary or file.type.startswith("EX-13")

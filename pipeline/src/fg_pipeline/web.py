@@ -154,7 +154,7 @@ class Client:
                 failure = str(error)
         raise DownloadError(f"{url} failed {self._config.network.attempts} times: {failure}")
 
-    def save(self, url: str, path: Path) -> bytes:
+    def save(self, url: str, path: Path, clean: Callable[[bytes], bytes] | None = None) -> bytes:
         """Download one file to disk. The file appears only when it is complete.
 
         Parameters
@@ -163,6 +163,8 @@ class Client:
             Address of the file.
         path : Path
             Place of the new file.
+        clean : callable, optional
+            Removes what the server adds to the file.
 
         Returns
         -------
@@ -175,6 +177,8 @@ class Client:
             If the download fails or too little disk space would remain.
         """
         body = self.get(url)
+        if clean is not None:
+            body = clean(body)
         path.parent.mkdir(parents=True, exist_ok=True)
         if shutil.disk_usage(path.parent).free - len(body) < self._config.min_free_bytes:
             raise DownloadError("too little free disk space")

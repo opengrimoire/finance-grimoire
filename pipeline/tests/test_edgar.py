@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections.abc import Callable
 
@@ -5,7 +6,7 @@ import pytest
 
 from conftest import FIXTURES, FakeClient
 from fg_pipeline.config import Config
-from fg_pipeline.edgar import Archive, Filing, is_needed, parse_documents
+from fg_pipeline.edgar import FILING_SUMMARY, Archive, Filing, is_needed, parse_documents
 from fg_pipeline.web import DownloadError
 
 SEC = FIXTURES / "sec"
@@ -86,3 +87,15 @@ def test_a_stopped_download_resumes_and_a_changed_file_returns(
     (archive.folder(FILING) / "aapl-20170930.xml").write_bytes(b"changed")
     assert archive.fetch(FILING) == files
     assert client.asked == [HEADER, "aapl-20170930.xml"]
+
+
+def test_the_script_of_the_network_is_not_part_of_the_page(config: Config, fake_client: MakeClient) -> None:
+    page = b"<html><body><p>1</p></body></html>"
+    served = page.replace(b"</body>", b'<script type="text/javascript"  src="/a/b"></script></body>')
+    header = b"<DOCUMENT>\n<TYPE>10-K\n<SEQUENCE>1\n<FILENAME>a.htm\n"
+    client = fake_client({"a.htm": served, FILING_SUMMARY: b"<x/>", "0-1-2-index-headers.html": header})
+    archive = Archive(config, client)
+    filing = Filing(1, "0-1-2", "10-K", "2017-01-01", "2016-12-31", "a.htm", False)
+    file = archive.fetch(filing)["a.htm"]
+    assert (archive.folder(filing) / "a.htm").read_bytes() == page
+    assert file.sha256 == hashlib.sha256(page).hexdigest()

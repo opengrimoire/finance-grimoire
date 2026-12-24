@@ -1,5 +1,6 @@
 """Loads one report with Arelle. Every file that Arelle needs comes through our own client."""
 
+import logging
 import re
 import sys
 import urllib.parse
@@ -156,6 +157,8 @@ def open_report(config: Config, client: Client, path: Path) -> Iterator[Any]:
     controller.webCache.workOffline = True
     controller.webCache.getfilename = _Files(config, client, controller.webCache, path.parent).find
     controller.modelManager.customTransforms = _transforms()
+    # The errors are read from the report. The log of Arelle would only repeat them.
+    logging.getLogger("arelle").propagate = False
     try:
         # Some taxonomies nest deeper than the default limit of Python.
         sys.setrecursionlimit(max(sys.getrecursionlimit(), 10_000))

@@ -18,6 +18,11 @@ FILING_SUMMARY = "FilingSummary.xml"
 _DOCUMENT = re.compile(
     r"<DOCUMENT>\s*<TYPE>(?P<type>[^\n<]+)\s*<SEQUENCE>[^\n]*\s*<FILENAME>(?P<name>[^\n<]+)"
 )
+# The network in front of the SEC adds its own script to each page. It is not part of the filing: without it,
+# a page is equal to the one in the text file of the whole submission.
+_ADDED_SCRIPT = re.compile(
+    rb"<script type=\"text/javascript\"\s+src=\"/[^\"<>]*\"></script>(?=</body>)", re.IGNORECASE
+)
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
@@ -254,7 +259,7 @@ class Archive:
                 files[name] = intact[name]
                 continue
             url = self.url(filing, name)
-            body = self._client.save(url, folder / name)
+            body = self._client.save(url, folder / name, _without_added_script)
             files[name] = StoredFile(name, type_, url, hashlib.sha256(body).hexdigest(), len(body))
         # The manifest comes last, so an interrupted filing starts again and keeps nothing half done.
         manifest = {"filing": asdict(filing), "files": [asdict(file) for file in files.values()]}
@@ -279,6 +284,10 @@ class Archive:
             return {}
         manifest = json.loads(path.read_text(encoding="utf-8"))
         return {file["name"]: StoredFile(**file) for file in manifest["files"]}
+
+
+def _without_added_script(page: bytes) -> bytes:
+    return _ADDED_SCRIPT.sub(b"", page)
 
 
 def _is_intact(path: Path, file: StoredFile) -> bool:
