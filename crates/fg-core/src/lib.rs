@@ -7,6 +7,7 @@ pub mod fact;
 pub mod figure;
 mod history;
 mod labels;
+pub mod market;
 pub mod measures;
 pub mod period;
 mod reading;

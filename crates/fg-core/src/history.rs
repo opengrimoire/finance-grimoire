@@ -6,17 +6,13 @@ use std::collections::HashMap;
 use jiff::civil::Date;
 use rust_decimal::Decimal;
 
+use crate::calculate::{PER_SHARE, SHARES};
 use crate::fact::{Fact, Line, Statement};
 use crate::figure::Figure;
 use crate::labels::Labels;
 use crate::period::Period;
 use crate::reading::rounding;
 use crate::split::Split;
-
-/// Unit of a number of shares.
-const SHARES: &str = "shares";
-/// End of the unit of an amount for each share.
-const PER_SHARE: &str = "/shares";
 
 /// What makes two facts the same number: the tag, the part of the company, the unit and the days.
 #[derive(PartialEq, Eq, Hash)]

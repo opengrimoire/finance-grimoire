@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+use fg_core::market::ShareClass;
 use fg_core::measures::Measures;
 use fg_core::split::Split;
 use jiff::civil::Date;
@@ -115,18 +116,6 @@ pub struct Industry {
     pub en: String,
     /// Name in Spanish.
     pub es: String,
-}
-
-/// A class of common stock.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ShareClass {
-    /// For example `A`, or `common` if there is only one.
-    pub class: String,
-    /// Symbol at the exchange, if the class is listed.
-    pub ticker: Option<String>,
-    /// Listed class whose price it uses.
-    pub price_of: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -307,6 +296,22 @@ mod tests {
             .map(|company| company.id.as_str())
             .collect();
         assert_eq!(known.len(), companies.companies.len());
+        for company in &companies.companies {
+            let classes = &company.shares;
+            let listed = |name: &str| {
+                classes
+                    .iter()
+                    .any(|class| class.class == name && class.ticker.is_some())
+            };
+            for class in classes {
+                let name = (&company.id, &class.class);
+                assert_eq!(class.member.is_some(), classes.len() > 1, "{name:?}");
+                match &class.price_of {
+                    Some(other) => assert!(class.ticker.is_none() && listed(other), "{name:?}"),
+                    None => assert!(class.ticker.is_some(), "{name:?}"),
+                }
+            }
+        }
         let mut seen = BTreeSet::new();
         for exception in &measures.exceptions {
             let name = (exception.company.as_str(), exception.measure.as_str());

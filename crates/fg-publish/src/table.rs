@@ -174,6 +174,12 @@ fn describe(figure: &Figure, depth: usize, text: &mut String) {
             measure.as_deref().unwrap_or_default()
         ),
         Figure::Given { value, origin, .. } => writeln!(text, "{indent}{value} {origin:?}"),
+        Figure::Price {
+            value,
+            period,
+            ticker,
+            ..
+        } => writeln!(text, "{indent}{value} {ticker} {}", period.end),
         other => writeln!(text, "{indent}{}", state(other).unwrap_or_default()),
     };
     if let Figure::Calculated { inputs, .. } = figure {
@@ -185,7 +191,10 @@ fn describe(figure: &Figure, depth: usize, text: &mut String) {
 
 fn state(figure: &Figure) -> Option<&'static str> {
     match figure {
-        Figure::Reported { .. } | Figure::Calculated { .. } | Figure::Given { .. } => None,
+        Figure::Reported { .. }
+        | Figure::Calculated { .. }
+        | Figure::Given { .. }
+        | Figure::Price { .. } => None,
         Figure::Meaningless { .. } => Some("(n/m)"),
         Figure::NotApplicable { .. } => Some("(n/a)"),
         Figure::Missing { reason, .. } => Some(match reason {

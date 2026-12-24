@@ -3,7 +3,7 @@
 # ciks: identifiers at the SEC. `from` and `until` are filing dates.
 # fiscal_year_end_month: month near which the fiscal year ends. A 52 or 53 week year can end some days before or after it.
 # industry: the name comes from the code of the SEC (SIC). Only the Spanish name is a translation of ours.
-# shares: classes of common stock. A class without a ticker is not listed, and `price_of` names the class whose price it uses.
+# shares: classes of common stock. A class without a ticker is not listed, and `price_of` names the class whose price it uses. `member` names the class on the first page of filings, when there are several.
 
 # version: the form of this file. An app refuses a higher number.
 version = 1
@@ -46,9 +46,9 @@ exchange = "Nasdaq"
 fiscal_year_end_month = 12
 industry = { sic = 7370, en = "Computer programming and data processing", es = "Programación y procesamiento de datos" }
 shares = [
-  { class = "A", ticker = "GOOGL" },
-  { class = "B", price_of = "A" },
-  { class = "C", ticker = "GOOG" },
+  { class = "A", ticker = "GOOGL", member = "us-gaap:CommonClassAMember" },
+  { class = "B", price_of = "A", member = "us-gaap:CommonClassBMember" },
+  { class = "C", ticker = "GOOG", member = "goog:CapitalClassCMember" },
 ]
 
 [[company]]
@@ -112,7 +112,10 @@ ciks = [{ cik = 320187 }]
 exchange = "NYSE"
 fiscal_year_end_month = 5
 industry = { sic = 3021, en = "Rubber and plastics footwear", es = "Calzado de hule y plástico" }
-shares = [{ class = "A", price_of = "B" }, { class = "B", ticker = "NKE" }]
+shares = [
+  { class = "A", price_of = "B", member = "us-gaap:CommonClassAMember" },
+  { class = "B", ticker = "NKE", member = "us-gaap:CommonClassBMember" },
+]
 
 [[company]]
 id = "tsla"
@@ -157,7 +160,10 @@ ciks = [{ cik = 1090727 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
 industry = { sic = 4210, en = "Trucking and courier services", es = "Transporte por carretera y paquetería" }
-shares = [{ class = "A", price_of = "B" }, { class = "B", ticker = "UPS" }]
+shares = [
+  { class = "A", price_of = "B", member = "us-gaap:CommonClassAMember" },
+  { class = "B", ticker = "UPS", member = "us-gaap:CommonClassBMember" },
+]
 
 [[company]]
 id = "xom"

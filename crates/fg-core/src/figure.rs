@@ -4,6 +4,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::fact::{Fact, FilingKey, Place};
+use crate::market::PriceOrigin;
 use crate::period::Period;
 
 /// Where a reported number can be checked.
@@ -92,6 +93,13 @@ pub enum Note {
     },
     /// The four quarters of the year do not add up to this number. They come from other filings.
     QuartersDiffer,
+    /// The class of shares is not listed, so the price is the one of a listed class.
+    PriceOfClass {
+        /// Name of the class.
+        class: String,
+        /// Name of the listed class.
+        listed: String,
+    },
 }
 
 /// Where a number comes from that no line of a statement has.
@@ -161,6 +169,19 @@ pub enum Figure {
         /// Page where it can be checked.
         address: String,
     },
+    /// The closing price of a share on one day. It is never adjusted.
+    Price {
+        /// The exact price.
+        value: Decimal,
+        /// Always `USD/shares`.
+        unit: String,
+        /// The trading day.
+        period: Period,
+        /// Symbol at the exchange.
+        ticker: String,
+        /// Where it comes from.
+        origin: PriceOrigin,
+    },
     /// The result has no meaning.
     Meaningless {
         /// Time that the number would cover.
@@ -191,7 +212,8 @@ impl Figure {
         match self {
             Self::Reported { value, unit, .. }
             | Self::Calculated { value, unit, .. }
-            | Self::Given { value, unit, .. } => Some((*value, unit)),
+            | Self::Given { value, unit, .. }
+            | Self::Price { value, unit, .. } => Some((*value, unit)),
             Self::Meaningless { .. } | Self::NotApplicable { .. } | Self::Missing { .. } => None,
         }
     }
@@ -203,6 +225,7 @@ impl Figure {
             Self::Reported { period, .. }
             | Self::Calculated { period, .. }
             | Self::Given { period, .. }
+            | Self::Price { period, .. }
             | Self::Meaningless { period, .. }
             | Self::NotApplicable { period, .. }
             | Self::Missing { period, .. } => *period,
@@ -342,7 +365,7 @@ impl From<&Figure> for Shown {
                 unit: unit.clone(),
                 restated: !versions.is_empty(),
             },
-            Figure::Given { value, unit, .. } => Self::Given {
+            Figure::Given { value, unit, .. } | Figure::Price { value, unit, .. } => Self::Given {
                 value: *value,
                 unit: unit.clone(),
             },

@@ -9,6 +9,10 @@ use crate::period::Period;
 const QUOTIENT_DECIMALS: u32 = 8;
 /// Unit of a number that a table shows as a percentage. The value 0.05 means 5%.
 const PERCENT: &str = "percent";
+/// Unit of a number of shares.
+pub(crate) const SHARES: &str = "shares";
+/// End of the unit of an amount for each share.
+pub(crate) const PER_SHARE: &str = "/shares";
 
 /// Calculates a figure from others. Without a number in each of them, or with different units in a sum,
 /// there is no result.
@@ -47,7 +51,11 @@ pub(crate) fn calculate(
     };
     let (value, unit) = match formula {
         Formula::Sum | Formula::Difference => (value, unit),
-        Formula::Product | Formula::Quotient => (value.round_dp(QUOTIENT_DECIMALS), unit),
+        Formula::Product => (
+            value.round_dp(QUOTIENT_DECIMALS),
+            product_unit(unit, others),
+        ),
+        Formula::Quotient => (value.round_dp(QUOTIENT_DECIMALS), unit),
         Formula::Change => (value.round_dp(QUOTIENT_DECIMALS), PERCENT),
     };
     Figure::Calculated {
@@ -60,6 +68,14 @@ pub(crate) fn calculate(
         notes: Vec::new(),
         versions: Vec::new(),
     }
+}
+
+/// Returns the unit of a product. An amount for each share times a number of shares is an amount.
+fn product_unit<'a>(first: &'a str, others: &[(Decimal, &str)]) -> &'a str {
+    first
+        .strip_suffix(PER_SHARE)
+        .filter(|_| others.iter().any(|(_, unit)| *unit == SHARES))
+        .unwrap_or(first)
 }
 
 /// Returns the change of a number since an earlier period. If one of the numbers has no value, the result has

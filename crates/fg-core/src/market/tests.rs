@@ -1,0 +1,357 @@
+//! The prices, shares and splits are the real ones of the files and first pages of the SEC.
+
+use jiff::civil::{Date, date};
+use rust_decimal::Decimal;
+
+use super::{MARKET_VALUE, Market, Price, PriceOrigin, Quote, ShareClass};
+use crate::fact::{Fact, FilingKey, Place, PlaceKind};
+use crate::figure::{Figure, Given, Missing, Note};
+use crate::split::Split;
+
+const COMPANY: &str = "acme";
+const CLASS_A: &str = "us-gaap:CommonClassAMember";
+const CLASS_B: &str = "us-gaap:CommonClassBMember";
+const CLASS_C: &str = "goog:CapitalClassCMember";
+
+fn number(text: &str) -> Decimal {
+    text.parse().expect("a number")
+}
+
+fn class(name: &str, ticker: Option<&str>, price_of: Option<&str>, member: &str) -> ShareClass {
+    ShareClass {
+        class: name.to_owned(),
+        ticker: ticker.map(str::to_owned),
+        price_of: price_of.map(str::to_owned),
+        member: (!member.is_empty()).then(|| member.to_owned()),
+    }
+}
+
+/// A number of shares on the first page of a filing.
+fn count(filed: Date, day: Date, member: &str, shares: &str) -> Fact {
+    let accession = filed.to_string();
+    Fact {
+        filing: FilingKey {
+            cik: 1,
+            accession: accession.clone(),
+            form: "10-Q".to_owned(),
+            filed,
+        },
+        standard: "us-gaap".to_owned(),
+        namespace: "http://xbrl.sec.gov/dei/2024".to_owned(),
+        tag: "EntityCommonStockSharesOutstanding".to_owned(),
+        dimensions: if member.is_empty() {
+            String::new()
+        } else {
+            format!("us-gaap:StatementClassOfStockAxis={member}")
+        },
+        unit: Some("shares".to_owned()),
+        period_start: None,
+        period_end: day,
+        value: Some(number(shares)),
+        text: None,
+        decimals: None,
+        scale: 0,
+        statement: None,
+        place: Place {
+            kind: PlaceKind::Inline,
+            accession,
+            document: "report.htm".to_owned(),
+            anchor: Some("f-1".to_owned()),
+        },
+    }
+}
+
+fn price(ticker: &str, day: Date, value: &str) -> Price {
+    Price {
+        ticker: ticker.to_owned(),
+        day,
+        value: number(value),
+        origin: PriceOrigin::Fails {
+            address: "https://www.sec.gov/files/data/fails-deliver-data/cnsfails202008b.zip"
+                .to_owned(),
+            reported: day,
+        },
+    }
+}
+
+fn split(day: Date, ratio: u32) -> Split {
+    Split {
+        company: COMPANY.to_owned(),
+        date: day,
+        ratio: ratio.into(),
+        filing: "https://www.sec.gov/Archives/edgar/data/1/split.htm".to_owned(),
+    }
+}
+
+/// A company with one class.
+struct Simple {
+    classes: Vec<ShareClass>,
+    counts: Vec<Fact>,
+    prices: Vec<Price>,
+    splits: Vec<Split>,
+}
+
+impl Simple {
+    fn new(counts: &[(Date, Date, &str)], prices: &[(Date, &str)], splits: Vec<Split>) -> Self {
+        Self {
+            classes: vec![class("common", Some("ACME"), None, "")],
+            counts: counts
+                .iter()
+                .map(|&(filed, day, shares)| count(filed, day, "", shares))
+                .collect(),
+            prices: prices
+                .iter()
+                .map(|&(day, value)| price("ACME", day, value))
+                .collect(),
+            splits,
+        }
+    }
+
+    fn market(&self) -> Market<'_> {
+        Market::new(
+            &self.splits,
+            COMPANY,
+            &self.classes,
+            &self.counts,
+            &self.prices,
+        )
+    }
+}
+
+/// The value at the first price since a day.
+fn since(market: &Market, day: Date) -> Figure {
+    let quote = market.quote_since(day).expect("a price");
+    market.value(quote)
+}
+
+fn amount(figure: &Figure) -> Decimal {
+    let (value, unit) = figure.number().expect("a value");
+    assert_eq!(unit, "USD");
+    value
+}
+
+fn assert_no_jump(before: &Figure, after: &Figure) {
+    let ratio = amount(after) / amount(before);
+    assert!(
+        ratio > number("0.9") && ratio < number("1.1"),
+        "it changed by {ratio}"
+    );
+}
+
+fn splits_of(figure: &Figure) -> usize {
+    let Figure::Calculated { inputs, .. } = figure else {
+        panic!("not calculated: {figure:?}");
+    };
+    inputs
+        .iter()
+        .filter(|input| {
+            matches!(
+                input,
+                Figure::Given {
+                    origin: Given::Split,
+                    ..
+                }
+            )
+        })
+        .count()
+}
+
+#[test]
+fn the_split_of_apple_does_not_change_its_value() {
+    let apple = Simple::new(
+        &[
+            (date(2020, 7, 31), date(2020, 7, 17), "4275634000"),
+            (date(2020, 10, 30), date(2020, 10, 16), "17001802000"),
+        ],
+        &[
+            (date(2020, 8, 28), "499.23"),
+            (date(2020, 9, 1), "134.18"),
+            (date(2020, 10, 30), "108.86"),
+        ],
+        vec![split(date(2020, 8, 31), 4)],
+    );
+    let market = apple.market();
+    let before = since(&market, date(2020, 8, 28));
+    let after = since(&market, date(2020, 8, 29));
+    assert_eq!(amount(&before), number("2134524761820"));
+    assert_eq!(amount(&after), number("2294818280480"));
+    assert_eq!((splits_of(&before), splits_of(&after)), (0, 1));
+    assert_no_jump(&before, &after);
+    // The next report has the new shares.
+    let next = since(&market, date(2020, 10, 30));
+    assert_eq!(splits_of(&next), 0);
+    assert_eq!(amount(&next), number("108.86") * number("17001802000"));
+}
+
+#[test]
+fn the_two_splits_of_nvidia_do_not_change_its_value() {
+    let nvidia = Simple::new(
+        &[
+            (date(2021, 5, 26), date(2021, 5, 21), "623000000"),
+            (date(2024, 5, 29), date(2024, 5, 24), "2460000000"),
+        ],
+        &[
+            (date(2021, 7, 19), "751.19"),
+            (date(2021, 7, 21), "194.10"),
+            (date(2024, 6, 7), "1208.88"),
+            (date(2024, 6, 10), "121.79"),
+        ],
+        vec![split(date(2021, 7, 20), 4), split(date(2024, 6, 10), 10)],
+    );
+    let market = nvidia.market();
+    let first = [date(2021, 7, 19), date(2021, 7, 20)].map(|day| since(&market, day));
+    assert_eq!(amount(&first[0]), number("467991370000"));
+    assert_eq!(amount(&first[1]), number("483697200000"));
+    assert_no_jump(&first[0], &first[1]);
+    // The day of the split already has the new price.
+    let second = [date(2024, 6, 7), date(2024, 6, 10)].map(|day| since(&market, day));
+    assert_eq!(amount(&second[0]), number("2973844800000"));
+    assert_eq!(amount(&second[1]), number("2996034000000"));
+    assert_no_jump(&second[0], &second[1]);
+}
+
+#[test]
+fn alphabet_adds_three_classes_with_two_prices() {
+    let classes = [
+        class("A", Some("GOOGL"), None, CLASS_A),
+        class("B", None, Some("A"), CLASS_B),
+        class("C", Some("GOOG"), None, CLASS_C),
+    ];
+    let (filed, day) = (date(2022, 4, 27), date(2022, 4, 19));
+    let mut counts = vec![
+        count(filed, day, CLASS_A, "300763622"),
+        count(filed, day, CLASS_B, "44359838"),
+        count(filed, day, CLASS_C, "313376417"),
+    ];
+    // A subsidiary on the same page is not a class.
+    let mut other = count(filed, day, CLASS_A, "100");
+    other.dimensions = "dei:LegalEntityAxis=goog:GoogleInc.Member".to_owned();
+    counts.push(other);
+    let prices = [
+        price("GOOGL", date(2022, 7, 15), "2235.55"),
+        price("GOOG", date(2022, 7, 15), "2255.34"),
+        // Without the other class, this day has no value.
+        price("GOOG", date(2022, 7, 18), "110.30"),
+        price("GOOGL", date(2022, 7, 19), "113.81"),
+        price("GOOG", date(2022, 7, 19), "114.62"),
+    ];
+    let splits = [split(date(2022, 7, 18), 20)];
+    let market = Market::new(&splits, COMPANY, &classes, &counts, &prices);
+    let before = since(&market, date(2022, 7, 15));
+    let after = since(&market, date(2022, 7, 16));
+    assert_eq!(after.period().end, date(2022, 7, 19));
+    assert_eq!(amount(&before), number("1478311119319.78"));
+    assert_eq!(amount(&after), number("1503954117982.8"));
+    assert_no_jump(&before, &after);
+    let Figure::Calculated {
+        inputs, measure, ..
+    } = &before
+    else {
+        panic!("not calculated: {before:?}");
+    };
+    assert_eq!(measure.as_deref(), Some(MARKET_VALUE));
+    let notes: Vec<usize> = inputs.iter().map(|input| input.notes().len()).collect();
+    assert_eq!(notes, [0, 1, 0]);
+}
+
+#[test]
+fn a_class_that_is_not_listed_uses_the_listed_price_and_says_so() {
+    let companies = [
+        // Nike and UPS.
+        (
+            (date(2026, 7, 15), date(2026, 7, 8)),
+            ["281387752", "1202110951"],
+            (date(2026, 7, 16), "44.57"),
+            "66119537192.71",
+        ),
+        (
+            (date(2026, 11, 4), date(2026, 10, 15)),
+            ["99812037", "751657335"],
+            (date(2026, 11, 4), "114.31"),
+            "97331463913.32",
+        ),
+    ];
+    let classes = [
+        class("A", None, Some("B"), CLASS_A),
+        class("B", Some("ACME"), None, CLASS_B),
+    ];
+    for ((filed, day), shares, (priced, value), expected) in companies {
+        let counts = [
+            count(filed, day, CLASS_A, shares[0]),
+            count(filed, day, CLASS_B, shares[1]),
+        ];
+        let prices = [price("ACME", priced, value)];
+        let market = Market::new(&[], COMPANY, &classes, &counts, &prices);
+        let whole = since(&market, filed);
+        assert_eq!(amount(&whole), number(expected));
+        let Figure::Calculated { inputs, .. } = &whole else {
+            panic!("not calculated: {whole:?}");
+        };
+        let note = Note::PriceOfClass {
+            class: "A".to_owned(),
+            listed: "B".to_owned(),
+        };
+        assert_eq!(inputs[0].notes(), [note]);
+        assert!(inputs[1].notes().is_empty());
+    }
+}
+
+#[test]
+fn a_value_uses_only_what_was_public_on_the_day_of_the_price() {
+    let company = Simple::new(
+        &[
+            (date(2020, 2, 1), date(2020, 1, 20), "100"),
+            (date(2020, 5, 1), date(2020, 4, 20), "110"),
+            // An amended report repeats the first page of the old one.
+            (date(2020, 6, 1), date(2020, 1, 20), "100"),
+        ],
+        &[
+            (date(2020, 1, 31), "9"),
+            (date(2020, 4, 30), "10"),
+            (date(2020, 7, 1), "11"),
+        ],
+        Vec::new(),
+    );
+    let market = company.market();
+    let value = |day| since(&market, day);
+    assert_eq!(
+        value(date(2020, 1, 1)),
+        Figure::Missing {
+            period: super::moment(date(2020, 1, 31)),
+            reason: Missing::NotReported,
+        }
+    );
+    assert_eq!(amount(&value(date(2020, 2, 1))), number("1000"));
+    assert_eq!(amount(&value(date(2020, 5, 1))), number("1210"));
+    assert_eq!(market.quote_since(date(2020, 7, 2)), None);
+    assert_eq!(market.last_quote().map(Quote::day), Some(date(2020, 7, 1)));
+}
+
+#[test]
+fn a_company_without_the_shares_of_a_class_has_no_value() {
+    let classes = [
+        class("A", None, Some("B"), CLASS_A),
+        class("B", Some("ACME"), None, CLASS_B),
+    ];
+    let day = date(2026, 7, 15);
+    let counts = [count(day, day, CLASS_B, "10")];
+    let prices = [price("ACME", day, "2")];
+    let market = Market::new(&[], COMPANY, &classes, &counts, &prices);
+    assert!(matches!(
+        since(&market, day),
+        Figure::Missing {
+            reason: Missing::Incomplete,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn prices_of_two_days_are_not_one_quote() {
+    let prices = [
+        price("GOOGL", date(2022, 7, 15), "1"),
+        price("GOOG", date(2022, 7, 18), "1"),
+    ];
+    assert_eq!(Quote::new(prices.to_vec()), None);
+    assert_eq!(Quote::new(Vec::new()), None);
+}
