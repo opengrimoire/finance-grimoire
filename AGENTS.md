@@ -174,7 +174,7 @@ Rust has strong linear algebra and optimization crates, but its econometrics cra
 
 ## Earlier work
 
-The repository started as school and university work. That code is at the `legacy` tag, without its images and data. It is not part of the app.
+The repository started as school and university work. That code is only in the Git history, without its images and data. Commit `3d03a22` is the last one that has it. It is not part of the app.
 
 - Do not extend, fix or import legacy code.
 - Do not use the names OpenFinancialData, SOLARIS or VEGA.

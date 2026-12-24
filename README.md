@@ -2,8 +2,6 @@
 
 Access, export, visualize, analyze and chat with clean financial data from public companies. The project starts with the United States and Mexico, and later expands to all countries.
 
-**Status:** design stage. There is no app to download yet.
-
 ## What it will be
 
 - A free, open-source and local-first app, centered on the desktop. Linux and Windows come first, then Android.
@@ -12,12 +10,6 @@ Access, export, visualize, analyze and chat with clean financial data from publi
 - Transparent algorithms, with explanations for people who are still learning and depth for professionals.
 
 Finance Grimoire gives data and explains methods. It does not give investment advice.
-
-The full direction of the project is in [AGENTS.md](AGENTS.md).
-
-## Earlier work
-
-This repository started as school and university work. That code is at the [`legacy`](https://github.com/opengrimoire/finance-grimoire/tree/legacy) tag, without its images and data. It is not part of the new app.
 
 ## License
 
