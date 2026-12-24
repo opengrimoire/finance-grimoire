@@ -18,6 +18,7 @@ use fg_publish::signing::site::{Site, megabytes, undo};
 use fg_publish::signing::{SigningError, Validity, expiry, password};
 use fg_publish::source::Source;
 use fg_publish::table::Table;
+use fg_publish::verify::Public;
 use jiff::Timestamp;
 
 const USAGE: &str = "Usage:
@@ -32,6 +33,8 @@ const USAGE: &str = "Usage:
   fg-publish root <folder of the rules> <folder of the roots> <main key file> <public half of the publishing key>
   fg-publish sign [--withdraw] <folder of the rules> <folder of all companies> <published folder> <page folder> <publishing key file>
   fg-publish undo <published folder> <page folder> <version of the list>
+  fg-publish verify-files [--server <address>] <folder of the rules> <published folder> <page folder>
+  fg-publish verify-page [--server <address>] <folder of the rules> <page folder>
 
 Without a company, a command uses all companies of the rules. Passwords are always typed.";
 
@@ -146,7 +149,33 @@ fn run(words: &[&str]) -> Result<String, Box<dyn Error>> {
                 "The catalog is the one of version {version}, with {batches} batches. Sign it now with --withdraw."
             ))
         }
+        ["verify-files", rest @ ..] => {
+            let (server, rest) = server(rest);
+            let [rules, published, page] = rest else {
+                return Err(USAGE.into());
+            };
+            let public = Public::new(Path::new(rules), &Site::new(*page), server)?;
+            let files = wait(public.check_files(&Published::new(*published)))??;
+            Ok(format!("{files} public data files are right"))
+        }
+        ["verify-page", rest @ ..] => {
+            let (server, rest) = server(rest);
+            let [rules, page] = rest else {
+                return Err(USAGE.into());
+            };
+            let page = Site::new(*page);
+            let files = wait(Public::new(Path::new(rules), &page, server)?.check_page(&page))??;
+            Ok(format!("{files} files of the public page are right"))
+        }
         _ => Err(USAGE.into()),
+    }
+}
+
+/// Reads the address of a server for tests, which only a page with test keys can use.
+fn server<'a, 'b>(words: &'b [&'a str]) -> (Option<&'a str>, &'b [&'a str]) {
+    match words {
+        ["--server", server, rest @ ..] => (Some(server), rest),
+        rest => (None, rest),
     }
 }
 

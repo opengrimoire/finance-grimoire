@@ -120,12 +120,20 @@ impl Source {
     }
 
     /// Returns the folder with the signatures.
-    pub(crate) fn metadata(&self) -> Result<Url, SourceError> {
+    ///
+    /// # Errors
+    ///
+    /// Fails if the address of the page is not one of a folder.
+    pub fn metadata(&self) -> Result<Url, SourceError> {
         folder(&self.addresses.page, METADATA)
     }
 
     /// Returns the folder with the signed files of the list.
-    pub(crate) fn targets(&self) -> Result<Url, SourceError> {
+    ///
+    /// # Errors
+    ///
+    /// Fails if the address of the page is not one of a folder.
+    pub fn targets(&self) -> Result<Url, SourceError> {
         folder(&self.addresses.page, TARGETS)
     }
 

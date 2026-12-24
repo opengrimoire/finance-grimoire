@@ -1,8 +1,6 @@
-import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-const ROOT = path.resolve(import.meta.dirname, "..");
-const RULES = path.join(ROOT, "data");
+import { type Step, RULES, dataFolder, pipeline, publish, run } from "./steps.ts";
 
 /** Options of one build. */
 export interface BuildOptions {
@@ -10,13 +8,6 @@ export interface BuildOptions {
   companies: string[];
   /** Writes the companies again as one new batch. */
   renew: boolean;
-}
-
-/** One command of the build. */
-export interface Step {
-  folder: string;
-  command: string;
-  args: string[];
 }
 
 /** Reads the arguments of the command line. An unknown option is an error. */
@@ -29,30 +20,14 @@ export function readOptions(args: string[]): BuildOptions {
   return { companies, renew: options.length > 0 };
 }
 
-function pipeline(...args: string[]): Step {
-  return {
-    folder: path.join(ROOT, "pipeline"),
-    command: "uv",
-    args: ["run", "--locked", "python", "-I", "run.py", ...args],
-  };
-}
-
-function publish(...args: string[]): Step {
-  return {
-    folder: ROOT,
-    command: "cargo",
-    args: ["run", "--release", "--locked", "--quiet", "-p", "fg-publish", "--", ...args],
-  };
-}
-
 /** Returns the steps in their order. Each one needs the result of the step before it. */
-export function buildSteps({ companies, renew }: BuildOptions, dataFolder: string): Step[] {
-  const source = path.join(dataFolder, "companies");
-  const published = path.join(dataFolder, "published");
+export function buildSteps({ companies, renew }: BuildOptions, folder: string): Step[] {
+  const source = path.join(folder, "companies");
+  const published = path.join(folder, "published");
   return [
-    pipeline("download", ...companies),
-    pipeline("extract", ...companies),
-    pipeline("reference", ...companies),
+    pipeline("run.py", "download", ...companies),
+    pipeline("run.py", "extract", ...companies),
+    pipeline("run.py", "reference", ...companies),
     publish("compare", RULES, source, ...companies),
     publish("pack", ...(renew ? ["--renew"] : []), RULES, source, published, ...companies),
   ];
@@ -60,12 +35,5 @@ export function buildSteps({ companies, renew }: BuildOptions, dataFolder: strin
 
 if (import.meta.main) {
   const options = readOptions(process.argv.slice(2));
-  const folder = pipeline("folder");
-  const dataFolder = execFileSync(folder.command, folder.args, {
-    cwd: folder.folder,
-    encoding: "utf8",
-  }).trim();
-  for (const step of buildSteps(options, dataFolder)) {
-    execFileSync(step.command, step.args, { cwd: step.folder, stdio: "inherit" });
-  }
+  for (const step of buildSteps(options, dataFolder())) run(step);
 }

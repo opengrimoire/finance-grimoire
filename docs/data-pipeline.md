@@ -23,7 +23,7 @@ The command runs these steps, and each one stops the build when something is wro
 - A second build without new filings changes nothing.
 - `pipeline/pipeline.toml` has the settings. The data is in `~/.cache/finance-grimoire/data`, and the variable `FG_DATA_DIR` replaces that folder.
 
-The build does not upload anything.
+The build does not upload anything. [Publishing](publishing.md) explains how to sign and upload the result.
 
 ## Folders
 
@@ -33,6 +33,7 @@ The build does not upload anything.
 | `reports/` | Result of each filing |
 | `companies/<company>/` | All filings of one company together |
 | `published/` | The files for the users: one folder for each batch, and `list/` with the catalog and the rules |
+| `rehearsal/` | Keys for tests and a signed page, from `pnpm run data:rehearse` |
 
 A batch has three files for each company with new filings: `facts`, `lines` and `pages`. Files of a batch never change. The number of a batch is never used again, not even after the batch is withdrawn, and the build stops before it replaces a file. The same input always gives the same bytes.
 

@@ -100,7 +100,7 @@ The app calculates a company once, when it arrives, and keeps the result in the 
 
 **Proposed:**
 
-- Host the data files on GitHub Releases of a separate public repository, and the signed list on a small static page. Both addresses are in `data/source.toml`. The name of the repository in this file is a proposal too, and the repository does not exist yet.
+- Host the data files on GitHub Releases of a separate public repository, and the signed list on a small static page. Both addresses are in `data/source.toml`. The name of the repository in this file is a proposal too, and the repository does not exist yet. [Publishing](publishing.md) has the steps.
 - Keep the transport behind one interface. HTTPS stays available for blocked networks and for users who do not want peers to see their address.
 - Use an existing library such as `librqbit`. Do not write a new BitTorrent implementation.
 - Add an independent HTTPS mirror, such as the Internet Archive, so that the data survives if the first host stops.

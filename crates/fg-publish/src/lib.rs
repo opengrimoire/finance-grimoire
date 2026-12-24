@@ -10,3 +10,4 @@ pub mod prepare;
 pub mod signing;
 pub mod source;
 pub mod table;
+pub mod verify;
