@@ -1,0 +1,175 @@
+import { expect, test } from "@playwright/test";
+import findProblems from "./axe";
+import { markedNumber, numberCell, openCompany } from "./company";
+
+const WIDE = { width: 1440, height: 900 };
+const NARROW = { width: 640, height: 700 };
+const SALES = "478,834";
+const MARKER = "rgb(255, 225, 115)";
+
+test.describe("the first start", () => {
+  test.use({ locale: "es-MX", colorScheme: "dark" });
+
+  test("follows the language and the theme of the system until the user chooses", async ({ page }) => {
+    await page.goto("/");
+    const root = page.locator("html");
+    await expect(root).toHaveAttribute("lang", "es");
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(root).toHaveAttribute("data-theme", "light");
+    await page.getByRole("button", { name: "Configuración" }).click();
+    await page.getByRole("radio", { name: "Oscuro" }).click();
+    await page.getByRole("radio", { name: "English" }).click();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await page.reload();
+    await expect(root).toHaveAttribute("lang", "en");
+    await expect(root).toHaveAttribute("data-theme", "dark");
+  });
+});
+
+test("a planned area keeps its place and only says that it is in progress", async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await page.goto("/");
+  const planned = page.getByRole("navigation").locator("[aria-disabled=true]");
+  await expect(planned).toHaveText([
+    "Compare",
+    "Portfolios",
+    "Market",
+    "Projects",
+    "Economy",
+    "Retirement",
+    "Chat",
+    "Plugins",
+  ]);
+  // It says that it is disabled, so the click needs force.
+  await planned.last().click({ force: true });
+  await expect(page.getByRole("tooltip")).toHaveText("Work in progress");
+  await expect(page.getByRole("button", { name: "AAPL" })).toBeVisible();
+});
+
+test("a number opens its source beside the table, and the keyboard goes on", async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await openCompany(page);
+  const table = page.getByRole("grid");
+  const cell = numberCell(page, SALES);
+  await cell.click();
+  const source = page.getByRole("complementary", { name: "Source" });
+  await expect(source).toContainText("478,834,000,000 US dollars");
+  await expect(source).toContainText("10-K, filed 3 Nov 2026");
+  await expect(markedNumber(page)).toHaveText(SALES);
+  await expect(cell).toHaveCSS("background-color", MARKER);
+  await expect(cell).toBeFocused();
+  // The panel moves the page. It never covers it.
+  const [left, right] = [await table.boundingBox(), await source.boundingBox()];
+  expect((left?.x ?? 0) + (left?.width ?? 0)).toBeLessThanOrEqual(right?.x ?? 0);
+
+  await page.keyboard.press("ArrowDown");
+  const next = page.locator("td[aria-current=true]");
+  await expect(next).not.toHaveText(SALES);
+  await expect(next).toBeFocused();
+  await expect(markedNumber(page)).toHaveText((await next.textContent())?.trim() ?? "none");
+
+  await page.keyboard.press("Escape");
+  await expect(source).toHaveCount(0);
+  await expect(page.locator("td[aria-current=true]")).toHaveCount(0);
+  await expect(page.locator("td:focus")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(source).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(source).toHaveCount(0);
+});
+
+test("the panel keeps the width that the user chose", async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await openCompany(page);
+  await numberCell(page, SALES).click();
+  const source = page.getByRole("complementary", { name: "Source" });
+  await expect(markedNumber(page)).toHaveText(SALES);
+  const width = async (): Promise<number> => Math.round((await source.boundingBox())?.width ?? 0);
+  // 40% of the window without the navigation.
+  await expect.poll(width).toBe(506);
+
+  const box = await source.boundingBox();
+  if (!box) throw new Error("The panel has no place");
+  await page.mouse.move(box.x + 3, 400);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 150, 420, { steps: 5 });
+  await page.mouse.move(box.x + 60, 420, { steps: 5 });
+  await page.mouse.move(box.x - 100, 420, { steps: 5 });
+  await page.mouse.up();
+  const chosen = await width();
+  expect(Math.abs(chosen - 606)).toBeLessThan(10);
+
+  await page.reload();
+  await openCompany(page);
+  await numberCell(page, SALES).click();
+  await expect.poll(async () => Math.abs((await width()) - chosen)).toBeLessThan(10);
+  await page.getByRole("separator").press("End");
+  await expect.poll(width).toBe(380);
+  await page.getByRole("separator").press("Home");
+  await expect.poll(width).toBe(1264 - 360);
+  await expect(markedNumber(page)).toBeInViewport();
+});
+
+test("without room, the panel covers the page and has a way back", async ({ page }) => {
+  await page.setViewportSize(NARROW);
+  await openCompany(page);
+  await numberCell(page, SALES).click();
+  const source = page.getByRole("complementary", { name: "Source" });
+  const back = source.getByRole("button", { name: "Back to the table" });
+  await expect(back).toBeFocused();
+  await expect(markedNumber(page)).toBeInViewport();
+  await expect.poll(async () => (await source.boundingBox())?.width).toBe(NARROW.width);
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(source).toHaveCount(0);
+  await expect(numberCell(page, SALES)).toBeFocused();
+
+  // More room must not lose the number.
+  await page.keyboard.press("Enter");
+  await expect(back).toBeVisible();
+  await page.setViewportSize(WIDE);
+  await expect(back).toHaveCount(0);
+  await expect(markedNumber(page)).toHaveText(SALES);
+  await expect(numberCell(page, SALES)).toHaveCSS("background-color", MARKER);
+});
+
+test("the menu, the way back and the list of keys work without a mouse", async ({ page }) => {
+  await page.setViewportSize(NARROW);
+  await openCompany(page);
+  await page.getByRole("button", { name: "Menu" }).press("Enter");
+  await page.getByRole("button", { name: "Settings" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(page.getByRole("grid")).toBeVisible();
+  await page.keyboard.press("?");
+  const keys = page.getByRole("dialog", { name: "Keys" });
+  await expect(keys).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(keys).toHaveCount(0);
+});
+
+test("the link opens the original document at the regulator", async ({ page }) => {
+  await openCompany(page);
+  await numberCell(page, SALES).click();
+  await page.getByRole("link", { name: "Open at the SEC" }).click();
+  const opened = await page.evaluate(() => localStorage.getItem("opened"));
+  expect(opened).toBe("https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm");
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const size of [WIDE, NARROW]) {
+    test(`is accessible, ${colorScheme}, ${String(size.width)}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.emulateMedia({ colorScheme });
+      await openCompany(page);
+      expect(await findProblems(page)).toEqual([]);
+      await numberCell(page, SALES).click();
+      await expect(markedNumber(page)).toHaveText(SALES);
+      expect(await findProblems(page)).toEqual([]);
+      await page.keyboard.press("Escape");
+      if (size === NARROW) await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("button", { name: "Settings" }).click();
+      expect(await findProblems(page)).toEqual([]);
+    });
+  }
+}

@@ -1,12 +1,16 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { type Backend, pageAddress } from "./backend";
-import type { Schema } from "./schema";
+import { nothing, type Schema } from "./schema";
 import { ANSWERS } from "./types";
 
 /** Must match `PROTOCOL` in `src-tauri/src/filing_pages.rs` and `frame-src` in `tauri.conf.json`. */
 const PROTOCOL = "filing";
 
-async function ask<T>(command: string, schema: Schema<T>, input?: Record<string, string>): Promise<T> {
+async function ask<T>(
+  command: string,
+  schema: Schema<T>,
+  input?: Readonly<Record<string, unknown>>,
+): Promise<T> {
   return schema(await invoke<unknown>(command, input), command);
 }
 
@@ -16,6 +20,10 @@ export const tauriBackend: Backend = {
   filings: (company) => ask("filings", ANSWERS.filings, { company }),
   reportedStatements: (company, statement) =>
     ask("reported_statements", ANSWERS.reported_statements, { company, statement }),
+  preferences: () => ask("preferences", ANSWERS.preferences),
+  saveSetting: (setting) => ask("save_setting", nothing, { setting }),
+  showWindow: () => ask("show_window", nothing),
+  openAddress: (address) => ask("open_address", nothing, { address }),
   // Linux uses `filing://localhost/` and Windows `http://filing.localhost/`.
   pageAddress: (company, place) => pageAddress(convertFileSrc("", PROTOCOL), company, place),
 };

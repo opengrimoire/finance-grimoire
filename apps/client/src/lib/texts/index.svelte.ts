@@ -1,3 +1,4 @@
+import { type Language, LANGUAGES } from "$lib/backend/types";
 import { Format } from "$lib/format/format";
 import { en, type Texts } from "./en";
 import { es } from "./es";
@@ -6,10 +7,7 @@ import { es } from "./es";
 const CATALOGS = {
   en: { texts: en, locale: "en-US" },
   es: { texts: es, locale: "es-MX" },
-} as const satisfies Record<string, { texts: Texts; locale: string }>;
-
-export type Language = keyof typeof CATALOGS;
-export const LANGUAGES: readonly Language[] = ["en", "es"];
+} as const satisfies Record<Language, { texts: Texts; locale: string }>;
 
 /** Returns the first language of the system that the app has, or English. */
 export function systemLanguage(preferred: readonly string[] = navigator.languages): Language {

@@ -1,0 +1,325 @@
+//! Data of the user: settings and choices. It is never in the same database as the company data, because it
+//! cannot be downloaded again.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use sqlx::migrate::{MigrateError, Migrator};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions};
+use thiserror::Error;
+
+/// Every change of the shape of this database, in order. A published file never changes.
+static MIGRATIONS: Migrator = sqlx::migrate!("migrations/user");
+
+/// Why the data of the user cannot be read or written.
+#[derive(Debug, Error)]
+pub enum UserDataError {
+    /// The folder of the database cannot be created.
+    #[error("the folder of the user data cannot be created: {0}")]
+    Folder(#[from] std::io::Error),
+    /// The database refused a request.
+    #[error("the user data cannot be used: {0}")]
+    Database(#[from] sqlx::Error),
+    /// The database is damaged, or a newer version of the app wrote it.
+    #[error("the user data has a shape that this version does not know: {0}")]
+    Shape(#[from] MigrateError),
+}
+
+/// Colors of the interface.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    /// The theme of the operating system.
+    #[default]
+    System,
+    /// Always light.
+    Light,
+    /// Always dark.
+    Dark,
+}
+
+/// Language of the interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Language {
+    /// English.
+    En,
+    /// Spanish.
+    Es,
+}
+
+/// Size of the main window, without the pixel density of the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowSize {
+    /// Width of the content.
+    pub width: u32,
+    /// Height of the content.
+    pub height: u32,
+    /// The window fills the screen. The size is then the one that it goes back to.
+    pub maximized: bool,
+}
+
+/// One choice of the user, as it is stored and as the interface sends it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "name", content = "value", rename_all = "snake_case")]
+pub enum Setting {
+    /// Colors of the interface.
+    Theme(Theme),
+    /// Language of the interface.
+    Language(Language),
+    /// Part of the width that the source panel takes, in percent.
+    PanelShare(u8),
+    /// Size of the main window.
+    Window(WindowSize),
+}
+
+/// All choices of the user. A choice that was never made has no value, or its default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Settings {
+    /// Colors of the interface.
+    pub theme: Theme,
+    /// Language of the interface. Without one, the app follows the system.
+    pub language: Option<Language>,
+    /// Part of the width that the source panel takes, in percent.
+    pub panel_share: Option<u8>,
+    /// Size of the main window.
+    pub window: Option<WindowSize>,
+}
+
+impl Settings {
+    fn apply(&mut self, setting: Setting) {
+        match setting {
+            Setting::Theme(theme) => self.theme = theme,
+            Setting::Language(language) => self.language = Some(language),
+            Setting::PanelShare(share) => self.panel_share = Some(share),
+            Setting::Window(size) => self.window = Some(size),
+        }
+    }
+}
+
+/// The database with the data of the user.
+#[derive(Clone, Debug)]
+pub struct UserData {
+    pool: SqlitePool,
+    kept: bool,
+}
+
+impl UserData {
+    /// Opens the database, and creates or updates it when needed.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be opened, is damaged, or belongs to a newer version of the app.
+    pub async fn open(path: &Path) -> Result<Self, UserDataError> {
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        let options = SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(2)
+            .connect_with(options)
+            .await?;
+        MIGRATIONS.run(&pool).await?;
+        Ok(Self { pool, kept: true })
+    }
+
+    /// Opens a database in memory. The app still works with it when the real one cannot be opened, but
+    /// forgets everything at the end.
+    ///
+    /// # Errors
+    ///
+    /// Fails only if there is no memory.
+    pub async fn temporary() -> Result<Self, UserDataError> {
+        // Each connection would have its own database, so there is only one, and it never closes.
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .idle_timeout(None)
+            .max_lifetime(None)
+            .connect_with(SqliteConnectOptions::new().in_memory(true))
+            .await?;
+        MIGRATIONS.run(&pool).await?;
+        Ok(Self { pool, kept: false })
+    }
+
+    /// Tells whether the data still exists after the app closes.
+    #[must_use]
+    pub fn is_kept(&self) -> bool {
+        self.kept
+    }
+
+    /// Reads all settings. A setting that this version does not understand is left out.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn settings(&self) -> Result<Settings, UserDataError> {
+        let rows: Vec<(String, String)> = sqlx::query_as("SELECT name, value FROM settings")
+            .fetch_all(&self.pool)
+            .await?;
+        let mut settings = Settings::default();
+        for (name, value) in rows {
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(&value) else {
+                continue;
+            };
+            let stored = serde_json::json!({ "name": name, "value": value });
+            if let Ok(setting) = serde_json::from_value(stored) {
+                settings.apply(setting);
+            }
+        }
+        Ok(settings)
+    }
+
+    /// Stores one setting.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be written.
+    pub async fn save(&self, setting: Setting) -> Result<(), UserDataError> {
+        let (name, value) = match setting {
+            Setting::Theme(theme) => ("theme", serde_json::json!(theme)),
+            Setting::Language(language) => ("language", serde_json::json!(language)),
+            Setting::PanelShare(share) => ("panel_share", serde_json::json!(share)),
+            Setting::Window(size) => ("window", serde_json::json!(size)),
+        };
+        sqlx::query(
+            "INSERT INTO settings (name, value) VALUES (?1, ?2) \
+             ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+        )
+        .bind(name)
+        .bind(value.to_string())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Closes the database, so that everything is in one file.
+    pub async fn close(&self) {
+        self.pool.close().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    /// A new folder that disappears with the test.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let folder =
+                std::env::temp_dir().join(format!("fg-user-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&folder).expect("a folder");
+            Self(folder)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            // A folder that stays does not change the result of a test.
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const SIZE: WindowSize = WindowSize {
+        width: 1200,
+        height: 700,
+        maximized: true,
+    };
+
+    #[tokio::test]
+    async fn settings_are_kept_after_the_app_closes() {
+        let folder = Folder::new("kept");
+        let path = folder.0.join("new/user.sqlite");
+        let data = UserData::open(&path).await.expect("a new database");
+        assert!(data.is_kept());
+        assert_eq!(
+            data.settings().await.expect("settings"),
+            Settings::default()
+        );
+        for setting in [
+            Setting::Theme(Theme::Light),
+            Setting::Theme(Theme::Dark),
+            Setting::Language(Language::Es),
+            Setting::PanelShare(45),
+            Setting::Window(SIZE),
+        ] {
+            data.save(setting).await.expect("saved");
+        }
+        data.close().await;
+
+        let data = UserData::open(&path).await.expect("the same database");
+        let expected = Settings {
+            theme: Theme::Dark,
+            language: Some(Language::Es),
+            panel_share: Some(45),
+            window: Some(SIZE),
+        };
+        assert_eq!(data.settings().await.expect("settings"), expected);
+    }
+
+    #[tokio::test]
+    async fn a_setting_of_another_version_does_not_hide_the_others() {
+        let data = UserData::temporary().await.expect("a database");
+        assert!(!data.is_kept());
+        data.save(Setting::PanelShare(30)).await.expect("saved");
+        for (name, value) in [("theme", "\"sepia\""), ("future", "{\"a\":1}")] {
+            sqlx::query("INSERT INTO settings VALUES (?1, ?2)")
+                .bind(name)
+                .bind(value)
+                .execute(&data.pool)
+                .await
+                .expect("a row");
+        }
+        let settings = data.settings().await.expect("settings");
+        assert_eq!(settings.theme, Theme::System);
+        assert_eq!(settings.panel_share, Some(30));
+    }
+
+    #[tokio::test]
+    async fn a_newer_or_damaged_database_is_refused_and_not_changed() {
+        let folder = Folder::new("refused");
+        let newer = folder.0.join("newer.sqlite");
+        let data = UserData::open(&newer).await.expect("a database");
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) \
+             VALUES (9999, 'future', TRUE, x'00', 0)",
+        )
+        .execute(&data.pool)
+        .await
+        .expect("a row");
+        data.close().await;
+        let error = UserData::open(&newer).await.expect_err("a newer shape");
+        assert!(matches!(error, UserDataError::Shape(_)), "{error}");
+
+        let damaged = folder.0.join("damaged.sqlite");
+        std::fs::write(&damaged, "not a database, but long enough to look at").expect("a file");
+        UserData::open(&damaged).await.expect_err("damaged");
+        let content = std::fs::read(&damaged).expect("the file");
+        assert_eq!(content, b"not a database, but long enough to look at");
+    }
+
+    #[tokio::test]
+    async fn the_included_library_has_the_known_fixes_and_the_safe_options() {
+        let data = UserData::temporary().await.expect("a database");
+        let (version,): (String,) = sqlx::query_as("SELECT sqlite_version()")
+            .fetch_one(&data.pool)
+            .await
+            .expect("a version");
+        let parts: Vec<u32> = version
+            .split('.')
+            .filter_map(|part| part.parse().ok())
+            .collect();
+        assert!(parts >= vec![3, 54, 0], "{version}");
+        let (trusted,): (i64,) = sqlx::query_as("PRAGMA trusted_schema")
+            .fetch_one(&data.pool)
+            .await
+            .expect("an option");
+        assert_eq!(trusted, 0, "the options of .cargo/config.toml are not used");
+    }
+}

@@ -1,4 +1,4 @@
-import type { Filing, Place, ReportedStatement, StatementName } from "./types";
+import type { Filing, Place, Preferences, ReportedStatement, Setting, StatementName } from "./types";
 
 /** Everything that the interface can ask the core. */
 export interface Backend {
@@ -9,6 +9,12 @@ export interface Backend {
   reportedStatements(company: string, statement: StatementName): Promise<readonly ReportedStatement[]>;
   /** Returns the address of the page that shows a number, at the number if its place is known. */
   pageAddress(company: string, place: Place): string;
+  preferences(): Promise<Preferences>;
+  saveSetting(setting: Setting): Promise<void>;
+  /** Shows the window. It is hidden until the interface has the right colors and texts. */
+  showWindow(): Promise<void>;
+  /** Opens a page of the regulator in the browser of the system. */
+  openAddress(address: string): Promise<void>;
 }
 
 /** Joins the path of a page to the root of the protocol. */

@@ -1,6 +1,13 @@
 import { type Backend, pageAddress } from "./backend";
 import type { Schema } from "./schema";
-import { ANSWERS } from "./types";
+import { ANSWERS, type Preferences } from "./types";
+
+/** Where the choices of a test stay when the page loads again. */
+const CHOICES = "choices";
+/** Where a test finds the last address that a link opened. */
+const OPENED = "opened";
+
+const FIRST_START: Preferences = { theme: "system", language: null, panel_share: null, kept: true };
 
 const answers = import.meta.glob<unknown>("../../../fixtures/answers/**/*.json", { import: "default" });
 
@@ -10,10 +17,25 @@ async function read<T>(name: string, schema: Schema<T>): Promise<T> {
   return schema(await load(), name);
 }
 
+function choices(): Preferences {
+  const stored = localStorage.getItem(CHOICES);
+  return stored === null ? FIRST_START : ANSWERS.preferences(JSON.parse(stored), CHOICES);
+}
+
 /** Answers that the core gave before. They serve tests and screenshots, and are never in a release. */
 export const fixtureBackend: Backend = {
   companies: () => read("companies", ANSWERS.companies),
   filings: (company) => read(`${company}/filings`, ANSWERS.filings),
   reportedStatements: (company, statement) => read(`${company}/${statement}`, ANSWERS.reported_statements),
   pageAddress: (company, place) => pageAddress("/filing/", company, place),
+  preferences: () => Promise.resolve(choices()),
+  saveSetting: ({ name, value }) => {
+    localStorage.setItem(CHOICES, JSON.stringify({ ...choices(), [name]: value }));
+    return Promise.resolve();
+  },
+  showWindow: () => Promise.resolve(),
+  openAddress: (address) => {
+    localStorage.setItem(OPENED, address);
+    return Promise.resolve();
+  },
 };

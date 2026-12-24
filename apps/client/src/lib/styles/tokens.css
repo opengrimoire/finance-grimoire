@@ -70,7 +70,6 @@
 
   --default-transition-duration: 120ms;
   --default-transition-timing-function: ease-out;
-  --duration-panel: 160ms;
 }
 
 /* The app sets the attribute on the root element, also when the theme follows the system. */
@@ -116,6 +115,5 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --default-transition-duration: 0ms;
-    --duration-panel: 0ms;
   }
 }

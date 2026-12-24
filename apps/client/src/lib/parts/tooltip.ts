@@ -52,6 +52,14 @@ export function tooltip(text: string, placement: Placement = "bottom"): Attachme
     );
     anchor.addEventListener("pointerleave", hide, { signal });
     anchor.addEventListener("pointerdown", hide, { signal });
+    // Something that cannot be used yet answers a press with its note.
+    anchor.addEventListener(
+      "click",
+      () => {
+        if (anchor.ariaDisabled === "true") show();
+      },
+      { signal },
+    );
     anchor.addEventListener(
       "focus",
       () => {

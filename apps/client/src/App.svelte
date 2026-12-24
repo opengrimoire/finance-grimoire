@@ -1,66 +1,150 @@
 <script lang="ts">
-  import FilingPage from "$lib/filing/FilingPage.svelte";
-  import { type Figure, loadBackend, type Place, type ReportedStatement } from "$lib/backend";
+  import MenuIcon from "@lucide/svelte/icons/menu";
+  import { tick } from "svelte";
+  import KeyList from "$lib/app/KeyList.svelte";
+  import Navigation from "$lib/app/Navigation.svelte";
+  import { Route, type View } from "$lib/app/route.svelte";
+  import SettingsPage from "$lib/app/SettingsPage.svelte";
+  import type { Backend } from "$lib/backend";
+  import CompaniesPage from "$lib/company/CompaniesPage.svelte";
+  import CompanyPage from "$lib/company/CompanyPage.svelte";
+  import IconButton from "$lib/parts/IconButton.svelte";
+  import { returnFocus } from "$lib/parts/layers";
+  import Popover from "$lib/parts/Popover.svelte";
+  import { SourcePanel } from "$lib/source/panel.svelte";
+  import SourceView from "$lib/source/SourceView.svelte";
+  import { words } from "$lib/texts/index.svelte";
 
-  let shown = $state<{ address: string; place: Place }>();
-
-  async function load(): Promise<{ statements: readonly ReportedStatement[]; open: (place: Place) => void }> {
-    const backend = await loadBackend();
-    const [company] = await backend.companies();
-    if (company === undefined) return { statements: [], open: () => undefined };
-    return {
-      statements: await backend.reportedStatements(company, "income"),
-      open: (place) => (shown = { address: backend.pageAddress(company, place), place }),
-    };
+  interface Props {
+    backend: Backend;
   }
 
-  function valueOf(figure: Figure): string {
-    return figure.state === "reported" ? figure.value : "";
+  const { backend }: Props = $props();
+
+  /** Widths at which the layout changes, in pixels at the usual size of text. */
+  const NAVIGATION_FITS = 900;
+  const PANEL_FITS = 1000;
+  /** Size of a `rem` that the widths above expect, in pixels. */
+  const USUAL_REM = 16;
+  /** Button of a mouse that goes back. */
+  const BACK_BUTTON = 3;
+
+  const route = new Route();
+  const panel = new SourcePanel();
+
+  let width = $state(0);
+  let space = $state(0);
+  let main = $state<HTMLElement>();
+  let menuButton = $state<HTMLElement>();
+  let isMenuOpen = $state(false);
+  let areKeysOpen = $state(false);
+
+  /** Larger text needs more room, so the layout changes earlier. */
+  const zoom = $derived(
+    width === 0 ? 1 : parseFloat(getComputedStyle(document.documentElement).fontSize) / USUAL_REM,
+  );
+  const hasNavigation = $derived(width >= NAVIGATION_FITS * zoom);
+  const covers = $derived(width < PANEL_FITS * zoom);
+
+  async function change(move: () => void): Promise<void> {
+    isMenuOpen = false;
+    panel.clear();
+    move();
+    await tick();
+    // The element that opened the view may be gone.
+    if (main) returnFocus(main);
+  }
+
+  const open = (view: View): void =>
+    void change(() => {
+      route.open(view);
+    });
+
+  function back(): void {
+    if (covers && panel.checked) panel.close();
+    else
+      void change(() => {
+        route.back();
+      });
+  }
+
+  const isWriting = (target: EventTarget | null): boolean =>
+    target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || areKeysOpen) return;
+    if (event.key === "ArrowLeft" && event.altKey && !event.ctrlKey && !event.shiftKey) {
+      event.preventDefault();
+      back();
+    } else if (event.key === "?" && !event.ctrlKey && !event.altKey && !isWriting(event.target)) {
+      event.preventDefault();
+      areKeysOpen = true;
+    }
+  }
+
+  function onmouseup(event: MouseEvent): void {
+    if (event.button !== BACK_BUTTON || areKeysOpen) return;
+    event.preventDefault();
+    back();
   }
 </script>
 
-<main class="grid h-screen grid-cols-2">
-  <div class="overflow-auto">
-    {#await load() then { statements, open }}
-      {#each statements as { filing, title, periods, rows } (filing.accession)}
-        <table>
-          <caption>{title}</caption>
-          <thead>
-            <tr>
-              <td></td>
-              {#each periods as period (JSON.stringify(period))}<th scope="col">
-                  {period.end}
-                </th>{/each}
-            </tr>
-          </thead>
-          <tbody>
-            {#each rows as { label, figures }, index (index)}
-              <tr>
-                <th scope="row">{label}</th>
-                {#each figures as figure (JSON.stringify(figure.period))}
-                  <td>
-                    {#if figure.state === "reported"}
-                      <button
-                        type="button"
-                        onclick={() => {
-                          open(figure.source.place);
-                        }}
-                      >
-                        {valueOf(figure)}
-                      </button>
-                    {/if}
-                  </td>
-                {/each}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/each}
-    {:catch error}
-      <p role="alert">{String(error)}</p>
-    {/await}
-  </div>
-  {#if shown}
-    <FilingPage address={shown.address} title={shown.place.document} />
+<svelte:window {onkeydown} {onmouseup} />
+
+<div bind:clientWidth={width} class="flex h-dvh overflow-hidden bg-frame text-body text-text">
+  {#if hasNavigation}
+    <div class="w-44 shrink-0 overflow-y-auto">
+      <Navigation view={route.view} onopen={open} />
+    </div>
   {/if}
-</main>
+  <div class="flex min-w-0 flex-1 flex-col">
+    {#if !hasNavigation}
+      <header class="px-3 py-1">
+        <IconButton
+          label={words.t.areas.menu}
+          icon={MenuIcon}
+          aria-expanded={isMenuOpen}
+          {@attach (button: HTMLButtonElement) => {
+            menuButton = button;
+          }}
+          onclick={() => (isMenuOpen = !isMenuOpen)}
+        />
+      </header>
+      {#if isMenuOpen && menuButton}
+        <Popover anchor={menuButton} label={words.t.areas.menu} onclose={() => (isMenuOpen = false)}>
+          <div class="w-44"><Navigation view={route.view} onopen={open} /></div>
+        </Popover>
+      {/if}
+    {/if}
+    <div bind:clientWidth={space} class="relative flex min-h-0 flex-1">
+      <main
+        bind:this={main}
+        tabindex="-1"
+        inert={covers && panel.checked !== undefined}
+        class="min-w-0 flex-1 bg-surface outline-none"
+      >
+        {#if route.view.area === "companies"}
+          <CompaniesPage
+            {backend}
+            onopen={(company) => {
+              open({ area: "company", company });
+            }}
+          />
+        {:else if route.view.area === "company"}
+          {#key route.view.company}
+            <CompanyPage {backend} {panel} company={route.view.company} />
+          {/key}
+        {:else}
+          <SettingsPage onkeys={() => (areKeysOpen = true)} />
+        {/if}
+      </main>
+      {#if panel.checked && space > 0}
+        <SourceView {backend} {panel} checked={panel.checked} {space} {zoom} {covers} />
+      {/if}
+    </div>
+  </div>
+</div>
+
+{#if areKeysOpen}
+  <KeyList onclose={() => (areKeysOpen = false)} />
+{/if}

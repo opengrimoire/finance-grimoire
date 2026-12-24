@@ -19,6 +19,7 @@ fg-core.workspace = true
 fg-data.workspace = true
 serde.workspace = true
 tauri.workspace = true
+tauri-plugin-opener.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

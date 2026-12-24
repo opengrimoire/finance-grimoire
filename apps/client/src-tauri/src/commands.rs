@@ -7,13 +7,19 @@ use fg_core::reported::{ReportedStatement, reported_statement};
 use fg_data::company::Filing;
 use fg_data::library::Library;
 use fg_data::rows::{RowError, read_facts, read_lines};
+use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, Url};
 use thiserror::Error;
+
+use crate::window;
 
 /// Name of the variable that lets a development build use another folder of data.
 #[cfg(debug_assertions)]
 const DATA_FOLDER_VARIABLE: &str = "FG_DATA_DIR";
+
+/// Hosts of the pages that a link can open.
+const LINKED_HOSTS: [&str; 1] = ["www.sec.gov"];
 
 /// Why a command failed. The interface has a text for each kind.
 #[derive(Debug, Error, Serialize)]
@@ -25,6 +31,24 @@ pub enum CommandError {
     /// A data file is missing or damaged.
     #[error("the data cannot be read: {0}")]
     Unreadable(String),
+    /// The choices of the user cannot be read or written.
+    #[error("the choices cannot be read or stored: {0}")]
+    UserData(String),
+    /// The window did not follow a request.
+    #[error("the window cannot be changed: {0}")]
+    Window(String),
+    /// The app does not link to this address.
+    #[error("the address {0} is not one that the app opens")]
+    AddressNotAllowed(String),
+    /// The system did not open its browser.
+    #[error("the browser cannot be opened: {0}")]
+    NoBrowser(String),
+}
+
+impl From<UserDataError> for CommandError {
+    fn from(error: UserDataError) -> Self {
+        Self::UserData(error.to_string())
+    }
 }
 
 impl From<RowError> for CommandError {
@@ -44,6 +68,66 @@ pub fn library_folder(app: &AppHandle) -> tauri::Result<PathBuf> {
         return Ok(PathBuf::from(folder));
     }
     Ok(app.path().app_local_data_dir()?.join("companies"))
+}
+
+/// What the interface needs to know before it draws its first screen.
+#[derive(Debug, Serialize)]
+pub struct Preferences {
+    theme: Theme,
+    language: Option<Language>,
+    panel_share: Option<u8>,
+    /// The choices are still there the next time.
+    kept: bool,
+}
+
+/// Returns the choices of the user.
+#[tauri::command]
+pub async fn preferences(data: State<'_, UserData>) -> Result<Preferences, CommandError> {
+    let settings = data.settings().await?;
+    Ok(Preferences {
+        theme: settings.theme,
+        language: settings.language,
+        panel_share: settings.panel_share,
+        kept: data.is_kept(),
+    })
+}
+
+/// Stores one choice of the user. A new theme also changes the title bar.
+#[tauri::command]
+pub async fn save_setting(
+    app: AppHandle,
+    data: State<'_, UserData>,
+    setting: Setting,
+) -> Result<(), CommandError> {
+    if let Setting::Theme(theme) = setting {
+        window::set_theme(&app, theme).map_err(|error| CommandError::Window(error.to_string()))?;
+    }
+    Ok(data.save(setting).await?)
+}
+
+/// Shows the window, after the interface applied the theme and the language.
+#[tauri::command]
+pub async fn show_window(app: AppHandle) -> Result<(), CommandError> {
+    window::show(&app).map_err(|error| CommandError::Window(error.to_string()))
+}
+
+/// Opens a page of the regulator in the browser of the system.
+#[tauri::command(async)]
+pub fn open_address(address: &str) -> Result<(), CommandError> {
+    let allowed = allowed_address(address)
+        .ok_or_else(|| CommandError::AddressNotAllowed(address.to_owned()))?;
+    tauri_plugin_opener::open_url(allowed.as_str(), None::<&str>)
+        .map_err(|error| CommandError::NoBrowser(error.to_string()))
+}
+
+/// Accepts only secure addresses of the hosts that the app links to.
+fn allowed_address(address: &str) -> Option<Url> {
+    let url = Url::parse(address).ok()?;
+    let is_known = url
+        .host_str()
+        .is_some_and(|host| LINKED_HOSTS.contains(&host));
+    let is_plain = url.username().is_empty() && url.password().is_none() && url.port().is_none();
+    (url.scheme() == "https" && is_known && is_plain).then_some(url)
 }
 
 /// Lists the companies on the device.
@@ -204,6 +288,25 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn only_pages_of_the_regulator_open_in_the_browser() {
+        let page = "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/a.htm";
+        assert_eq!(allowed_address(page).expect("allowed").as_str(), page);
+        for address in [
+            "http://www.sec.gov/",
+            "https://www.sec.gov.example.com/",
+            "https://example.com/www.sec.gov",
+            "https://user@www.sec.gov/",
+            "https://www.sec.gov:8443/",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "--help",
+            "",
+        ] {
+            assert!(allowed_address(address).is_none(), "{address}");
         }
     }
 

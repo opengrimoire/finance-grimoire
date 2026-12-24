@@ -13,6 +13,8 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
+        "visible": false,
         "title": "Finance Grimoire",
         "width": 1280,
         "height": 820,

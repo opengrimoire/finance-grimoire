@@ -1,5 +1,6 @@
 import {
   array,
+  boolean,
   type Infer,
   integer,
   nullable,
@@ -92,13 +93,36 @@ const filing = object({
   documents: array(object({ name: string, type: string, url: string, sha256: string, size: integer })),
 });
 
+export const THEMES = ["system", "light", "dark"] as const;
+export type Theme = (typeof THEMES)[number];
+/** Languages of the interface. */
+export const LANGUAGES = ["en", "es"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+const preferences = object({
+  theme: oneOf(...THEMES),
+  language: nullable(oneOf(...LANGUAGES)),
+  /** Part of the width that the source panel takes, in percent. */
+  panel_share: nullable(integer),
+  /** The choices are still there the next time. */
+  kept: boolean,
+});
+
+/** One choice of the user. */
+export type Setting =
+  | { readonly name: "theme"; readonly value: Theme }
+  | { readonly name: "language"; readonly value: Language }
+  | { readonly name: "panel_share"; readonly value: number };
+
 /** Readers for the answer of each command. */
 export const ANSWERS = {
   companies: array(id),
   filings: array(filing),
   reported_statements: array(reportedStatement),
+  preferences,
 };
 
+export type Preferences = Infer<typeof preferences>;
 export type Period = Infer<typeof period>;
 export type Place = Infer<typeof place>;
 export type Source = Infer<typeof source>;

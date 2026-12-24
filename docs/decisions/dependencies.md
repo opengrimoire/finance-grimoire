@@ -19,6 +19,8 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `zstd` | MIT | Reads and writes the compressed pages of filings |
 | `rust_decimal` | MIT | Exact numbers. It refuses a value that it cannot hold, so nothing is rounded. |
 | `jiff` | Unlicense or MIT | Dates without time zones |
+| `sqlx` | MIT or Apache-2.0 | The databases on the device, with SQLite included. Only the SQLite part is compiled. Every schema change is a numbered migration. |
+| `tauri-plugin-opener` | MIT or Apache-2.0 | Opens a filing at the SEC in the browser of the user. Only the Rust side is used, with a list of allowed hosts. |
 
 ## Maintainer tool, never shipped
 
@@ -34,6 +36,7 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `typescript`, `svelte-check`, `@types/node` | Apache-2.0, MIT | Type checks |
 | `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals`, `prettier`, `prettier-plugin-svelte` | MIT | Lint and format |
 | `vitest`, `jsdom`, `@playwright/test` (Apache-2.0), `axe-core` (MPL-2.0) | MIT | Tests, screenshots and accessibility checks |
+| `tokio` | MIT | Runs the tests of asynchronous Rust code. The app uses the runtime of Tauri. |
 
 ## Data pipeline, never shipped
 

@@ -18,6 +18,16 @@ export const string: Schema<string> = (value, path) => {
   return value;
 };
 
+export const boolean: Schema<boolean> = (value, path) => {
+  if (typeof value !== "boolean") throw new SchemaError(path, "true or false");
+  return value;
+};
+
+/** The answer of a command that only does something. */
+export const nothing: Schema<void> = (value, path) => {
+  if (value !== null) throw new SchemaError(path, "empty");
+};
+
 export const integer: Schema<number> = (value, path) => {
   if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new SchemaError(path, "an integer");
   return value;

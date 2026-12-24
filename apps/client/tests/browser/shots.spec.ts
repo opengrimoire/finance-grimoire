@@ -14,6 +14,7 @@ for (const locale of LANGUAGES) {
           test(`${screen.name} ${String(width)}`, async ({ page }) => {
             await page.setViewportSize({ width, height: HEIGHT });
             await page.goto("/");
+            await page.getByRole("main").waitFor();
             await screen.open?.(page);
             const name = `${screen.name}-${String(width)}-${colorScheme}-${locale.slice(0, 2)}.png`;
             await page.screenshot({ path: path.join(folder, name), animations: "disabled" });
