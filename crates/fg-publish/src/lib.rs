@@ -1,8 +1,10 @@
 //! Prepares the shared data: safe pages, packed files and their checks. It never ships in the app.
 
 pub mod check;
+pub mod columns;
 pub mod compare;
 pub mod explain;
+pub mod pack;
 pub mod page;
 pub mod prepare;
 pub mod source;

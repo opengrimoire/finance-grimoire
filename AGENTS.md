@@ -83,6 +83,7 @@ Good data does not replace judgment. The app helps users build and test their ow
 | --- | --- |
 | [docs/data-sources.md](docs/data-sources.md) | Sources, legal basis, Mexican filings and share prices |
 | [docs/architecture.md](docs/architecture.md) | Parts, languages, storage, data distribution, signing and devices |
+| [docs/data-pipeline.md](docs/data-pipeline.md) | How a maintainer builds, checks and renews the shared data |
 | [docs/ui.md](docs/ui.md) | Interface rules |
 | [docs/decisions/dependencies.md](docs/decisions/dependencies.md) | Why each dependency is here |
 
@@ -116,6 +117,7 @@ You need Node, Rust, `uv`, `cargo-audit` and the [system libraries of Tauri](htt
 | `pnpm run validate` | Runs every check: format, repository rules, lint, types, tests, builds, licenses and audits |
 | `pnpm run format` | Formats Rust, TypeScript, Svelte and Python |
 | `pnpm run test` | Runs all tests. `test:rust`, `test:web`, `test:browser` and `test:pipeline` run one part. |
+| `pnpm run data:build` | Downloads new filings, checks the numbers and writes the files to publish. See [docs/data-pipeline.md](docs/data-pipeline.md). |
 | `pnpm run check:data` | Runs the tests that need the original filings. It downloads missing ones. It is not part of `validate`. |
 | `pnpm run shots` | Saves screenshots of the interface with fixture data, by screen, width, theme and language, in `~/.cache/finance-grimoire/shots` |
 | `pnpm run shots:app` | Saves one screenshot of the real app on a virtual display |

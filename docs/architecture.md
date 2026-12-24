@@ -75,6 +75,9 @@ Never highlight a guess.
 - **Shared numbers** are Parquet files with zstd compression. The Rust `parquet` crate reads them directly.
 - **Filing text** is in separate compressed files. Images are a separate, optional set.
 - **Published files never change.** They are split by company, so that a user can get one without the rest, and by filing date, never by period. A new batch adds new files.
+- **A batch of a company** has three files: `facts` and `lines` (Parquet), and `pages` (a `tar` with one compressed HTML file per document). The numbers are small and the pages are large, so the app can get the numbers without the pages.
+- **The catalog** lists each file with its size, hash and schema version, and each filing with its SEC link. A new filing adds a batch to the catalog. When the pipeline improves, the maintainer can renew a company: the catalog then lists one new batch with all its filings, and the old files stay where they are.
+- **The same input gives the same bytes.** The files have no date of creation, so anyone can repeat the build and compare the hashes.
 - **The local index** is a SQLite database with standardized measures. It stores each number as an integer plus a scale. It can always be rebuilt from the files, and it never syncs.
 - **User data** is in its own SQLite database with migrations, because it will sync later. Never mix the two databases.
 - **Market-wide screens** will use one shared file with only standardized measures, so that nobody needs the files of every company.

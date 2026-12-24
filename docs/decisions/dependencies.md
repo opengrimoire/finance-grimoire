@@ -17,6 +17,7 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `serde`, `serde_json`, `thiserror` | MIT or Apache-2.0 | Typed data files and errors |
 | `parquet` | Apache-2.0 | Reads the shared numbers. Only its `zstd` part is on, without Arrow. |
 | `zstd` | MIT | Reads and writes the compressed pages of filings |
+| `sha2` | MIT or Apache-2.0 | Hashes of the published files, from the RustCrypto project. `sqlx` already brings the package. |
 | `rust_decimal` | MIT | Exact numbers. It refuses a value that it cannot hold, so nothing is rounded. |
 | `jiff` | Unlicense or MIT | Dates without time zones |
 | `toml` | MIT or Apache-2.0 | Reads the lists of companies, measures and splits. People edit these files by hand, and TOML allows comments. |
@@ -28,6 +29,7 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | Package | License | Reason |
 | --- | --- | --- |
 | `ammonia` | MIT or Apache-2.0 | Cleans the pages of filings with an allow list, on the HTML parser of the Servo project |
+| `tar` | MIT or Apache-2.0 | Joins the pages of a batch in one file. The headers have no dates and no owners, so the same pages give the same bytes. The support for extended attributes is off. |
 
 ## Development only
 

@@ -33,6 +33,7 @@ def main(arguments: list[str]) -> int:
         ("extract", "turn the downloaded reports into Parquet files"),
         ("reference", "download the numbers that the SEC read from the same reports"),
         ("accuracy", "measure how often the numbers of older reports get the right place"),
+        ("folder", "print the folder of the data"),
     ):
         command = commands.add_parser(name, help=text)
         command.add_argument("companies", nargs="*", help="names such as aapl. None means all.")
@@ -42,6 +43,9 @@ def main(arguments: list[str]) -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stderr)
     config = load_config()
+    if options.command == "folder":
+        print(config.data_dir)
+        return 0
     client = Client(config)
     archive = Archive(config, client)
     companies = select(load_companies(), options.companies)

@@ -27,6 +27,7 @@ parquet = { version = "60.2.0", default-features = false, features = ["zstd"] }
 rust_decimal = { version = "1.43.0", default-features = false, features = ["std", "serde"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite-bundled"] }
 thiserror = "2.0.24"
 tauri-plugin-opener = "~2.7.3"

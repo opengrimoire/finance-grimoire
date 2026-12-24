@@ -156,7 +156,8 @@ fn with_viewer_style(page: Vec<u8>) -> Vec<u8> {
 }
 
 /// Tells whether a text has the form `0000320193-26-000026`.
-fn is_accession(name: &str) -> bool {
+#[must_use]
+pub fn is_accession(name: &str) -> bool {
     name.len() == 20
         && name
             .bytes()
@@ -168,7 +169,8 @@ fn is_accession(name: &str) -> bool {
 }
 
 /// Tells whether a text is a plain file name on every system.
-fn is_file_name(name: &str) -> bool {
+#[must_use]
+pub fn is_file_name(name: &str) -> bool {
     !name.starts_with('.')
         && !name.is_empty()
         && !is_device(name)

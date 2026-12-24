@@ -1,8 +1,10 @@
 //! Makes the files of one company as the app has them on the device.
 
 use std::collections::BTreeMap;
-use std::io;
+use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{io, thread};
 
 use fg_core::fact::{Fact, PlaceKind};
 use fg_data::company::{CompanyFolder, Filing};
@@ -63,12 +65,23 @@ pub enum PrepareError {
 }
 
 /// An entry of the list that the pipeline writes.
-#[derive(Deserialize)]
-struct SourceFiling {
+#[derive(Debug, Deserialize)]
+pub(crate) struct SourceFiling {
     /// Folder of the original files on the maintainer machine. It is not published.
     folder: PathBuf,
+    /// The filing.
     #[serde(flatten)]
-    filing: Filing,
+    pub filing: Filing,
+}
+
+/// A page that is ready to be stored.
+pub(crate) struct PackedPage {
+    /// The filing.
+    pub accession: String,
+    /// The document.
+    pub document: String,
+    /// The compressed page.
+    pub content: Vec<u8>,
 }
 
 /// Prepares one company and returns how many pages it has.
@@ -81,51 +94,126 @@ struct SourceFiling {
 /// another number there.
 pub fn prepare_company(source: &Path, target: &CompanyFolder) -> Result<usize, PrepareError> {
     let source = CompanyFolder::new(source);
-    let filings: Vec<SourceFiling> = serde_json::from_slice(&read(&source.filings())?)?;
-    let mut facts: BTreeMap<(String, String), Vec<Fact>> = BTreeMap::new();
-    for fact in read_facts(&source.facts())? {
-        let page = (fact.place.accession.clone(), fact.place.document.clone());
-        facts.entry(page).or_default().push(fact);
-    }
-    let mut pages = 0;
-    for SourceFiling { folder, filing } in &filings {
-        for document in &filing.documents {
-            let key = (filing.accession.clone(), document.name.clone());
-            let shown = facts.remove(&key).unwrap_or_default();
-            let anchors = shown
-                .iter()
-                .filter_map(|fact| fact.place.anchor.clone())
-                .collect();
-            let path = target
-                .page(&filing.accession, &document.name)
-                .map_err(|_| PrepareError::Name(document.name.clone()))?;
-            let original = read(&folder.join(&document.name))?;
-            let page = clean_page(&original, &anchors).map_err(|source| PrepareError::Page {
-                accession: key.0,
-                document: key.1,
-                source,
-            })?;
-            check_numbers(&page, &shown)?;
-            let packed = zstd::encode_all(page.as_bytes(), COMPRESSION).map_err(|source| {
-                PrepareError::File {
-                    path: path.clone(),
-                    source,
-                }
-            })?;
-            write(&path, &packed)?;
-            pages += 1;
-        }
-    }
-    if let Some((accession, document)) = facts.into_keys().next() {
-        return Err(PrepareError::UnknownDocument(format!(
-            "{accession}/{document}"
-        )));
+    let filings = source_filings(&source)?;
+    let pages = make_pages(
+        &filings.iter().collect::<Vec<_>>(),
+        read_facts(&source.facts())?,
+    )?;
+    for page in &pages {
+        let path = target
+            .page(&page.accession, &page.document)
+            .map_err(|_| PrepareError::Name(page.document.clone()))?;
+        write(&path, &page.content)?;
     }
     let filings: Vec<Filing> = filings.into_iter().map(|entry| entry.filing).collect();
     write(&target.filings(), &serde_json::to_vec(&filings)?)?;
     write(&target.lines(), &read(&source.lines())?)?;
     write(&target.facts(), &read(&source.facts())?)?;
-    Ok(pages)
+    Ok(pages.len())
+}
+
+/// Reads the list of filings that the pipeline wrote, oldest first.
+pub(crate) fn source_filings(source: &CompanyFolder) -> Result<Vec<SourceFiling>, PrepareError> {
+    let mut filings: Vec<SourceFiling> = serde_json::from_slice(&read(&source.filings())?)?;
+    filings.sort_by(|one, other| {
+        let order = |entry: &SourceFiling| (entry.filing.filed, entry.filing.accession.clone());
+        order(one).cmp(&order(other))
+    });
+    Ok(filings)
+}
+
+/// Makes the pages of some filings, in their order. The facts tell which places the pages need.
+///
+/// # Errors
+///
+/// Fails like [`prepare_company`], and if a fact points at a document of another filing.
+pub(crate) fn make_pages(
+    filings: &[&SourceFiling],
+    facts: Vec<Fact>,
+) -> Result<Vec<PackedPage>, PrepareError> {
+    let mut by_page: BTreeMap<(String, String), Vec<Fact>> = BTreeMap::new();
+    for fact in facts {
+        let page = (fact.place.accession.clone(), fact.place.document.clone());
+        by_page.entry(page).or_default().push(fact);
+    }
+    let mut waiting = Vec::new();
+    for source in filings {
+        for document in &source.filing.documents {
+            let key = (source.filing.accession.clone(), document.name.clone());
+            let facts = by_page.remove(&key).unwrap_or_default();
+            waiting.push((source.folder.join(&document.name), key, facts));
+        }
+    }
+    if let Some((accession, document)) = by_page.into_keys().next() {
+        return Err(PrepareError::UnknownDocument(format!(
+            "{accession}/{document}"
+        )));
+    }
+    in_parallel(&waiting, |(path, (accession, document), facts)| {
+        Ok(PackedPage {
+            accession: accession.clone(),
+            document: document.clone(),
+            content: make_page(path, accession, document, facts)?,
+        })
+    })
+}
+
+fn make_page(
+    path: &Path,
+    accession: &str,
+    document: &str,
+    facts: &[Fact],
+) -> Result<Vec<u8>, PrepareError> {
+    let anchors = facts
+        .iter()
+        .filter_map(|fact| fact.place.anchor.clone())
+        .collect();
+    let page = clean_page(&read(path)?, &anchors).map_err(|source| PrepareError::Page {
+        accession: accession.to_owned(),
+        document: document.to_owned(),
+        source,
+    })?;
+    check_numbers(&page, facts)?;
+    zstd::encode_all(page.as_bytes(), COMPRESSION).map_err(|source| PrepareError::File {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+/// Runs a job for each item on some threads, and keeps the order. Stops at the first error.
+fn in_parallel<T: Sync, R: Send, E: Send>(
+    items: &[T],
+    job: impl Fn(&T) -> Result<R, E> + Sync,
+) -> Result<Vec<R>, E> {
+    // A large page needs much memory, so half of the processors must be enough.
+    let workers = thread::available_parallelism().map_or(1, |count| count.get().div_ceil(2));
+    let next = AtomicUsize::new(0);
+    let done = thread::scope(|scope| {
+        let workers: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let position = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(position) else {
+                            return Ok(done);
+                        };
+                        let result = job(item).inspect_err(|_| {
+                            next.store(items.len(), Ordering::Relaxed);
+                        });
+                        done.push((position, result?));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .map(|worker| worker.join().unwrap_or_else(|panic| resume_unwind(panic)))
+            .collect::<Result<Vec<_>, E>>()
+    })?;
+    let mut done: Vec<(usize, R)> = done.into_iter().flatten().collect();
+    done.sort_by_key(|(position, _)| *position);
+    Ok(done.into_iter().map(|(_, result)| result).collect())
 }
 
 /// Compares every number that has its own cell with the text of the page.
@@ -147,16 +235,30 @@ fn check_numbers(page: &str, facts: &[Fact]) -> Result<(), PrepareError> {
     Ok(())
 }
 
-fn read(path: &Path) -> Result<Vec<u8>, PrepareError> {
+pub(crate) fn read(path: &Path) -> Result<Vec<u8>, PrepareError> {
     std::fs::read(path).map_err(|source| PrepareError::File {
         path: path.to_owned(),
         source,
     })
 }
 
-fn write(path: &Path, content: &[u8]) -> Result<(), PrepareError> {
+pub(crate) fn write(path: &Path, content: &[u8]) -> Result<(), PrepareError> {
     write_atomically(path, content).map_err(|source| PrepareError::File {
         path: path.to_owned(),
         source,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_parallel_job_keeps_the_order_and_gives_the_error() {
+        let items: Vec<usize> = (0..100).collect();
+        let double = in_parallel(&items, |item| Ok::<_, ()>(item * 2)).expect("no error");
+        assert_eq!(double, (0..200).step_by(2).collect::<Vec<_>>());
+        let failed = in_parallel(&items, |item| if *item == 40 { Err(40) } else { Ok(()) });
+        assert_eq!(failed, Err(40));
+    }
 }

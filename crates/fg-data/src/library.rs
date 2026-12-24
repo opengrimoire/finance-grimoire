@@ -52,7 +52,8 @@ impl Library {
 }
 
 /// Tells whether a text is an identifier, such as `aapl` or `brk-b`.
-fn is_id(text: &str) -> bool {
+#[must_use]
+pub fn is_id(text: &str) -> bool {
     !is_device(text)
         && text.starts_with(|first: char| first.is_ascii_lowercase())
         && text

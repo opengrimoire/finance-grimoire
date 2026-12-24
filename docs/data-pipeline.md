@@ -1,0 +1,90 @@
+# Data pipeline
+
+The pipeline turns the original filings of the SEC into the files that every user downloads. Only a maintainer machine runs it. [Architecture](architecture.md) explains why the parts are separate, and [Data sources](data-sources.md) explains the sources.
+
+## Build everything
+
+```sh
+pnpm run data:build
+```
+
+The command runs these steps, and each one stops the build when something is wrong:
+
+| Step | What it does |
+| --- | --- |
+| `download` | Checks each company against the SEC, and downloads the original filings that are missing. |
+| `extract` | Reads each new filing with Arelle, and writes the facts, the lines of the statements and the places of the numbers. |
+| `reference` | Downloads the numbers that the SEC itself read from the same filings. Only the next step uses them. |
+| `compare` | Compares our numbers with those of the SEC, each total with its lines, and each year with its quarters. |
+| `pack` | Cleans the pages of the new filings, and writes them with their numbers as a new batch. |
+
+- To build only some companies, name them: `pnpm run data:build aapl msft`.
+- The first build downloads several gigabytes and takes hours. Later builds only work on new filings. Every step can stop at any moment and go on later.
+- A second build without new filings changes nothing.
+- `pipeline/pipeline.toml` has the settings. The data is in `~/.cache/finance-grimoire/data`, and the variable `FG_DATA_DIR` replaces that folder.
+
+The build does not upload anything.
+
+## Folders
+
+| Folder | Content |
+| --- | --- |
+| `sec/` | Original filings, unchanged. All other folders can be built again from them. |
+| `reports/` | Result of each filing |
+| `companies/<company>/` | All filings of one company together |
+| `published/` | The files for the users: one folder for each batch, and `list/` with the catalog and the rules |
+
+A batch has three files for each company with new filings: `facts`, `lines` and `pages`. Files of a batch never change. The same input always gives the same bytes.
+
+## When a new filing arrives
+
+Run the build. The new filing goes into a new batch, and old files stay as they are. If `compare` finds a difference, the build stops before anything is written:
+
+1. Look at the numbers with the commands below, and read the filing.
+2. Usually a rule needs a change. For example, the company uses a new tag for a line. Correct `data/measures.toml`.
+3. Only if our number is right, write the reason in `data/differences.toml` with a link to the filing.
+
+A share split needs an entry in `data/splits.toml`.
+
+## When the pipeline improves
+
+The rows of a filing that is already published may become different. The build tells which companies have such filings, but it does not replace their files. To publish them again, renew the company:
+
+```sh
+pnpm run data:build --renew aapl
+```
+
+The company gets one new batch with all its filings, and the catalog no longer lists its older batches. Every user of that company downloads it again, so renew only for a good reason. A change in the cleaning of pages gives no message, because the build does not compare pages.
+
+If the SEC changes or removes a filing that is already published, the build stops. Find out why before you renew.
+
+After a change in how a filing is read, raise `VERSION` in `pipeline/src/fg_pipeline/extract.py`. Then every filing is read again.
+
+## Look at the numbers
+
+`fg-publish` prints the standardized statements and how each number was made. Amounts are in millions.
+
+```sh
+data=~/.cache/finance-grimoire/data/companies
+cargo run --release -p fg-publish -- table data $data aapl income year
+cargo run --release -p fg-publish -- trace data $data aapl revenue 2025
+cargo run --release -p fg-publish -- gaps data $data aapl
+cargo run --release -p fg-publish -- compare data $data aapl
+```
+
+`table` prints a statement by `year`, `quarter` or `last_twelve_months`. `trace` shows the filings and tags behind one measure. `gaps` lists the numbers that are missing.
+
+## Rules
+
+| File | Content |
+| --- | --- |
+| `data/companies.toml` | Companies, their identifiers at the SEC and their classes of shares |
+| `data/measures.toml` | Lines of the statements, their tags and formulas, and the exceptions of single companies |
+| `data/splits.toml` | Share splits |
+| `data/differences.toml` | Reasons for the differences that are right |
+
+Each exception, split and reason has a link to a filing that proves it.
+
+## Tests
+
+`pnpm run validate` needs only small files that are in the repository. `pnpm run check:data` also reads original filings. `pipeline/cut_fixtures.py` makes the small files of the period tests again from the local data.
