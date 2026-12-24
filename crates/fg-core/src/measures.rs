@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use rust_decimal::Decimal;
 use serde::Deserialize;
 
 use crate::fact::Statement;
@@ -66,8 +67,12 @@ pub enum Origin {
 pub struct Term {
     /// Name of the number.
     pub tag: String,
+    /// Other names that the filings gave to the same line.
+    pub also: Vec<String>,
     /// It counts with the opposite sign.
     pub minus: bool,
+    /// Some filings show it with the wrong sign. It is never negative.
+    pub either_sign: bool,
     /// The sum is complete without it.
     pub optional: bool,
     /// Where the filing must show it.
@@ -89,7 +94,11 @@ enum TermText {
 struct TermTable {
     tag: String,
     #[serde(default)]
+    also: Vec<String>,
+    #[serde(default)]
     minus: bool,
+    #[serde(default)]
+    either_sign: bool,
     #[serde(default)]
     optional: bool,
     #[serde(default)]
@@ -98,19 +107,32 @@ struct TermTable {
     dimensions: String,
 }
 
+impl Term {
+    /// Lists all names of the number, with the usual one first.
+    pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(&self.tag)
+            .chain(&self.also)
+            .map(String::as_str)
+    }
+}
+
 impl From<TermText> for Term {
     fn from(text: TermText) -> Self {
         match text {
             TermText::Tag(tag) => Self {
                 tag,
+                also: Vec::new(),
                 minus: false,
+                either_sign: false,
                 optional: false,
                 origin: Origin::Face,
                 dimensions: String::new(),
             },
             TermText::Table(table) => Self {
                 tag: table.tag,
+                also: table.also,
                 minus: table.minus,
+                either_sign: table.either_sign,
                 optional: table.optional,
                 origin: table.origin,
                 dimensions: table.dimensions,
@@ -176,6 +198,16 @@ pub struct Measure {
     pub formula: Option<Combination>,
 }
 
+/// A mistake of a company that tags a number in millions as if it were a number of units.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MistakenUnit {
+    /// Only numbers smaller than this one have the mistake.
+    pub below: Decimal,
+    /// What the number must be multiplied by.
+    pub factor: Decimal,
+}
+
 /// Another rule for one company.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -196,6 +228,9 @@ pub struct Exception {
     /// Replaces the usual formula.
     #[serde(default)]
     pub formula: Option<Combination>,
+    /// Some filings give the number in another unit than they say.
+    #[serde(default)]
+    pub mistaken_unit: Option<MistakenUnit>,
     /// Why the company needs it.
     pub reason: String,
     /// Address of a filing that shows it.
@@ -224,9 +259,19 @@ pub(crate) struct Resolved {
     pub absent: bool,
     /// How many of the first alternatives may use tags that the company invented.
     pub own: usize,
+    /// Mistake of some filings, with the address of one that shows it.
+    pub mistaken_unit: Option<(MistakenUnit, String)>,
 }
 
 impl Resolved {
+    /// Returns the factor that corrects a number, if the filing gives it in a wrong unit.
+    pub fn correction(&self, number: Decimal) -> Option<Decimal> {
+        self.mistaken_unit
+            .as_ref()
+            .filter(|(mistake, _)| !number.is_zero() && number.abs() < mistake.below)
+            .map(|(mistake, _)| mistake.factor)
+    }
+
     /// Tells whether an alternative may read a tag of a taxonomy.
     pub fn accepts(&self, alternative: usize, term: &Term, namespace: &str) -> bool {
         alternative < self.own
@@ -293,6 +338,14 @@ impl Measures {
             if !names.contains(exception.measure.as_str()) {
                 mistakes.push(format!("an exception names {}", exception.measure));
             }
+            if let Some(mistake) = &exception.mistaken_unit
+                && (mistake.below <= Decimal::ZERO || mistake.factor <= Decimal::ONE)
+            {
+                mistakes.push(format!(
+                    "the mistaken unit of {} ({}) needs a limit above 0 and a factor above 1",
+                    exception.measure, exception.company
+                ));
+            }
         }
         let companies: BTreeSet<&str> = self
             .exceptions
@@ -328,6 +381,7 @@ impl Measures {
                     measure: measure.clone(),
                     absent: false,
                     own: 0,
+                    mistaken_unit: None,
                 };
                 for exception in &self.exceptions {
                     if exception.company != company || exception.measure != measure.id {
@@ -339,6 +393,9 @@ impl Measures {
                     entry.measure.tags.clone_from(&exception.tags);
                     if !exception.only {
                         entry.measure.tags.extend(usual);
+                    }
+                    if let Some(mistake) = &exception.mistaken_unit {
+                        entry.mistaken_unit = Some((mistake.clone(), exception.filing.clone()));
                     }
                     if exception.formula.is_some() {
                         entry.measure.formula.clone_from(&exception.formula);

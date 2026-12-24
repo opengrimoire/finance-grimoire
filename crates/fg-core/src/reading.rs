@@ -23,6 +23,14 @@ pub(crate) struct Shown {
     pub column: bool,
 }
 
+/// Tags of the lines of a statement that have a number for one period.
+#[derive(Default)]
+struct Tags<'a> {
+    all: BTreeSet<&'a str>,
+    /// The ones with a number inside the statement, and not only in a note.
+    placed: BTreeSet<&'a str>,
+}
+
 /// One filing with the periods of its statements.
 #[derive(Debug)]
 pub(crate) struct Report<'a> {
@@ -55,6 +63,16 @@ pub(crate) struct Recipe {
     present: Vec<bool>,
 }
 
+/// A fact that makes a value, alone or with others.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Part<'a> {
+    pub fact: &'a Fact,
+    /// It is taken away.
+    pub minus: bool,
+    /// What the number is multiplied by, because the filing gives it in a wrong unit.
+    pub correction: Option<Decimal>,
+}
+
 /// The value of a measure in one filing.
 #[derive(Clone, Debug)]
 pub(crate) struct Reading<'a> {
@@ -65,8 +83,8 @@ pub(crate) struct Reading<'a> {
     /// Largest difference that rounding explains.
     pub tolerance: Decimal,
     pub recipe: Recipe,
-    /// Facts that make the value, and whether each one is taken away.
-    pub parts: Vec<(&'a Fact, bool)>,
+    /// Facts that make the value.
+    pub parts: Vec<Part<'a>>,
     /// No line of the statement has it.
     pub apart: bool,
 }
@@ -99,7 +117,7 @@ pub(crate) fn read<'a>(
         .iter()
         .flat_map(|entry| &entry.measure.tags)
         .flat_map(|alternative| &alternative.0)
-        .map(|term| term.tag.as_str())
+        .flat_map(Term::names)
         .collect();
     for fact in facts {
         let Some(content) = by_filing.get_mut(fact.filing.accession.as_str()) else {
@@ -186,9 +204,9 @@ impl<'a> Content<'a> {
     }
 
     /// Finds the periods of the statements. A column has at least half as many lines as the fullest one.
+    /// Numbers that are only in a note do not count, such as the results of each quarter in a yearly report.
     fn shown(&self, calendar: Calendar) -> BTreeMap<(Statement, Slot), Shown> {
-        let mut tags: BTreeMap<(Statement, Slot), BTreeMap<Period, BTreeSet<&str>>> =
-            BTreeMap::new();
+        let mut tags: BTreeMap<(Statement, Slot), BTreeMap<Period, Tags<'_>>> = BTreeMap::new();
         for fact in self.facts.values().flatten() {
             let period = Period::of(fact);
             if !fact.dimensions.is_empty() {
@@ -200,29 +218,40 @@ impl<'a> Content<'a> {
             for statement in Statement::ALL {
                 let moment = statement == Statement::Balance;
                 if period.start.is_none() == moment && self.shows(statement, fact) {
-                    tags.entry((statement, slot))
+                    let column = tags
+                        .entry((statement, slot))
                         .or_default()
                         .entry(period)
-                        .or_default()
-                        .insert(&fact.tag);
+                        .or_default();
+                    column.all.insert(&fact.tag);
+                    if fact.statement == Some(statement) {
+                        column.placed.insert(&fact.tag);
+                    }
                 }
             }
         }
-        let fullest = |statement: Statement| {
+        let fullest = |statement: Statement, count: fn(&Tags<'_>) -> usize| {
             tags.iter()
                 .filter(|((other, _), _)| *other == statement)
-                .flat_map(|(_, periods)| periods.values().map(BTreeSet::len))
+                .flat_map(|(_, periods)| periods.values().map(count))
                 .max()
                 .unwrap_or(0)
         };
-        let most = Statement::ALL.map(|statement| (statement, fullest(statement)));
+        // The place of a number tells a statement from a note, but some filings have few known places.
+        let rules = Statement::ALL.map(|statement| {
+            let all: fn(&Tags<'_>) -> usize = |tags| tags.all.len();
+            let placed: fn(&Tags<'_>) -> usize = |tags| tags.placed.len();
+            let known = fullest(statement, placed) * 2 >= fullest(statement, all);
+            let count = if known { placed } else { all };
+            (statement, count, fullest(statement, count))
+        });
         tags.iter()
             .filter_map(|(&(statement, slot), periods)| {
+                let &(_, count, most) = rules.iter().find(|(other, ..)| *other == statement)?;
                 let (&period, tags) = periods
                     .iter()
-                    .max_by_key(|(period, tags)| (tags.len(), **period))?;
-                let (_, most) = most.into_iter().find(|(other, _)| *other == statement)?;
-                let column = tags.len() * 2 >= most;
+                    .max_by_key(|(period, tags)| (count(tags), **period))?;
+                let column = count(tags) * 2 >= most;
                 Some(((statement, slot), Shown { period, column }))
             })
             .collect()
@@ -266,11 +295,19 @@ impl<'a> Content<'a> {
                 }
                 return None;
             };
-            let signed = if term.minus { -number } else { number };
+            let minus = term.minus != (term.either_sign && number.is_sign_negative());
+            let correction = entry.correction(number);
+            let factor = correction.unwrap_or(Decimal::ONE);
+            let number = number.checked_mul(factor)?;
+            let signed = if minus { -number } else { number };
             value = value.checked_add(signed)?;
-            tolerance = tolerance.checked_add(rounding(fact.decimals))?;
+            tolerance = tolerance.checked_add(rounding(fact.decimals).checked_mul(factor)?)?;
             apart &= term.origin != Origin::Face;
-            parts.push((fact, term.minus));
+            parts.push(Part {
+                fact,
+                minus,
+                correction,
+            });
         }
         (!parts.is_empty()).then_some(Reading {
             filing: 0,
@@ -296,31 +333,33 @@ impl<'a> Content<'a> {
         period: Period,
     ) -> Option<(&'a Fact, Decimal)> {
         let statement = entry.measure.statement;
-        self.facts
-            .get(term.tag.as_str())?
-            .iter()
-            .copied()
-            .filter(|fact| {
-                fact.dimensions == term.dimensions
-                    && entry.accepts(alternative, term, &fact.namespace)
-                    && fact
-                        .unit
-                        .as_deref()
-                        .is_some_and(|unit| entry.measure.quantity.has_unit(unit))
-                    && match term.origin {
-                        Origin::Face => Period::of(fact) == period && self.shows(statement, fact),
-                        Origin::Note => Period::of(fact) == period,
-                        // The cover is about the period of the report, which is the last one.
-                        Origin::Cover => {
-                            fact.period_end >= period.end && self.end == Some(period.end)
+        let named = |name| self.facts.get(name).into_iter().flatten().copied();
+        term.names().find_map(|name| {
+            named(name)
+                .filter(|fact| {
+                    fact.dimensions == term.dimensions
+                        && entry.accepts(alternative, term, &fact.namespace)
+                        && fact
+                            .unit
+                            .as_deref()
+                            .is_some_and(|unit| entry.measure.quantity.has_unit(unit))
+                        && match term.origin {
+                            Origin::Face => {
+                                Period::of(fact) == period && self.shows(statement, fact)
+                            }
+                            Origin::Note => Period::of(fact) == period,
+                            // The cover is about the period of the report, which is the last one.
+                            Origin::Cover => {
+                                fact.period_end >= period.end && self.end == Some(period.end)
+                            }
                         }
-                    }
-            })
-            .filter_map(|fact| Some((fact, fact.value?)))
-            .min_by_key(|(fact, _)| {
-                let digits = fact.decimals.unwrap_or(i32::MAX);
-                (fact.statement != Some(statement), Reverse(digits))
-            })
+                })
+                .filter_map(|fact| Some((fact, fact.value?)))
+                .min_by_key(|(fact, _)| {
+                    let digits = fact.decimals.unwrap_or(i32::MAX);
+                    (fact.statement != Some(statement), Reverse(digits))
+                })
+        })
     }
 }
 

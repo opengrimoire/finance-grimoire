@@ -67,6 +67,8 @@ pub enum Formula {
 pub enum Given {
     /// New shares for each old share.
     Split,
+    /// Corrects a number that the filing gives in another unit than it says.
+    MistakenUnit,
 }
 
 /// A number that can be shown and checked.

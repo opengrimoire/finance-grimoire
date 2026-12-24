@@ -63,7 +63,7 @@ const simpleFigure = variant("state", {
     value: decimal,
     unit: string,
     period,
-    origin: oneOf("split"),
+    origin: oneOf("split", "mistaken_unit"),
     address: string,
   }),
   missing: object({

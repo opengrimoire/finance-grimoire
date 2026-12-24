@@ -14,10 +14,10 @@ use serde::Serialize;
 use crate::basis::{Basis, Observation, Path};
 use crate::calendar::{Calendar, Slot, has_length};
 use crate::fact::{Fact, Line, Statement};
-use crate::figure::{Figure, Formula, Missing, NotApplicable};
+use crate::figure::{Figure, Formula, Given, Missing, NotApplicable};
 use crate::measures::{Combination, Kind, Measure, Measures, Quantity, Resolved};
 use crate::period::Period;
-use crate::reading::{Reading, Readings, Report, read};
+use crate::reading::{Part, Reading, Readings, Report, read};
 use crate::split::Split;
 
 /// Decimals of a quotient. The data files have as many.
@@ -506,7 +506,7 @@ impl<'s, 'a> View<'s, 'a> {
     /// Tells whether a filing shows a column with the same numbers as another filing. Then a line that
     /// only one of them has belongs to both.
     fn same_column(&self, slot: Slot, reading: &Reading, filing: usize) -> bool {
-        let statement = reading.parts.first().and_then(|(fact, _)| fact.statement);
+        let statement = reading.parts.first().and_then(|part| part.fact.statement);
         let mut equal = 0;
         for (measure, entry) in self.source.measures.iter().enumerate() {
             if statement.is_some_and(|statement| entry.measure.statement != statement) {
@@ -633,6 +633,30 @@ impl<'s, 'a> View<'s, 'a> {
         }
     }
 
+    /// Shows a fact, with the correction of its unit if the filing has a mistake.
+    fn part(&self, measure: usize, part: &Part) -> Option<Figure> {
+        let figure = Figure::reported(part.fact, part.minus)?;
+        let entry = &self.source.measures[measure];
+        let (Some(factor), Some((_, address))) = (part.correction, &entry.mistaken_unit) else {
+            return Some(figure);
+        };
+        let period = figure.period();
+        let given = Figure::Given {
+            value: factor.normalize(),
+            unit: "ratio".to_owned(),
+            period,
+            origin: Given::MistakenUnit,
+            address: address.clone(),
+        };
+        let inputs = vec![figure, given];
+        Some(calculate(
+            Formula::Product,
+            inputs,
+            period,
+            &entry.measure.id,
+        ))
+    }
+
     /// Shows the value of one filing, with the splits that came after it.
     fn shown(&self, measure: usize, reading: &Reading) -> Cell {
         let Measure { id, quantity, .. } = &self.source.measures[measure].measure;
@@ -640,7 +664,7 @@ impl<'s, 'a> View<'s, 'a> {
         let mut parts: Vec<Figure> = reading
             .parts
             .iter()
-            .filter_map(|(fact, minus)| Figure::reported(fact, *minus))
+            .filter_map(|part| self.part(measure, part))
             .collect();
         let mut figure = if parts.len() == 1 {
             parts.remove(0)

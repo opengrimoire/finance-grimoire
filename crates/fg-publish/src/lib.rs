@@ -3,3 +3,4 @@
 pub mod check;
 pub mod page;
 pub mod prepare;
+pub mod table;

@@ -4,4 +4,5 @@ pub mod company;
 pub mod files;
 pub mod library;
 pub mod rows;
+pub mod rules;
 pub mod user;

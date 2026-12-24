@@ -4,7 +4,7 @@ use jiff::civil::date;
 
 use super::*;
 use crate::fact::{FilingKey, Place, PlaceKind};
-use crate::measures::{Alternative, Exception, Origin, Term};
+use crate::measures::{Alternative, Exception, MistakenUnit, Origin, Term};
 
 /// Lines of the income statement that only make it long enough to be a column.
 const REVENUE: &str = "Revenues";
@@ -16,7 +16,9 @@ const SHARES: &str = "WeightedAverageNumberOfSharesOutstandingBasic";
 fn term(tag: &str) -> Term {
     Term {
         tag: tag.to_owned(),
+        also: Vec::new(),
         minus: false,
+        either_sign: false,
         optional: false,
         origin: Origin::Face,
         dimensions: String::new(),
@@ -34,6 +36,20 @@ fn measure(id: &str, kind: Kind, tags: &[&str]) -> Measure {
             .map(|tag| Alternative(vec![term(tag)]))
             .collect(),
         formula: None,
+    }
+}
+
+fn exception(measure: &str) -> Exception {
+    Exception {
+        company: "acme".to_owned(),
+        measure: measure.to_owned(),
+        absent: false,
+        tags: Vec::new(),
+        only: false,
+        formula: None,
+        mistaken_unit: None,
+        reason: "test".to_owned(),
+        filing: "https://www.sec.gov/".to_owned(),
     }
 }
 
@@ -552,16 +568,6 @@ fn an_exception_can_use_an_own_tag_or_say_that_there_is_no_such_item() {
         missing(&result, 2020, Span::Year, "revenue"),
         Some(Missing::NotReported)
     );
-    let exception = |measure: &str| Exception {
-        company: "acme".to_owned(),
-        measure: measure.to_owned(),
-        absent: false,
-        tags: Vec::new(),
-        only: false,
-        formula: None,
-        reason: "test".to_owned(),
-        filing: "https://www.sec.gov/".to_owned(),
-    };
     measures.exceptions = vec![
         Exception {
             tags: vec![Alternative(vec![term("OwnSales")])],
@@ -607,4 +613,96 @@ fn a_sum_needs_its_parts_and_may_miss_the_optional_ones() {
     );
     assert_eq!(get(&[("Goods", 70), (NET_INCOME, 1)]), Some(70));
     assert_eq!(get(&[("Services", 30), (NET_INCOME, 1)]), None);
+}
+
+#[test]
+fn a_line_can_change_its_name_and_its_sign() {
+    let mut measures = measures();
+    measures.measures[1].tags = vec![Alternative(vec![Term {
+        also: vec!["CostsOfSales".to_owned()],
+        either_sign: true,
+        ..term(COSTS)
+    }])];
+    let result = Company::default()
+        .file(
+            "nine months",
+            date(2020, 11, 1),
+            &[(months(2020, 1, 9), &[(REVENUE, 750), (COSTS, 300)])],
+        )
+        .file(
+            "year",
+            date(2021, 2, 1),
+            &[(
+                months(2020, 1, 12),
+                &[(REVENUE, 1000), ("CostsOfSales", -400)],
+            )],
+        )
+        .known_at(&measures, &[], None);
+    assert_eq!(value(&result, 2020, Span::Year, "costs"), Some(400));
+    assert_eq!(value(&result, 2020, Span::Quarter(4), "costs"), Some(100));
+}
+
+#[test]
+fn a_number_in_a_wrong_unit_is_corrected_and_shows_it() {
+    let mut measures = measures();
+    measures.exceptions = vec![Exception {
+        mistaken_unit: Some(MistakenUnit {
+            below: Decimal::from(1000),
+            factor: Decimal::from(1_000_000),
+        }),
+        ..exception("shares")
+    }];
+    let year = |accession: &str, year: i16, shares: i64| {
+        Company::default().file(
+            accession,
+            date(year + 1, 2, 1),
+            &[(months(year, 1, 12), &[(REVENUE, 1000), (SHARES, shares)])],
+        )
+    };
+    let wrong = year("wrong", 2020, 732).known_at(&measures, &[], None);
+    assert_eq!(value(&wrong, 2020, Span::Year, "shares"), Some(732_000_000));
+    let Figure::Calculated {
+        formula: Formula::Product,
+        inputs,
+        ..
+    } = figure(&wrong, 2020, Span::Year, "shares")
+    else {
+        panic!("the correction must be visible");
+    };
+    assert!(matches!(
+        inputs[..],
+        [
+            Figure::Reported { .. },
+            Figure::Given {
+                origin: Given::MistakenUnit,
+                ..
+            }
+        ]
+    ));
+    let right = year("right", 2019, 741_000_000).known_at(&measures, &[], None);
+    assert!(matches!(
+        figure(&right, 2019, Span::Year, "shares"),
+        Figure::Reported { .. }
+    ));
+}
+
+/// A yearly report can repeat some numbers of each quarter in a note, on another basis.
+#[test]
+fn quarters_in_a_note_do_not_replace_the_quarterly_report() {
+    let mut company = plain_year(2020);
+    let note = Company::default().file(
+        "year",
+        date(2021, 2, 1),
+        &[(months(2020, 1, 3), &[(REVENUE, 90), (NET_INCOME, 25)])],
+    );
+    company
+        .facts
+        .extend(note.facts.into_iter().map(|fact| Fact {
+            statement: None,
+            ..fact
+        }));
+    let result = company.known_at(&measures(), &[], None);
+    let first = Span::Quarter(1);
+    assert_eq!(value(&result, 2020, first, "revenue"), Some(100));
+    assert_eq!(value(&result, 2020, first, "costs"), Some(60));
 }
