@@ -25,6 +25,7 @@ min_free_gigabytes = 20
 [sec]
 archives = "https://www.sec.gov/Archives/edgar/data"
 submissions = "https://data.sec.gov/submissions"
+company_facts = "https://data.sec.gov/api/xbrl/companyfacts"
 
 [extract]
 # One report can need 2 GB of memory.

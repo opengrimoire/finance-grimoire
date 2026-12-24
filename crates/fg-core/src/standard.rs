@@ -4,6 +4,7 @@
 //! This module picks the filings of each column, takes missing quarters from longer periods, and never
 //! mixes two filings that a restatement separates.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::ToSpan;
@@ -394,30 +395,50 @@ impl<'s, 'a> View<'s, 'a> {
         direct.or_else(|| self.difference(statement, slot))
     }
 
-    /// Chooses the two filings of a difference. The best pair has the fewest measures with a
-    /// restatement between them, then the most with a proof, and then the newest filings.
+    /// Chooses the two filings of a difference. The best pair has the fewest measures
+    /// with a restatement between them. Then it has the most measures on the basis of the newest numbers,
+    /// so that the quarters add up to the year that is shown, the most with a proof, and the newest
+    /// filings.
     fn difference(&self, statement: Statement, slot: Slot) -> Option<Plan> {
         let mut best = None;
         for (longer, shorter, period) in self.pairs(statement, slot) {
-            let (mut safe, mut clear) = (0, 0);
+            let (mut changed, mut current, mut safe, mut clear) = (0, 0, 0, 0);
             for (measure, entry) in self.source.measures.iter().enumerate() {
                 if entry.measure.statement == statement && entry.measure.kind == Kind::Flow {
                     match self.path(measure, slot, longer, shorter) {
-                        Some(Path::Clear) => {
+                        Some(Path::Changed) => changed += 1,
+                        Some(path) => {
                             safe += 1;
-                            clear += 1;
+                            clear += usize::from(path == Path::Clear);
+                            current +=
+                                usize::from(self.is_newest(measure, to_date(slot)[0], longer));
                         }
-                        Some(Path::Unproven) => safe += 1,
-                        Some(Path::Changed) | None => {}
+                        None => {}
                     }
                 }
             }
-            let score = (safe, clear, longer, shorter);
+            let score = (Reverse(changed), current, safe, clear, longer, shorter);
             if best.is_none_or(|(known, _)| score > known) {
                 best = Some((score, Plan::Difference(longer, shorter, period)));
             }
         }
         best.map(|(_, plan)| plan)
+    }
+
+    /// Tells whether no newer filing gives another number for the period.
+    fn is_newest(&self, measure: usize, slot: Slot, filing: usize) -> bool {
+        let (Some(newest), Some(own)) = (
+            self.readings(measure, slot).next(),
+            self.reading(measure, slot, filing),
+        ) else {
+            return false;
+        };
+        let (factor, against) = (
+            self.factor(measure, own.filing),
+            self.factor(measure, newest.filing),
+        );
+        (own.value * factor - newest.value * against).abs()
+            <= (own.tolerance * factor).max(newest.tolerance * against)
     }
 
     /// Lists pairs of filings whose difference is one quarter, with the period of the quarter.

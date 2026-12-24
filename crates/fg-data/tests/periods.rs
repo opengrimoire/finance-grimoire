@@ -259,15 +259,23 @@ fn pfizer_waits_for_a_fourth_quarter_without_upjohn() {
         early.millions("net_income_to_parent", 2020, fourth),
         Decimal::from(594)
     );
-    // The reports of 2021 show the quarters of 2020 again, without Upjohn.
+    // The reports of 2021 show the first quarters again, without Upjohn. They also use a new rule for
+    // pensions that the annual report before them did not have. For revenue that makes no difference, but
+    // the filings alone do not prove it. For the income, the difference would be wrong.
     let later = pfizer.known_at(Some(date(2021, 12, 1)));
-    later.check_year("revenue", 2020, [10_083, 9_864, 10_277, 11_684], 41_908);
-    later.check_year(
-        "income_from_continuing_operations",
-        2020,
-        [2_483, 2_604, 917, 1_017],
-        7_021,
+    for (quarter, expected) in [(1, 10_083), (2, 9_864), (3, 10_277)] {
+        assert_eq!(
+            later.millions("revenue", 2020, Span::Quarter(quarter)),
+            Decimal::from(expected)
+        );
+    }
+    assert_eq!(
+        later.millions("revenue", 2020, Span::Year),
+        Decimal::from(41_908)
     );
+    for id in ["revenue", "income_from_continuing_operations"] {
+        assert_eq!(later.missing(id, 2020, fourth), Some(Missing::BasisChanged));
+    }
 }
 
 #[test]

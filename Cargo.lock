@@ -1229,6 +1229,7 @@ dependencies = [
  "ammonia",
  "fg-core",
  "fg-data",
+ "jiff 1.1.1",
  "rust_decimal",
  "serde",
  "serde_json",

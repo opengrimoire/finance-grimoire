@@ -606,6 +606,12 @@ tags = [
 ]
 
 [[measure]]
+id = "other_change_in_cash"
+statement = "cash_flow"
+kind = "flow"
+formula = { plus = ["change_in_cash"], minus = ["operating_cash_flow", "investing_cash_flow", "financing_cash_flow", "exchange_effect"], optional = ["exchange_effect"], rest = true }
+
+[[measure]]
 id = "change_in_cash"
 statement = "cash_flow"
 kind = "flow"
@@ -652,8 +658,8 @@ tags = [
     { tag = "ProceedsFromShortTermDebt", also = ["ProceedsFromShortTermDebtAndOtherFinancingActivities"], optional = true },
     { tag = "RepaymentsOfLongTermDebt", also = ["RepaymentsOfDebt"], minus = true, optional = true },
     { tag = "RepaymentsOfShortTermDebt", also = ["RepaymentsOfShortTermDebtAndOtherFinancingActivities"], minus = true, optional = true },
-    { tag = "FinanceLeasePrincipalPayments", also = ["RepaymentsOfLongTermFinanceLeaseObligations", "RepaymentsOfLongTermCapitalLeaseObligations"], minus = true, optional = true },
-    { tag = "RepaymentsOfLongTermFinancingObligations", also = ["RepaymentsOfLongTermfFinancingLeaseObligations"], minus = true, optional = true },
+    { tag = "FinanceLeasePrincipalPayments", also = ["RepaymentsOfLongTermCapitalLeaseObligations"], minus = true, optional = true },
+    { tag = "RepaymentsOfLongTermFinancingObligations", also = ["RepaymentsOfLongTermFinanceLeaseObligations", "RepaymentsOfLongTermfFinancingLeaseObligations", "Repaymentsoflongtermfinancingleaseobligations"], minus = true, optional = true },
   ],
 ]
 reason = "Several lines have tags of Amazon, and their names changed."
@@ -731,6 +737,36 @@ reason = "The line of selling expenses only has the commissions for travel agenc
 filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790426000013/dal-20251231.htm"
 
 [[exception]]
+company = "dal"
+measure = "net_borrowing"
+only = true
+tags = [
+  [
+    { tag = "ProceedsFromIssuanceOfLongTermDebt", optional = true },
+    { tag = "ProceedsFromShortTermDebt", also = ["ProceedsFromNotesPayable", "ProceedsFromOtherShortTermDebt"], optional = true },
+    { tag = "ProceedsFromRepaymentsOfShortTermDebt", also = ["ProceedsFromPurchasingCard"], optional = true },
+    { tag = "RepaymentsOfOtherShortTermDebt", also = ["RepaymentsOfPurchasingCard", "RepaymentsOfShortTermDebt"], minus = true, optional = true },
+    { tag = "RepaymentsOfLongTermDebtAndCapitalSecurities", minus = true, optional = true },
+  ],
+]
+reason = "Purchases with a card that Delta paid later are borrowing, and their lines have tags of the company since 2020."
+filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790420000004/dal-20191231.htm"
+
+[[exception]]
+company = "wmt"
+measure = "net_borrowing"
+only = true
+tags = [
+  [
+    { tag = "ProceedsFromIssuanceOfLongTermDebt", origin = "note", optional = true },
+    { tag = "ProceedsFromRepaymentsOfShortTermDebt", optional = true },
+    { tag = "RepaymentsOfLongTermDebt", minus = true, optional = true },
+  ],
+]
+reason = "The report for the second quarter of fiscal 2019 shows the new long-term debt, but its data does not place the line on the statement."
+filing = "https://www.sec.gov/Archives/edgar/data/104169/000010416918000086/wmtform10-qx7312018.htm"
+
+[[exception]]
 company = "dis"
 measure = "cost_of_revenue"
 only = true
@@ -766,8 +802,8 @@ filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-
 [[exception]]
 company = "fcx"
 measure = "preferred_dividends"
-tags = [{ tag = "PreferredStockDividendsAndOtherAdjustments", either_sign = true }]
-reason = "The line also has other adjustments of the same kind."
+tags = ["PreferredStockDividendsAndOtherAdjustments"]
+reason = "The line also has other adjustments. In 2016 it is a gain on redeemed preferred stock, so it is negative."
 filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125920000004/a2019form10-k.htm"
 
 [[exception]]
@@ -804,7 +840,7 @@ filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-
 [[exception]]
 company = "googl"
 measure = "preferred_dividends"
-tags = [{ tag = "PreferredStockDividendsAndOtherAdjustments", either_sign = true }]
+tags = ["PreferredStockDividendsAndOtherAdjustments"]
 reason = "Until 2018 the line is an adjustment that the company had to pay to owners of its class C shares."
 filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204416000012/goog10-k2015.htm"
 
@@ -891,6 +927,20 @@ tags = [
 ]
 reason = "The line of loans and notes payable has four tags over the years."
 filing = "https://www.sec.gov/Archives/edgar/data/21344/000162828026010047/ko-20251231.htm"
+
+[[exception]]
+company = "ko"
+measure = "average_shares"
+mistaken_unit = { below = "1000000", factor = "1000000" }
+reason = "In 2018 and 2019 some filings show the shares in millions and tag them as if they were single shares."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000002134418000023/a2018033010-q.htm"
+
+[[exception]]
+company = "ko"
+measure = "diluted_average_shares"
+mistaken_unit = { below = "1000000", factor = "1000000" }
+reason = "In 2018 and 2019 some filings show the shares in millions and tag them as if they were single shares."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000002134418000023/a2018033010-q.htm"
 
 [[exception]]
 company = "ko"
@@ -981,21 +1031,20 @@ only = true
 tags = [
   [
     { tag = "CapitalExpendituresOfFPL", also = ["CapitalExpendituresOfPublicUtility", "CapitalExpendituresOfFPLSegment"], either_sign = true },
-    { tag = "CapitalExpendituresOfGulfPowerSegment", either_sign = true, optional = true },
+    { tag = "CapitalExpendituresOfGulfPowerSegment", also = ["PaymentsToAcquireBusinessesGrossAndRelatedCapitalExpenditures"], either_sign = true, optional = true },
     { tag = "IndependentPowerInvestments", either_sign = true },
     { tag = "PaymentsForProceedsFromNuclearFuel", either_sign = true },
     { tag = "OtherCapitalExpenditures", also = ["ProceedsPaymentsFromOtherCapitalExpenditures"], either_sign = true, optional = true },
   ],
 ]
-reason = "The utility, the independent power plants, nuclear fuel and the rest are separate lines. NextEra Energy adds them up as its capital expenditures. They include some purchases of companies."
+reason = "The utility, the independent power plants, nuclear fuel and the rest are separate lines. NextEra Energy adds them up as its capital expenditures. In 2019 the line of Gulf Power also has the purchase of that company, and the filing does not split it."
 filing = "https://www.sec.gov/Archives/edgar/data/753308/000075330826000015/nee-20251231.htm"
 
 [[exception]]
 company = "nee"
 measure = "acquisitions"
 only = true
-tags = ["PaymentsToAcquireBusinessesGrossAndRelatedCapitalExpenditures"]
-reason = "Only the purchases of Gulf Power and other companies in 2019 and 2020 have their own line."
+reason = "The purchase of Gulf Power in 2019 is in one line with its capital expenditures, and it stays there."
 filing = "https://www.sec.gov/Archives/edgar/data/753308/000075330820000021/nee-12312019x10k.htm"
 
 [[exception]]
@@ -1176,7 +1225,7 @@ tags = [
     { tag = "ProceedsFromSecuredNotesPayable", optional = true },
     { tag = "ProceedsFromRepaymentsOfSecuredDebt", optional = true },
     { tag = "ProceedsFromRepaymentsOfLongTermDebtAndCapitalSecurities", optional = true },
-    { tag = "RepaymentsOfDebt", also = ["RepaymentsOfConvertibleAndOtherDebt", "RepaymentsOfConvertibleDebt", "RepaymentsOfLongTermDebt"], minus = true, either_sign = true, optional = true },
+    { tag = "RepaymentsOfDebt", also = ["RepaymentsOfConvertibleAndOtherDebt", "RepaymentsOfConvertibleDebt", "RepaymentsOfLongTermDebt", "RepaymentsOfOtherDebt"], minus = true, either_sign = true, optional = true },
     { tag = "RepaymentsOfRelatedPartyDebt", minus = true, optional = true },
     { tag = "FinanceLeasePrincipalPayments", minus = true, optional = true },
   ],
@@ -1190,6 +1239,13 @@ measure = "dividends_paid"
 absent = true
 reason = "The company does not pay dividends."
 filing = "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+
+[[exception]]
+company = "tsla"
+measure = "preferred_dividends"
+tags = [{ tag = "BuyOutOfNoncontrollingInterest" }]
+reason = "The line is what the company paid to minority owners above the book value of their part. Common shareholders pay it, as with a preferred dividend."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000156459021004599/tsla-10k_20201231.htm"
 
 [[exception]]
 company = "tsla"

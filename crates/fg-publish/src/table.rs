@@ -3,33 +3,16 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use fg_core::calendar::Calendar;
 use fg_core::fact::Statement;
 use fg_core::figure::{Figure, Missing};
 use fg_core::measures::{Kind, Measures, Quantity};
-use fg_core::standard::{Column, Span, Standardized, Standardizer};
-use fg_data::company::CompanyFolder;
-use fg_data::rows::{RowError, read_facts, read_lines};
-use fg_data::rules::{RulesError, read_companies, read_measures, read_splits};
+use fg_core::standard::{Column, Span, Standardized};
 use rust_decimal::Decimal;
-use thiserror::Error;
+
+use crate::source::{Source, SourceError};
 
 /// Money and shares are shown in millions.
 const MILLION: Decimal = Decimal::from_parts(1_000_000, 0, 0, false, 0);
-
-/// Why a table could not be made.
-#[derive(Debug, Error)]
-pub enum TableError {
-    /// The rules are not valid.
-    #[error(transparent)]
-    Rules(#[from] RulesError),
-    /// The numbers cannot be read.
-    #[error("{0}")]
-    Rows(#[from] RowError),
-    /// The company is not in the list.
-    #[error("{0} is not in the list of companies")]
-    Company(String),
-}
 
 /// The standardized statements of a company, with the rules that made them.
 #[derive(Debug)]
@@ -47,26 +30,13 @@ impl Table {
     /// # Errors
     ///
     /// Fails if a file is missing or not valid, or if the company is unknown.
-    pub fn read(rules: &Path, companies: &Path, id: &str) -> Result<Self, TableError> {
-        let measures = read_measures(&rules.join("measures.toml"))?;
-        let splits = read_splits(&rules.join("splits.toml"))?;
-        let list = read_companies(&rules.join("companies.toml"))?;
-        let company = list
-            .companies
-            .into_iter()
-            .find(|company| company.id == id)
-            .ok_or_else(|| TableError::Company(id.to_owned()))?;
-        let folder = CompanyFolder::new(companies.join(id));
-        let (facts, lines) = (read_facts(&folder.facts())?, read_lines(&folder.lines())?);
-        let calendar = Calendar {
-            year_end_month: company.fiscal_year_end_month,
-        };
-        let standardized =
-            Standardizer::new(&measures, &splits, id, calendar, &facts, &lines).known_at(None);
+    pub fn read(rules: &Path, companies: &Path, id: &str) -> Result<Self, SourceError> {
+        let source = Source::read(rules, companies, id)?;
+        let standardized = source.standardizer().known_at(None);
         Ok(Self {
-            measures,
+            measures: source.measures,
             standardized,
-            first_fiscal_year: list.first_fiscal_year,
+            first_fiscal_year: source.first_fiscal_year,
         })
     }
 
@@ -94,6 +64,25 @@ impl Table {
                 let _ = write!(text, "{:>11}", cell(figure, measure.quantity));
             }
             text.push('\n');
+        }
+        text
+    }
+
+    /// Shows how a measure was made in the columns of a fiscal year, down to the numbers of the filings.
+    #[must_use]
+    pub fn trace(&self, id: &str, year: i16) -> String {
+        let mut text = String::new();
+        let position = self.measures.measures.iter().position(|one| one.id == id);
+        for column in self
+            .standardized
+            .columns
+            .iter()
+            .filter(|one| one.year == year)
+        {
+            if let Some(position) = position {
+                let _ = writeln!(text, "{}", name(column));
+                describe(&column.figures[position], 1, &mut text);
+            }
         }
         text
     }
@@ -152,11 +141,45 @@ impl Table {
     }
 }
 
-fn name(column: &Column) -> String {
+/// Names a column, for example `2024`, `2024Q3` or `2024T3` for the 12 months until that quarter.
+pub(crate) fn name(column: &Column) -> String {
     match column.span {
         Span::Quarter(quarter) => format!("{}Q{quarter}", column.year),
         Span::LastTwelveMonths(quarter) => format!("{}T{quarter}", column.year),
         Span::Year => column.year.to_string(),
+    }
+}
+
+fn describe(figure: &Figure, depth: usize, text: &mut String) {
+    let indent = "  ".repeat(depth);
+    let period = figure.period();
+    let start = period
+        .start
+        .map_or_else(String::new, |start| format!("{start} to "));
+    let days = format!("{start}{}", period.end);
+    let _ = match figure {
+        Figure::Reported { value, source, .. } => writeln!(
+            text,
+            "{indent}{value} {} {days}, {} of {} ({})",
+            source.tag, source.filing.form, source.filing.filed, source.filing.accession
+        ),
+        Figure::Calculated {
+            value,
+            formula,
+            measure,
+            ..
+        } => writeln!(
+            text,
+            "{indent}{value} {formula:?} {} {days}",
+            measure.as_deref().unwrap_or_default()
+        ),
+        Figure::Given { value, origin, .. } => writeln!(text, "{indent}{value} {origin:?}"),
+        other => writeln!(text, "{indent}{}", state(other).unwrap_or_default()),
+    };
+    if let Figure::Calculated { inputs, .. } = figure {
+        for input in inputs {
+            describe(input, depth + 1, text);
+        }
     }
 }
 

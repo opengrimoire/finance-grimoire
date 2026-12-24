@@ -764,3 +764,50 @@ fn a_line_that_only_some_periods_have_is_not_taken_as_zero() {
         Some(Missing::NotReported)
     );
 }
+
+#[test]
+fn a_quarter_follows_the_newest_basis_of_its_year() {
+    // A sold business leaves the numbers between May and November of 2021. Both the old and the new pair
+    // of filings give a right fourth quarter, but only the new one fits the year that is shown.
+    let company = plain_year(2020)
+        .file(
+            "before the sale",
+            date(2021, 5, 1),
+            &[
+                (months(2021, 1, 3), &numbers(110, 66, 35)),
+                (months(2020, 1, 3), &numbers(100, 60, 30)),
+            ],
+        )
+        .file(
+            "after the sale",
+            date(2021, 11, 1),
+            &[
+                (months(2021, 1, 9), &numbers(500, 300, 190)),
+                (months(2020, 1, 9), &numbers(550, 330, 180)),
+            ],
+        )
+        .file(
+            "next year",
+            date(2022, 2, 1),
+            &[
+                (months(2021, 1, 12), &numbers(950, 570, 330)),
+                (months(2020, 1, 12), &numbers(900, 540, 300)),
+            ],
+        );
+    let fourth = Span::Quarter(4);
+    let result = company.known_at(&measures(), &[], None);
+    assert_eq!(value(&result, 2020, fourth, "revenue"), Some(400));
+
+    // The nine months of 2021 do not change again, so nothing else happened before the annual report.
+    let company = company.file(
+        "proof",
+        date(2022, 11, 1),
+        &[
+            (months(2022, 1, 9), &numbers(600, 360, 200)),
+            (months(2021, 1, 9), &numbers(500, 300, 190)),
+        ],
+    );
+    let result = company.known_at(&measures(), &[], None);
+    assert_eq!(value(&result, 2020, Span::Year, "revenue"), Some(900));
+    assert_eq!(value(&result, 2020, fourth, "revenue"), Some(350));
+}

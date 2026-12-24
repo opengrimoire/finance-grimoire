@@ -119,7 +119,7 @@ struct Splits {
 ///
 /// Fails if the file cannot be read or has another shape than expected.
 pub fn read_companies(path: &Path) -> Result<Companies, RulesError> {
-    read(path)
+    read_rules(path)
 }
 
 /// Reads `measures.toml` and checks that its rules fit together.
@@ -128,7 +128,7 @@ pub fn read_companies(path: &Path) -> Result<Companies, RulesError> {
 ///
 /// Fails if the file cannot be read, has another shape than expected or contradicts itself.
 pub fn read_measures(path: &Path) -> Result<Measures, RulesError> {
-    let measures: Measures = read(path)?;
+    let measures: Measures = read_rules(path)?;
     measures
         .validate()
         .map_err(|mistakes| RulesError::Mistakes {
@@ -144,10 +144,15 @@ pub fn read_measures(path: &Path) -> Result<Measures, RulesError> {
 ///
 /// Fails if the file cannot be read or has another shape than expected.
 pub fn read_splits(path: &Path) -> Result<Vec<Split>, RulesError> {
-    Ok(read::<Splits>(path)?.splits)
+    Ok(read_rules::<Splits>(path)?.splits)
 }
 
-fn read<T: DeserializeOwned>(path: &Path) -> Result<T, RulesError> {
+/// Reads any file of the rules.
+///
+/// # Errors
+///
+/// Fails if the file cannot be read or has another shape than expected.
+pub fn read_rules<T: DeserializeOwned>(path: &Path) -> Result<T, RulesError> {
     let text = fs::read_to_string(path).map_err(|source| RulesError::File {
         path: path.to_owned(),
         source,

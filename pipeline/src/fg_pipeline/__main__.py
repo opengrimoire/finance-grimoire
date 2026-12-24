@@ -8,6 +8,7 @@ from fg_pipeline.accuracy import measure_company
 from fg_pipeline.companies import load_companies, select
 from fg_pipeline.config import load_config
 from fg_pipeline.edgar import Archive
+from fg_pipeline.reference import write_reference
 from fg_pipeline.run import download, extract, extract_one
 from fg_pipeline.web import Client
 
@@ -30,6 +31,7 @@ def main(arguments: list[str]) -> int:
     for name, text in (
         ("download", "check the companies against the SEC and download their reports"),
         ("extract", "turn the downloaded reports into Parquet files"),
+        ("reference", "download the numbers that the SEC read from the same reports"),
         ("accuracy", "measure how often the numbers of older reports get the right place"),
     ):
         command = commands.add_parser(name, help=text)
@@ -46,6 +48,10 @@ def main(arguments: list[str]) -> int:
     if options.command == "download":
         for note in download(config, archive, companies):
             print(note)
+        return 0
+    if options.command == "reference":
+        for company in companies:
+            print(write_reference(config, archive, company))
         return 0
     if options.command == "accuracy":
         for company in companies:

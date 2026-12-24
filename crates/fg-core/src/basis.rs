@@ -39,8 +39,8 @@ pub(crate) struct Basis {
     clear: BTreeSet<usize>,
     /// Each set has at least one gap with a restatement.
     changed: Vec<BTreeSet<usize>>,
-    /// Periods that were corrected alone, with the gaps where it happened.
-    corrected: Vec<(Slot, BTreeSet<usize>)>,
+    /// Each period with different values, with the gaps where the change can be.
+    restated: Vec<(Slot, BTreeSet<usize>)>,
 }
 
 impl Basis {
@@ -62,12 +62,14 @@ impl Basis {
             }
         }
         let mut changed: Vec<BTreeSet<usize>> = Vec::new();
-        let mut corrected = Vec::new();
+        let mut restated = Vec::new();
         for (slot, gaps) in different {
             let open: BTreeSet<usize> = gaps.clone().filter(|gap| !clear.contains(gap)).collect();
             if open.is_empty() {
-                corrected.push((slot, gaps.collect()));
+                // Only this period was corrected.
+                restated.push((slot, gaps.collect()));
             } else {
+                restated.push((slot, open.clone()));
                 changed.push(open);
             }
         }
@@ -82,19 +84,20 @@ impl Basis {
         Self {
             clear,
             changed: narrow,
-            corrected,
+            restated,
         }
     }
 
     /// Tells what lies between two filings, for the periods that are used together.
     pub fn between(&self, one: usize, other: usize, slots: &[Slot]) -> Path {
         let gaps: BTreeSet<usize> = (one.min(other)..one.max(other)).collect();
-        let restated = self.changed.iter().any(|known| !known.is_disjoint(&gaps));
-        let corrected = self
-            .corrected
+        let changed = self.changed.iter().any(|known| !known.is_disjoint(&gaps));
+        // A narrow restatement explains the other periods, but these ones need a proof of their own.
+        let restated = self
+            .restated
             .iter()
             .any(|(slot, known)| slots.contains(slot) && !known.is_disjoint(&gaps));
-        if restated || corrected {
+        if changed || restated {
             Path::Changed
         } else if gaps.is_subset(&self.clear) {
             Path::Clear
@@ -180,6 +183,26 @@ mod tests {
         ]);
         assert_eq!(basis.between(0, 3, &[Slot::to_date(2021, 4)]), Path::Clear);
         assert_eq!(basis.between(0, 3, &[wrong]), Path::Changed);
+    }
+
+    /// The filing 3 is the annual report. The filing 4 changes an accounting rule and restates the first
+    /// nine months. A sale before the filing 3 must not hide this second restatement.
+    #[test]
+    fn a_restatement_does_not_hide_a_second_one_in_the_same_period() {
+        let year = Slot::to_date(2022, 4);
+        let part = Slot::to_date(2022, 3);
+        let basis = basis(&[
+            (year, 3, 700),
+            (year, 5, 660),
+            (part, 2, 900),
+            (part, 4, 600),
+            (Slot::to_date(2023, 3), 4, 800),
+            (Slot::to_date(2023, 3), 5, 790),
+            (Slot::to_date(2021, 4), 2, 500),
+            (Slot::to_date(2021, 4), 3, 450),
+        ]);
+        assert_eq!(basis.between(3, 4, &[]), Path::Unproven);
+        assert_eq!(basis.between(3, 4, &[year, part]), Path::Changed);
     }
 
     #[test]

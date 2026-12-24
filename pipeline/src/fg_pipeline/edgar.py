@@ -234,6 +234,25 @@ class Archive:
         answer: dict[str, Any] = json.loads(self._client.save(f"{self._config.submissions_url}/{name}", path))
         return answer
 
+    def company_facts(self, cik: int) -> dict[str, Any]:
+        """Download the numbers that the SEC read from the filings of an identifier.
+
+        Parameters
+        ----------
+        cik : int
+            The identifier.
+
+        Returns
+        -------
+        dict
+            The answer. Each number is a text, because a binary fraction is not exact.
+        """
+        name = f"CIK{cik:010d}.json"
+        path = self._config.data_dir / "sec" / str(cik) / "companyfacts.json"
+        body = self._client.save(f"{self._config.company_facts_url}/{name}", path)
+        answer: dict[str, Any] = json.loads(body, parse_float=str, parse_int=str)
+        return answer
+
     def list_filings(self, ciks: Iterable[int], since: str) -> list[Filing]:
         """Download the current lists of filings of a company.
 
