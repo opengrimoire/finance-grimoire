@@ -1,0 +1,9 @@
+/goal/
+/docs/
+*.md
+dist/
+target/
+pnpm-lock.yaml
+apps/client/src-tauri/gen/
+**/fixtures/
+pipeline/

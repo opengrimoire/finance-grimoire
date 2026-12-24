@@ -105,3 +105,17 @@ The repository started as school and university work. That code is only in the G
 - Write documentation in simplified technical English: short sentences, active voice and one idea per sentence.
 - Use sentence case. Do not hard-wrap paragraphs. Do not use em dashes or double dashes in prose.
 - Add build, test and check commands to this file when they exist.
+
+## Commands
+
+Run `pnpm install` and `pnpm run setup` once. The setup installs the Python packages and a Git hook that checks commit messages.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm run app` | Starts the app for development |
+| `pnpm run validate` | Runs every check: format, repository rules, lint, types, tests, builds, licenses and audits |
+| `pnpm run format` | Formats Rust, TypeScript, Svelte and Python |
+| `pnpm run test` | Runs all tests. `test:rust`, `test:web` and `test:pipeline` run one part. |
+| `pnpm run check:rules` | Finds colors outside the token file, native controls, texts outside the catalogs and wrong commit messages |
+
+`validate` needs only small fixtures, so it also runs in CI. Put an exception to an audit in `.cargo/audit.toml` with its date and reason. An advisory with a fix is never ignored.

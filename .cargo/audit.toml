@@ -1,0 +1,10 @@
+# Each entry has the date and the reason. An advisory with a fix is never ignored.
+[advisories]
+ignore = [
+  # 2026-12-24, unmaintained. Optional part of serde_with, which Tauri uses. It is not compiled here.
+  "RUSTSEC-2026-0543",
+  # 2026-12-24, unmaintained. Runs only while glib 0.18 compiles. Tauri needs that version for GTK 3.
+  "RUSTSEC-2024-0370",
+  # 2026-12-24, unsound VariantStrIter in glib 0.18. No package in the lock file calls it.
+  "RUSTSEC-2024-0429",
+]
