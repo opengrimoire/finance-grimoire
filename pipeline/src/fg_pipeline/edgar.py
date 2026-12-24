@@ -1,0 +1,289 @@
+"""Lists the filings of a company and keeps their original files."""
+
+import hashlib
+import html
+import json
+import re
+from collections.abc import Iterable, Iterator
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from fg_pipeline.config import Config
+from fg_pipeline.web import Client, write_atomically
+
+REPORT_FORMS = frozenset({"10-K", "10-Q", "10-K/A", "10-Q/A", "10-KT", "10-QT"})
+MANIFEST = "manifest.json"
+FILING_SUMMARY = "FilingSummary.xml"
+_DOCUMENT = re.compile(
+    r"<DOCUMENT>\s*<TYPE>(?P<type>[^\n<]+)\s*<SEQUENCE>[^\n]*\s*<FILENAME>(?P<name>[^\n<]+)"
+)
+_SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+@dataclass(frozen=True)
+class Filing:
+    """One report that a company sent to the SEC.
+
+    Attributes
+    ----------
+    cik : int
+        Identifier of the company at the SEC.
+    accession : str
+        Identifier of the filing, with dashes.
+    form : str
+        Type of report, for example `10-K`.
+    filed : str
+        Date of the filing.
+    period : str
+        Last day of the reported period.
+    primary : str
+        Name of the main document.
+    inline : bool
+        Whether the numbers are marked in the document.
+    """
+
+    cik: int
+    accession: str
+    form: str
+    filed: str
+    period: str
+    primary: str
+    inline: bool
+
+
+@dataclass(frozen=True)
+class StoredFile:
+    """An original file on disk.
+
+    Attributes
+    ----------
+    name : str
+        Name of the file, which is the same at the SEC.
+    type : str
+        Type of document that the filing gives, for example `EX-101.INS`.
+    url : str
+        Address at the SEC.
+    sha256 : str
+        Hash of the content.
+    size : int
+        Size in bytes.
+    """
+
+    name: str
+    type: str
+    url: str
+    sha256: str
+    size: int
+
+
+def parse_submissions(cik: int, recent: dict[str, list[Any]]) -> Iterator[Filing]:
+    """Read the reports with XBRL data from a list of filings.
+
+    Parameters
+    ----------
+    cik : int
+        Identifier of the company.
+    recent : dict
+        Columns of the list, as the SEC publishes them.
+
+    Yields
+    ------
+    Filing
+        Each quarterly or annual report, in the order of the list.
+    """
+    columns = (
+        "form",
+        "accessionNumber",
+        "filingDate",
+        "reportDate",
+        "primaryDocument",
+        "isInlineXBRL",
+        "isXBRL",
+    )
+    for form, accession, filed, period, primary, inline, xbrl in zip(
+        *(recent[column] for column in columns), strict=True
+    ):
+        if form in REPORT_FORMS and xbrl:
+            yield Filing(cik, accession, form, filed, period, primary, bool(inline))
+
+
+def parse_documents(header: str) -> dict[str, str]:
+    """Read the documents of a filing from its header page.
+
+    Parameters
+    ----------
+    header : str
+        Content of the `-index-headers.html` page.
+
+    Returns
+    -------
+    dict
+        Type of each document by its name.
+    """
+    text = html.unescape(header)
+    documents = {match["name"].strip(): match["type"].strip() for match in _DOCUMENT.finditer(text)}
+    # A name becomes a path on disk, so anything unusual is refused.
+    return {name: type_ for name, type_ in documents.items() if _SAFE_NAME.fullmatch(name)}
+
+
+def is_needed(type_: str) -> bool:
+    """Tell whether a document can hold statements or their data.
+
+    Parameters
+    ----------
+    type_ : str
+        Type of the document.
+
+    Returns
+    -------
+    bool
+        True for reports, annual reports to shareholders and XBRL files.
+    """
+    return type_ in REPORT_FORMS or type_.startswith(("EX-13", "EX-101."))
+
+
+class Archive:
+    """The original files on this machine.
+
+    Parameters
+    ----------
+    config : Config
+        Settings of the pipeline.
+    client : Client
+        Client for the downloads.
+    """
+
+    def __init__(self, config: Config, client: Client) -> None:
+        self._config = config
+        self._client = client
+
+    def folder(self, filing: Filing) -> Path:
+        """Return the folder of a filing.
+
+        Parameters
+        ----------
+        filing : Filing
+            The filing.
+
+        Returns
+        -------
+        Path
+            Its folder, which may not exist yet.
+        """
+        return self._config.data_dir / "sec" / str(filing.cik) / filing.accession
+
+    def url(self, filing: Filing, name: str) -> str:
+        """Return the address of a file at the SEC.
+
+        Parameters
+        ----------
+        filing : Filing
+            The filing.
+        name : str
+            Name of the file.
+
+        Returns
+        -------
+        str
+            Its address.
+        """
+        return f"{self._config.archives_url}/{filing.cik}/{filing.accession.replace('-', '')}/{name}"
+
+    def list_filings(self, ciks: Iterable[int], since: str) -> list[Filing]:
+        """Download the current lists of filings of a company.
+
+        Parameters
+        ----------
+        ciks : iterable of int
+            Every identifier that the company has had.
+        since : str
+            First filing date, for example `2016-01-01`.
+
+        Returns
+        -------
+        list of Filing
+            The reports with XBRL data, oldest first.
+        """
+        filings: list[Filing] = []
+        for cik in ciks:
+            name = f"CIK{cik:010d}.json"
+            folder = self._config.data_dir / "sec" / str(cik)
+            answer = json.loads(self._client.save(f"{self._config.submissions_url}/{name}", folder / name))
+            filings.extend(parse_submissions(cik, answer["filings"]["recent"]))
+            for older in answer["filings"]["files"]:
+                if older["filingTo"] >= since:
+                    url = f"{self._config.submissions_url}/{older['name']}"
+                    page = self._client.save(url, folder / Path(older["name"]).name)
+                    filings.extend(parse_submissions(cik, json.loads(page)))
+        return sorted(
+            {filing.accession: filing for filing in filings if filing.filed >= since}.values(),
+            key=lambda filing: (filing.filed, filing.accession),
+        )
+
+    def fetch(self, filing: Filing) -> dict[str, StoredFile]:
+        """Make sure that every needed file of a filing is on disk.
+
+        A file with the right hash is not downloaded again.
+
+        Parameters
+        ----------
+        filing : Filing
+            The filing.
+
+        Returns
+        -------
+        dict
+            The files by name.
+        """
+        folder = self.folder(filing)
+        stored = self.stored(filing)
+        intact = {name: file for name, file in stored.items() if _is_intact(folder / name, file)}
+        if stored and len(intact) == len(stored):
+            return stored
+        header = self._client.get(self.url(filing, f"{filing.accession}-index-headers.html"))
+        needed = {
+            name: type_
+            for name, type_ in parse_documents(header.decode("utf-8", "replace")).items()
+            if is_needed(type_)
+        }
+        needed[FILING_SUMMARY] = "XML"
+        files: dict[str, StoredFile] = {}
+        for name, type_ in needed.items():
+            if name in intact:
+                files[name] = intact[name]
+                continue
+            url = self.url(filing, name)
+            body = self._client.save(url, folder / name)
+            files[name] = StoredFile(name, type_, url, hashlib.sha256(body).hexdigest(), len(body))
+        # The manifest comes last, so an interrupted filing starts again and keeps nothing half done.
+        manifest = {"filing": asdict(filing), "files": [asdict(file) for file in files.values()]}
+        write_atomically(folder / MANIFEST, json.dumps(manifest, indent=1).encode())
+        return files
+
+    def stored(self, filing: Filing) -> dict[str, StoredFile]:
+        """Read which files of a filing are on disk.
+
+        Parameters
+        ----------
+        filing : Filing
+            The filing.
+
+        Returns
+        -------
+        dict
+            The files by name. It is empty before the first complete download.
+        """
+        path = self.folder(filing) / MANIFEST
+        if not path.exists():
+            return {}
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        return {file["name"]: StoredFile(**file) for file in manifest["files"]}
+
+
+def _is_intact(path: Path, file: StoredFile) -> bool:
+    return (
+        path.exists()
+        and path.stat().st_size == file.size
+        and hashlib.sha256(path.read_bytes()).hexdigest() == file.sha256
+    )

@@ -1,0 +1,26 @@
+# Settings of the pipeline. FG_DATA_DIR replaces `storage.data_dir`.
+
+[network]
+# The SEC asks automated clients for a name and a contact address.
+user_agent = "Finance Grimoire contact@opengrimoire.org"
+# The SEC allows 10 per second. All processes on the machine share this limit.
+requests_per_second = 8
+timeout_seconds = 60
+attempts = 6
+# Every other host is refused, also after a redirect.
+hosts = [
+  "www.sec.gov",
+  "data.sec.gov",
+  "xbrl.sec.gov",
+  "xbrl.fasb.org",
+  "www.xbrl.org",
+  "www.w3.org",
+]
+
+[storage]
+data_dir = "~/.cache/finance-grimoire/data"
+min_free_gigabytes = 20
+
+[sec]
+archives = "https://www.sec.gov/Archives/edgar/data"
+submissions = "https://data.sec.gov/submissions"
