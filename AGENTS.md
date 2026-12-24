@@ -124,7 +124,8 @@ Terms and plans read in December 2026:
 
 - **Alpha Vantage:** the free plan allows 25 requests per day. It gives full weekly and monthly history, but only the latest 100 days of daily prices. The terms allow personal, non-commercial use only, which excludes people who work for advisors, banks, brokers or insurers. They do not mention local storage.
 - **EODHD:** the free plan gives 20 calls per day and 1 year of history. Non-professionals can store the data, but the terms are unclear about apps that display it.
-- **Do not use:** Tiingo (its free plan forbids storage), Twelve Data (its free plan forbids display) and Yahoo (its terms forbid automated collection).
+- **Do not use:** Tiingo (its free plan forbids storage), Twelve Data (its free plan forbids display) and Yahoo.
+- **Why not Yahoo:** packages such as `quantmod` and `yfinance` can download its prices, but its terms forbid automated collection without permission. Yahoo has no official API, and it changes or blocks the access without notice.
 
 Do not calculate a valuation ratio from a price that is adjusted for dividends. Use the real closing price, with share counts or earnings per share on the same split basis.
 
@@ -153,18 +154,22 @@ Do not calculate a valuation ratio from a price that is adjusted for dividends. 
 
 **Decided econometrics:** all models are built into the app. The user never installs R, Python or anything else to run them.
 
-**Proposed languages, by where the code runs:**
+**Decided languages for now, by where the code runs:**
 
 - **App core: Rust.** It covers parsing, storage, ratios, valuation, portfolios, common statistics and the main forecasts. It is the only option here that runs well on every target device.
-- **Advanced econometrics: R inside the app.** [webR](https://github.com/r-wasm/webr) is R compiled to WebAssembly, so the app can ship it with fixed package versions. A phone asks the desktop for the results.
+- **Advanced econometrics: R inside the app.** [webR](https://github.com/r-wasm/webr) is R compiled to WebAssembly, so the app can ship it with fixed package versions. It must first pass the checks below.
 - **Data pipeline: Python is allowed.** It runs on maintainer machines, not on user devices. XBRL processing uses Arelle (Apache 2.0) instead of a new parser. OCR is only for documents without structured data.
+
+**Proposed for languages:**
+
+- **Phones:** a phone asks the desktop for advanced econometrics results.
 - **R and Python as references.** Tests compare Rust results with established R and Python packages.
 - **R and Python as plugins.** Desktop users can run their own analyses with them. No built-in feature needs them.
 - **C only through existing libraries** with maintained Rust bindings.
 
 Rust has strong linear algebra and optimization crates, but its econometrics crates are young. Do not depend on one without checking its results, maintainers and use.
 
-webR was tested in Node in December 2026. ARIMA, GARCH, VAR and panel models ran in less than 1 second each, after a start of about 3 seconds. With the packages for these models, it adds about 100 MB to the app. Before it becomes decided:
+webR was tested in Node in December 2026. ARIMA, GARCH, VAR and panel models ran in less than 1 second each, after a start of about 3 seconds. With the packages for these models, it adds about 100 MB to the app. Before the app depends on it:
 
 - Test it inside Tauri on Linux and Windows, without an internet connection.
 - Compare its results with normal R.
