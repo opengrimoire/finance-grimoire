@@ -10,16 +10,20 @@ publish.workspace = true
 
 [dependencies]
 ammonia = "4.2.7"
+aws-lc-rs.workspace = true
 fg-core.workspace = true
 fg-data.workspace = true
 fg-updates.workspace = true
 jiff.workspace = true
 parquet.workspace = true
+pkcs8.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tar = { version = "0.4.47", default-features = false }
 thiserror.workspace = true
+tokio.workspace = true
+tough.workspace = true
 zstd.workspace = true
 
 [lints]

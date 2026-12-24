@@ -22,8 +22,11 @@ fg-core = { path = "crates/fg-core" }
 fg-data = { path = "crates/fg-data" }
 fg-updates = { path = "crates/fg-updates" }
 
+aws-lc-rs = "1.20"
 jiff = { version = "1.1.1", default-features = false, features = ["alloc", "serde"] }
 parquet = { version = "60.2.0", default-features = false, features = ["zstd"] }
+pkcs8 = { version = "0.11.0", default-features = false, features = ["getrandom", "pem", "std"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream"] }
 rust_decimal = { version = "1.43.0", default-features = false, features = ["std", "serde"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -33,6 +36,8 @@ thiserror = "2.0.24"
 tauri-plugin-opener = "~2.7.3"
 tokio = { version = "1.55", default-features = false, features = ["macros", "rt", "time"] }
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+tough = { version = "0.24.1", default-features = false }
+url = "2.5.9"
 zstd = "0.14.6"
 tauri = "~2.12.5"
 tauri-build = "~2.7.4"

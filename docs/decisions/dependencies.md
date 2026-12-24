@@ -18,6 +18,11 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `parquet` | Apache-2.0 | Reads the shared numbers. Only its `zstd` part is on, without Arrow. |
 | `zstd` | MIT | Reads and writes the compressed pages of filings |
 | `sha2` | MIT or Apache-2.0 | Hashes of the published files, from the RustCrypto project. `sqlx` already brings the package. |
+| `tough` | MIT or Apache-2.0 | Signs and checks the list of data with The Update Framework. It comes from the maintainers of Bottlerocket at AWS. Its own HTTP part is off, so every request of the app goes through one client. |
+| `reqwest`, `url` | MIT or Apache-2.0 | Downloads over HTTPS with `rustls` and the certificates of the operating system. HTTP/2, cookies, proxies of the system and automatic decompression are off. |
+| `tokio` | MIT | The asynchronous runtime that Tauri, `sqlx`, `tough` and `reqwest` share |
+| `tar` | MIT or Apache-2.0 | Joins the pages of a batch in one file, and opens it on the device. The headers have no dates and no owners, so the same pages give the same bytes. The support for extended attributes is off. |
+| `rustix` | Apache-2.0 or MIT | Asks Linux for the free space before a download. The standard library cannot do it. Other packages already bring it. |
 | `rust_decimal` | MIT | Exact numbers. It refuses a value that it cannot hold, so nothing is rounded. |
 | `jiff` | Unlicense or MIT | Dates without time zones |
 | `toml` | MIT or Apache-2.0 | Reads the lists of companies, measures and splits. People edit these files by hand, and TOML allows comments. |
@@ -29,7 +34,8 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | Package | License | Reason |
 | --- | --- | --- |
 | `ammonia` | MIT or Apache-2.0 | Cleans the pages of filings with an allow list, on the HTML parser of the Servo project |
-| `tar` | MIT or Apache-2.0 | Joins the pages of a batch in one file. The headers have no dates and no owners, so the same pages give the same bytes. The support for extended attributes is off. |
+| `pkcs8` | Apache-2.0 or MIT | Encrypts the keys that sign the list, with scrypt and AES-256, from the RustCrypto project |
+| `aws-lc-rs` | ISC and Apache-2.0 | Makes the keys. `tough` and `rustls` already use it. |
 
 ## Development only
 
@@ -39,7 +45,6 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `typescript`, `svelte-check`, `@types/node` | Apache-2.0, MIT | Type checks |
 | `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals`, `prettier`, `prettier-plugin-svelte` | MIT | Lint and format |
 | `vitest`, `jsdom`, `@playwright/test` (Apache-2.0), `axe-core` (MPL-2.0) | MIT | Tests, screenshots and accessibility checks |
-| `tokio` | MIT | Runs the tests of asynchronous Rust code. The app uses the runtime of Tauri. |
 
 ## Data pipeline, never shipped
 
