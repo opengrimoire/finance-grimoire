@@ -165,14 +165,14 @@ Rust has strong linear algebra and optimization crates, but its econometrics cra
 - Who builds and signs the shared data, and where the signing key lives.
 - The project contact for sources that require one, such as the SEC.
 
-## Existing content
+## Earlier work
 
-Everything except `LICENSE`, `.gitignore`, `AGENTS.md` and `goal/` is legacy school and university work. It shows the direction of the project, and the README is the best summary. The maintainer will remove all of it.
+The repository started as school and university work. That code is at the `legacy` tag, without its images and data. It is not part of the app.
 
-- Treat the repository as new. Do not extend, fix or import legacy code.
+- Do not extend, fix or import legacy code.
 - Do not use the names OpenFinancialData, SOLARIS or VEGA.
-- Do not delete legacy content until the maintainer asks.
 - Legacy methods are examples, not specifications. For instance, they pick forecasts by error on known data and drop companies with short histories.
+- Do not commit datasets, generated images or other large files. Old ones made each clone 837 MB, so the history was rewritten once in December 2026 to remove them.
 
 `goal/` holds local planning notes and is ignored by Git.
 
