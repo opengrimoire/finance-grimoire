@@ -2,9 +2,9 @@
 
 mod common;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -273,6 +273,24 @@ async fn a_wrong_file_is_refused() {
 }
 
 #[tokio::test]
+async fn a_file_that_is_too_short_never_counts() {
+    let scene = Scene::new("downloads-short").await;
+    let app = App::with_list(&scene).await;
+    // The server is sure that this is the whole file.
+    let short = Answer::Content(vec![7; 1000]);
+    scene.server.answer("facts", short);
+    app.downloads.start(COMPANY).await;
+    let failed = app.until_failed(Problem::Server).await;
+    assert!(!failed.ready && failed.done == 1000, "{failed:?}");
+
+    // The wrong part does not stay in the way of the right file.
+    scene.server.repair();
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    app.check();
+}
+
+#[tokio::test]
 async fn a_cancelled_download_leaves_nothing() {
     let scene = Scene::new("downloads-cancel").await;
     let app = App::with_list(&scene).await;
@@ -329,6 +347,107 @@ async fn an_update_keeps_the_old_company_until_the_new_one_is_complete() {
     app.until_ready().await;
     app.check();
     assert_eq!(app.files(), installed(2));
+}
+
+/// Puts exactly these files into a folder.
+fn put(folder: &Path, files: &BTreeMap<String, Vec<u8>>) {
+    let _ = fs::remove_dir_all(folder);
+    fs::create_dir_all(folder).expect("a folder");
+    for (name, content) in files {
+        fs::write(folder.join(name), content).expect("a file");
+    }
+}
+
+fn read_all(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+    let entries = fs::read_dir(folder).expect("a folder");
+    entries
+        .map(|entry| entry.expect("an entry").path())
+        .map(|path| {
+            let name = path.file_name().and_then(|name| name.to_str());
+            let content = fs::read(&path).expect("a file");
+            (name.expect("a plain name").to_owned(), content)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_stop_in_every_phase_leaves_a_whole_company() {
+    const LIST: &str = "installed.json";
+    let scene = Scene::new("downloads-stops").await;
+    let app = App::with_list(&scene).await;
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    let old = read_all(&app.folder);
+    scene.pack(COMPANY);
+    scene.sign(&common::in_a_month()).await;
+    assert_eq!(app.downloads.refresh().await.problem, None);
+    app.until(|one| one.ready && one.size > 0).await;
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    let new = read_all(&app.folder);
+    let folder = app.folder.clone();
+    drop(app);
+
+    let name = |kind| file_name(COMPANY, 2, kind);
+    let half = |name: &str| new[name][..new[name].len() / 2].to_vec();
+    let with = |base: &BTreeMap<_, _>, more: Vec<(String, Vec<u8>)>| {
+        let mut files = base.clone();
+        files.extend(more);
+        files
+    };
+    let wanted = ("wanted".to_owned(), Vec::new());
+    let facts = name(FileKind::Facts);
+    let asked = with(&old, vec![wanted.clone()]);
+    let in_a_file = with(&asked, vec![(format!("{facts}.part"), half(&facts))]);
+    let before_the_check = with(&asked, vec![(format!("{facts}.part"), new[&facts].clone())]);
+    let between_files = with(&asked, vec![(facts.clone(), new[&facts].clone())]);
+    let mut all = with(&asked, vec![]);
+    all.extend(
+        new.iter()
+            .filter(|(name, _)| *name != LIST)
+            .map(|(name, content)| (name.clone(), content.clone())),
+    );
+    let in_the_list = with(&all, vec![(format!("{LIST}.7.part"), half(LIST))]);
+    let before_the_cleaning = with(&all, vec![(LIST.to_owned(), new[LIST].clone())]);
+    let mut in_a_removal = old.clone();
+    in_a_removal.remove(LIST);
+
+    // Each stop: the files that it leaves, and the batch that opens after it.
+    for (phase, files, opens) in [
+        ("after the request", &asked, Some(1)),
+        ("in a file", &in_a_file, Some(1)),
+        ("before the check of a file", &before_the_check, Some(1)),
+        ("between two files", &between_files, Some(1)),
+        ("before the installation", &all, Some(1)),
+        ("in the list of files", &in_the_list, Some(1)),
+        ("before the cleaning", &before_the_cleaning, Some(2)),
+        ("in a removal", &in_a_removal, None),
+    ] {
+        put(&folder, files);
+        let library = Library::new(folder.parent().expect("a folder").to_owned());
+        let batch = library.read(COMPANY, |company| company.batches()[0].number);
+        assert_eq!(batch.ok(), opens, "{phase}");
+
+        let app = App::open(&scene, quick()).await;
+        let done = async {
+            // The cleaning comes after the company is there.
+            while app.files()
+                != if opens.is_some() {
+                    installed(2)
+                } else {
+                    BTreeSet::new()
+                }
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(PATIENCE, done).await.expect(phase);
+        if opens.is_some() {
+            app.until_ready().await;
+            app.check();
+            assert!(read_all(&folder) == new, "{phase}");
+        }
+    }
 }
 
 #[tokio::test]

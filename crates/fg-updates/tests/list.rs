@@ -254,6 +254,8 @@ async fn a_damaged_file_on_the_device_is_replaced() {
     store.refresh(&web()).await.expect("the first list");
     let path = scene.folder.join("device/list/list.json");
     let good = fs::read(&path).expect("the kept list");
+    let partial = path.with_file_name("list.json.7.part");
+    fs::write(partial, &good[..100]).expect("a write that stopped");
     let text = String::from_utf8(good.clone()).expect("a text");
     let renamed = text.replace("Apple", "Abble");
     assert_ne!(renamed, text);

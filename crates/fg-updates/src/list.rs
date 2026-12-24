@@ -244,9 +244,23 @@ impl ListStore {
         }
     }
 
+    /// Removes what a crash left in the middle of a write. Only one app at a time writes here.
+    fn remove_partial(&self) -> io::Result<()> {
+        for entry in fs::read_dir(&self.folder)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let rest = name.to_str().and_then(|name| name.strip_prefix(KEPT));
+            if rest.is_some_and(|rest| !rest.is_empty()) {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
     fn write_kept(&self, kept: &Kept) -> Result<(), ListError> {
         let text = serde_json::to_vec(kept).map_err(io::Error::from)?;
-        Ok(write_atomically(&self.folder.join(KEPT), &text)?)
+        write_atomically(&self.folder.join(KEPT), &text)?;
+        Ok(self.remove_partial()?)
     }
 }
 
