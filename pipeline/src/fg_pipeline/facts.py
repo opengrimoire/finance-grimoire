@@ -11,6 +11,7 @@ from fg_pipeline.report import ReportError
 from fg_pipeline.rows import Fact, Line, Place, PlaceKind, Statement, exact_decimal
 
 _VALID = 4  # Arelle: the value fits its type.
+_SEC_TAXONOMIES = "http://xbrl.sec.gov/"
 _INLINE = "http://www.xbrl.org/2013/inlineXBRL"
 _PLAIN_UNITS = frozenset({"http://www.xbrl.org/2003/iso4217", "http://www.xbrl.org/2003/instance"})
 _SAFE_ANCHOR = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*")
@@ -30,7 +31,7 @@ def standard_of(report: Any) -> str:
     Returns
     -------
     str
-        `us-gaap`, `ifrs`, or `none` for an amendment that marks only its cover page.
+        `us-gaap`, `ifrs`, or `none` for an amendment without financial statements.
 
     Raises
     ------
@@ -42,7 +43,7 @@ def standard_of(report: Any) -> str:
         return "us-gaap"
     if any("/ifrs" in namespace for namespace in used):
         return "ifrs"
-    if used and all("/dei/" in namespace for namespace in used):
+    if used and all(namespace.startswith(_SEC_TAXONOMIES) for namespace in used):
         return "none"
     raise ReportError("unknown accounting standard")
 
@@ -67,7 +68,7 @@ def read_inline(report: Any, accession: str, lines: Sequence[Line]) -> list[Fact
     Raises
     ------
     ReportError
-        If an identifier is missing or repeated, or if a number is not valid.
+        If an identifier is repeated or not safe, or if a number is not valid.
     """
     facts = [_read(fact, _inline_place(fact, accession)) for fact in report.facts]
     places = Counter((fact.place.document, fact.place.anchor) for fact in facts)
@@ -152,9 +153,9 @@ def statement_tables(cells: Iterable[tuple[int, str]], lines: Iterable[Line]) ->
 def _inline_place(fact: Any, accession: str) -> Place:
     document = str(fact.modelDocument.basename)
     anchor = str(fact.id or "")
-    if not _SAFE_ANCHOR.fullmatch(anchor):
-        raise ReportError(f"{fact.qname} has no usable identifier in {document}")
-    if next(fact.iterancestors(f"{{{_INLINE}}}hidden"), None) is not None:
+    if anchor and not _SAFE_ANCHOR.fullmatch(anchor):
+        raise ReportError(f"{fact.qname} has an identifier that is not safe in {document}")
+    if not anchor or next(fact.iterancestors(f"{{{_INLINE}}}hidden"), None) is not None:
         return Place(PlaceKind.STATEMENT, accession, document, None)
     return Place(PlaceKind.INLINE, accession, document, anchor)
 

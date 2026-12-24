@@ -170,6 +170,7 @@ def test_an_amendment_with_only_its_cover_has_no_standard() -> None:
 
     cover = "http://xbrl.sec.gov/dei/2024"
     assert standard_of(report(cover)) == "none"
+    assert standard_of(report(cover, "http://xbrl.sec.gov/ecd/2024")) == "none"
     assert standard_of(report(cover, "http://fasb.org/us-gaap/2024")) == "us-gaap"
     with pytest.raises(ReportError, match="unknown accounting standard"):
         standard_of(report(cover, "http://company.com/2024"))
@@ -205,3 +206,16 @@ def test_a_report_can_have_its_statements_in_an_exhibit(
     places = {one.place.anchor: one.place.document for one in facts}
     assert places["f-2"] == SMALL.name
     assert places["f-14"] == "exhibit.htm"
+
+
+def test_a_mark_without_an_identifier_has_no_exact_place(
+    config: Config, fake_client: MakeClient, tmp_path: Path
+) -> None:
+    folder = tmp_path / "filing"
+    shutil.copytree(SMALL.parent, folder)
+    (folder / SMALL.name).write_text(SMALL.read_text().replace(' id="f-14"', "").replace(' id="f-2"', ""))
+    facts, _ = read(config, fake_client({}), folder / SMALL.name)
+    unknown = [one for one in facts if one.place.anchor is None and one.place.kind is PlaceKind.STATEMENT]
+    whole, _ = read(config, fake_client({}), SMALL)
+    assert len(facts) == len(whole)
+    assert len(unknown) >= 2
