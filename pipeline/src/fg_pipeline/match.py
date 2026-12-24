@@ -66,7 +66,9 @@ def match_facts(
     Returns
     -------
     list of Fact
-        The same facts. A matched one has the place, the scale and the statement of its cell.
+        The same facts in the same order. A matched one has the place, the scale and the statement of its
+        cell. A number that several statements show, such as net income, appears once for each of them, as
+        in a report with marked numbers.
     """
     signs = _shown_signs(lines)
     names = [frozenset(_normal(label) for label in found) for found in labels]
@@ -94,23 +96,20 @@ def match_facts(
         if line.statement is not None and not line.heading:
             tags[line.statement].add(line.tag)
     sections = {statement: tables[number].offset for number, statement in statements.items()}
-    chosen = [_only_one(fact, by_fact[index], statements, tags) for index, fact in enumerate(facts)]
+    chosen = [_safe_cells(fact, by_fact[index], statements, tags) for index, fact in enumerate(facts)]
     # A cell with a total of the company does not also show one part of it with the same value.
     totals = {
         hit.cell.offset
-        for fact, hit in zip(facts, chosen, strict=True)
-        if hit is not None and not fact.dimensions
+        for fact, found in zip(facts, chosen, strict=True)
+        for hit in found
+        if not fact.dimensions
     }
-    return [
-        _with_place(
-            fact,
-            None if hit is not None and fact.dimensions and hit.cell.offset in totals else hit,
-            statements,
-            tags,
-            sections,
-        )
-        for fact, hit in zip(facts, chosen, strict=True)
-    ]
+    placed: list[Fact] = []
+    for fact, found in zip(facts, chosen, strict=True):
+        kept = [hit for hit in found if not fact.dimensions or hit.cell.offset not in totals]
+        cells: list[_Hit | None] = [*kept] or [None]
+        placed.extend(_with_place(fact, hit, statements, tags, sections) for hit in cells)
+    return placed
 
 
 def _with_place(
@@ -130,23 +129,23 @@ def _with_place(
     return replace(fact, place=replace(fact.place, anchor=f"o{sections[home]}"))
 
 
-def _only_one(
+def _safe_cells(
     fact: Fact, hits: list[_Hit], statements: dict[int, Statement], tags: dict[Statement, set[str]]
-) -> _Hit | None:
-    """Choose the cell in a main statement, or the only cell in the document."""
-    # The same number can be in two statements, such as net income. The order of the statements decides.
+) -> list[_Hit]:
+    """Choose one cell in each main statement, or the only cell in the rest of the document."""
     homes = [name for name in _ORDER if fact.tag in tags[name]]
-    main = next(
-        (found for name in homes if (found := [hit for hit in hits if statements.get(hit.table) is name])), []
-    )
-    if main:
-        hits = main
-    elif fact.dimensions:
+    in_homes = [[hit for hit in hits if statements.get(hit.table) is name] for name in homes]
+    if any(in_homes):
+        return [hit for found in in_homes if (hit := _only_cell(found)) is not None]
+    if fact.dimensions:
         # The label of a row does not say which measure a column of a note shows.
-        return None
-    else:
-        # A main statement that shows the same number has another tag for it.
-        hits = [hit for hit in hits if hit.table not in statements]
+        return []
+    # A main statement that shows the same number has another tag for it.
+    hit = _only_cell([hit for hit in hits if hit.table not in statements])
+    return [] if hit is None else [hit]
+
+
+def _only_cell(hits: list[_Hit]) -> _Hit | None:
     # A balance closes one period and opens the next one. Both cells are right, and the first is clearer.
     hits = [hit for hit in hits if not hit.opens] or hits
     return hits[0] if len({hit.cell.offset for hit in hits}) == 1 else None

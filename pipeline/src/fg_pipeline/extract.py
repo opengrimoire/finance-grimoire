@@ -19,7 +19,7 @@ from fg_pipeline.tables import read_tables
 from fg_pipeline.web import Client, write_atomically
 
 # A new number makes every report be extracted again. Raise it when the rows of a report change.
-VERSION = 1
+VERSION = 2
 _LINKBASE = re.compile(r"_(?:cal|def|lab|pre|ref)\.xml$", re.IGNORECASE)
 _log = logging.getLogger(__name__)
 
@@ -86,7 +86,14 @@ def extract_company(
     -------
     Path
         Folder with `facts.parquet`, `lines.parquet` and `filings.json`.
+
+    Raises
+    ------
+    ReportError
+        If the company has no report, because an empty result would replace a good one.
     """
+    if not filings:
+        raise ReportError(f"{name} has no reports")
     folders = [extract_report(config, client, archive, filing) for filing in filings]
     reports = [read_facts(folder / "facts.parquet") for folder in folders]
     facts = []

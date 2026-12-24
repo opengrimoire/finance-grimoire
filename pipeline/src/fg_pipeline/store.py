@@ -1,6 +1,5 @@
 """Writes and reads the Parquet files of the pipeline."""
 
-import os
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict
 from datetime import date
@@ -12,6 +11,7 @@ import pyarrow.parquet as pq
 
 from fg_pipeline.edgar import Filing
 from fg_pipeline.rows import FACT_SCHEMA, LINE_SCHEMA, Fact, Line, Place, PlaceKind, Statement, fact_row
+from fg_pipeline.web import write_atomically
 
 
 def filing_columns(filing: Filing) -> dict[str, Any]:
@@ -126,9 +126,9 @@ def read_lines(path: Path) -> list[Line]:
 
 
 def _write(path: Path, schema: pa.Schema, rows: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(f"{path.name}.{os.getpid()}.part")
     # A decimal that does not fit the column is an error here, never a rounded value.
     table = pa.Table.from_pylist(rows, schema=schema)
-    pq.write_table(table, partial, compression="zstd", compression_level=12)
-    partial.replace(path)
+    content = pa.BufferOutputStream()
+    pq.write_table(table, content, compression="zstd", compression_level=12)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomically(path, content.getvalue().to_pybytes())

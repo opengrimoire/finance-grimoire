@@ -189,6 +189,26 @@ def test_a_number_without_a_cell_opens_its_statement() -> None:
     assert found.place.anchor == f"o{INCOME.encode().index(b'<table>')}"
 
 
+def test_a_number_in_two_statements_has_a_place_in_each() -> None:
+    """Net income ends one statement and starts another. Each statement opens its own cell."""
+    other = """
+<table><tr><td></td><td>Year ended September 30, 2017</td><td>Year ended September 24, 2016</td></tr>
+<tr><td>Cost of sales</td><td>141,048</td><td>131,376</td></tr>
+<tr><td>Other income/(expense), net</td><td>(2,745)</td><td>1,348</td></tr>
+<tr><td>Paid taxes</td><td>12,901</td><td>15,685</td></tr></table>"""
+    document = INCOME + other
+    paid = [fact("Paid", "12901e6"), fact("Paid", "15685e6", LAST_YEAR)]
+    flow = [line(tag, statement=Statement.CASH_FLOW) for tag in ("Cost", "Paid", "Other")]
+    labels = [frozenset({LABELS.get(one.tag, "Paid taxes")}) for one in [*FACTS, *paid]]
+    lines = [line(tag) for tag in ("Sales", "Cost", "Tax", "Other", "Earnings")]
+    found = match_facts([*FACTS, *paid], labels, [*lines, *flow], read_tables(document.encode()))
+    cost = [one for one in found if one.tag == "Cost" and one.period_end == THIS_YEAR[1]]
+    assert [(one.statement, shown(document, one)) for one in cost] == [
+        (Statement.INCOME, "141,048"),
+        (Statement.CASH_FLOW, "141,048"),
+    ]
+
+
 def test_a_later_filing_can_mark_the_same_number() -> None:
     accession = "0000000001-19-000001"
     marked = replace(

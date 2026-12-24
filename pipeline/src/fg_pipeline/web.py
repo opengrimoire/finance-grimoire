@@ -2,15 +2,17 @@
 
 import fcntl
 import gzip
+import io
 import os
 import shutil
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from collections.abc import Callable
 from email.message import Message
-from http.client import IncompleteRead
+from http.client import HTTPException, HTTPResponse, IncompleteRead
 from pathlib import Path
 from typing import IO
 
@@ -47,7 +49,7 @@ class RateLimiter:
             fcntl.flock(file, fcntl.LOCK_EX)
             file.seek(0)
             now = time.time()
-            saved = float(file.read() or 0)
+            saved = _number(file.read())
             # A slot far in the future means that the clock of the machine moved back.
             slot = max(now, saved) if saved < now + LONGEST_PAUSE_SECONDS else now
             file.truncate(0)
@@ -55,9 +57,18 @@ class RateLimiter:
         time.sleep(max(0.0, slot - now))
 
 
+def _number(text: str) -> float:
+    """Read a time. A power cut can damage the file, and then the slots start again from now."""
+    try:
+        return float(text or 0)
+    except ValueError:
+        return 0.0
+
+
 class _AllowedRedirects(urllib.request.HTTPRedirectHandler):
-    def __init__(self, check: Callable[[str], str]) -> None:
+    def __init__(self, check: Callable[[str], str], limiter: RateLimiter) -> None:
         self._check = check
+        self._limiter = limiter
 
     def redirect_request(
         self,
@@ -68,7 +79,9 @@ class _AllowedRedirects(urllib.request.HTTPRedirectHandler):
         headers: Message,
         newurl: str,
     ) -> urllib.request.Request | None:
-        return super().redirect_request(req, fp, code, msg, headers, self._check(newurl))  # type: ignore[arg-type]
+        checked = self._check(newurl)
+        self._limiter.wait()
+        return super().redirect_request(req, fp, code, msg, headers, checked)  # type: ignore[arg-type]
 
 
 class Client:
@@ -83,7 +96,7 @@ class Client:
     def __init__(self, config: Config) -> None:
         self._config = config
         self._limiter = RateLimiter(config.data_dir / "next-request", config.network.requests_per_second)
-        self._opener = urllib.request.build_opener(_AllowedRedirects(self.checked_url))
+        self._opener = urllib.request.build_opener(_AllowedRedirects(self.checked_url, self._limiter))
 
     def checked_url(self, url: str) -> str:
         """Return the HTTPS form of an address, or refuse it.
@@ -139,10 +152,7 @@ class Client:
             self._limiter.wait()
             try:
                 with self._opener.open(request, timeout=self._config.network.timeout_seconds) as response:
-                    body: bytes = response.read()
-                    if response.headers.get("Content-Encoding") == "gzip":
-                        body = gzip.decompress(body)
-                    return body
+                    return self._body(url, response)
             except urllib.error.HTTPError as error:
                 if error.code not in RETRIED_STATUS:
                     raise DownloadError(f"{url} answered {error.code}") from error
@@ -150,9 +160,22 @@ class Client:
                 asked = error.headers.get("Retry-After", "")
                 if asked.isdigit():
                     pause = min(max(pause, float(asked)), LONGEST_PAUSE_SECONDS)
-            except (OSError, IncompleteRead, EOFError) as error:
-                failure = str(error)
+            except (OSError, HTTPException, EOFError, zlib.error) as error:
+                failure = f"{type(error).__name__} {error}"
         raise DownloadError(f"{url} failed {self._config.network.attempts} times: {failure}")
+
+    def _body(self, url: str, response: HTTPResponse) -> bytes:
+        """Read an answer of a limited size. Compressed content can claim any size, so both are checked."""
+        limit = self._config.network.max_file_bytes
+        body = response.read(limit + 1)
+        expected = response.headers.get("Content-Length", "")
+        if len(body) <= limit and expected.isdigit() and len(body) != int(expected):
+            raise IncompleteRead(body, int(expected) - len(body))
+        if len(body) <= limit and response.headers.get("Content-Encoding") == "gzip":
+            body = gzip.GzipFile(fileobj=io.BytesIO(body)).read(limit + 1)
+        if len(body) > limit:
+            raise DownloadError(f"{url} is larger than {limit} bytes")
+        return body
 
     def save(self, url: str, path: Path, clean: Callable[[bytes], bytes] | None = None) -> bytes:
         """Download one file to disk. The file appears only when it is complete.

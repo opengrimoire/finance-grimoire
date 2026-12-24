@@ -26,6 +26,10 @@ _ADDED_SCRIPT = re.compile(
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
+class ArchiveError(Exception):
+    """A filing has something that the pipeline does not accept."""
+
+
 @dataclass(frozen=True)
 class Filing:
     """One report that a company sent to the SEC.
@@ -125,11 +129,20 @@ def parse_documents(header: str) -> dict[str, str]:
     -------
     dict
         Type of each document by its name.
+
+    Raises
+    ------
+    ArchiveError
+        If a needed document has a name that is not safe as the name of a file.
     """
     text = html.unescape(header)
     documents = {match["name"].strip(): match["type"].strip() for match in _DOCUMENT.finditer(text)}
     # A name becomes a path on disk, so anything unusual is refused.
-    return {name: type_ for name, type_ in documents.items() if _SAFE_NAME.fullmatch(name)}
+    unsafe = {name for name in documents if not _SAFE_NAME.fullmatch(name)}
+    needed = sorted(name for name in unsafe if is_needed(documents[name]))
+    if needed:
+        raise ArchiveError(f"unusual names of documents: {needed}")
+    return {name: type_ for name, type_ in documents.items() if name not in unsafe}
 
 
 def is_needed(type_: str) -> bool:
@@ -259,9 +272,14 @@ class Archive:
                 files[name] = intact[name]
                 continue
             url = self.url(filing, name)
-            body = self._client.save(url, folder / name, _without_added_script)
+            path = folder / name
+            # Files appear only when they are complete, so one from an interrupted run is good.
+            if name not in stored and path.exists():
+                body = path.read_bytes()
+            else:
+                body = self._client.save(url, path, _without_added_script)
             files[name] = StoredFile(name, type_, url, hashlib.sha256(body).hexdigest(), len(body))
-        # The manifest comes last, so an interrupted filing starts again and keeps nothing half done.
+        # The manifest comes last, so it always lists every file of the filing.
         manifest = {"filing": asdict(filing), "files": [asdict(file) for file in files.values()]}
         write_atomically(folder / MANIFEST, json.dumps(manifest, indent=1).encode())
         return files

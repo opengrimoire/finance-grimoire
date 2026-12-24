@@ -6,7 +6,7 @@ import pytest
 
 from conftest import FIXTURES, FakeClient
 from fg_pipeline.config import Config
-from fg_pipeline.edgar import FILING_SUMMARY, Archive, Filing, is_needed, parse_documents
+from fg_pipeline.edgar import FILING_SUMMARY, Archive, ArchiveError, Filing, is_needed, parse_documents
 from fg_pipeline.web import DownloadError
 
 SEC = FIXTURES / "sec"
@@ -57,10 +57,12 @@ def test_only_statements_and_their_data_are_needed() -> None:
     ]
 
 
-def test_a_name_that_leaves_the_folder_is_ignored() -> None:
-    header = "&lt;DOCUMENT&gt;\n&lt;TYPE&gt;10-K\n&lt;SEQUENCE&gt;1\n&lt;FILENAME&gt;{}\n"
-    assert parse_documents(header.format("../../a.htm")) == {}
-    assert parse_documents(header.format("a.htm")) == {"a.htm": "10-K"}
+def test_a_name_that_leaves_the_folder_is_refused() -> None:
+    header = "&lt;DOCUMENT&gt;\n&lt;TYPE&gt;{}\n&lt;SEQUENCE&gt;1\n&lt;FILENAME&gt;{}\n"
+    with pytest.raises(ArchiveError, match="unusual names"):
+        parse_documents(header.format("10-K", "../../a.htm"))
+    assert parse_documents(header.format("EX-99.1", "../../a.htm")) == {}
+    assert parse_documents(header.format("10-K", "a.htm")) == {"a.htm": "10-K"}
 
 
 def test_a_stopped_download_resumes_and_a_changed_file_returns(
@@ -76,6 +78,7 @@ def test_a_stopped_download_resumes_and_a_changed_file_returns(
     archive = Archive(config, client)
     files = archive.fetch(FILING)
     assert len(files) == 8
+    assert client.asked == [HEADER, "aapl-20170930_pre.xml", FILING_SUMMARY]
     assert files["aapl-20170930.xml"].url == (
         "https://www.sec.gov/Archives/edgar/data/320193/000032019317000070/aapl-20170930.xml"
     )

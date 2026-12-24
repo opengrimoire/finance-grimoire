@@ -7,6 +7,7 @@ user_agent = "Finance Grimoire contact@opengrimoire.org"
 requests_per_second = 8
 timeout_seconds = 60
 attempts = 6
+max_file_megabytes = 200
 # Every other host is refused, also after a redirect.
 hosts = [
   "www.sec.gov",

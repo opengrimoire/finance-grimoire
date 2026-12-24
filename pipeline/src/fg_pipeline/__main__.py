@@ -6,7 +6,7 @@ import sys
 
 from fg_pipeline.config import load_config
 from fg_pipeline.edgar import Archive
-from fg_pipeline.extract import extract_company
+from fg_pipeline.extract import extract_company, extract_report
 from fg_pipeline.web import Client
 
 
@@ -29,18 +29,27 @@ def main(arguments: list[str]) -> int:
     extract.add_argument("name", help="name of the result, for example aapl")
     extract.add_argument("--cik", type=int, action="append", required=True, help="identifier at the SEC")
     extract.add_argument("--since", required=True, help="first filing date, for example 2016-01-01")
-    extract.add_argument("--accession", action="append", help="only this filing")
+    extract.add_argument(
+        "--accession",
+        action="append",
+        default=[],
+        help="extract only this filing, and do not change the files of the company",
+    )
     options = parser.parse_args(arguments)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stderr)
     config = load_config()
     client = Client(config)
     archive = Archive(config, client)
-    filings = [
-        filing
-        for filing in archive.list_filings(options.cik, options.since)
-        if not options.accession or filing.accession in options.accession
-    ]
+    filings = archive.list_filings(options.cik, options.since)
+    if options.accession:
+        unknown = set(options.accession) - {filing.accession for filing in filings}
+        if unknown:
+            parser.error(f"not in the list of filings: {sorted(unknown)}")
+        for filing in filings:
+            if filing.accession in options.accession:
+                print(extract_report(config, client, archive, filing))
+        return 0
     print(extract_company(config, client, archive, options.name, filings))
     return 0
 

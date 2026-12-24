@@ -22,6 +22,8 @@ class NetworkConfig:
         Longest wait for one answer.
     attempts : int
         Number of tries before a request fails.
+    max_file_bytes : int
+        Largest file that the pipeline accepts, before and after decompression.
     hosts : frozenset of str
         The only hosts that the pipeline contacts.
     """
@@ -30,6 +32,7 @@ class NetworkConfig:
     requests_per_second: float
     timeout_seconds: float
     attempts: int
+    max_file_bytes: int
     hosts: frozenset[str]
 
 
@@ -79,6 +82,7 @@ def load_config(path: Path = CONFIG_FILE) -> Config:
             requests_per_second=float(network["requests_per_second"]),
             timeout_seconds=float(network["timeout_seconds"]),
             attempts=int(network["attempts"]),
+            max_file_bytes=int(network["max_file_megabytes"]) * 10**6,
             hosts=frozenset(network["hosts"]),
         ),
         data_dir=Path(os.environ.get("FG_DATA_DIR", raw["storage"]["data_dir"])).expanduser(),
