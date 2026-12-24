@@ -234,6 +234,35 @@ export const en = {
     resize: "Width of the source",
     open: "Open at the SEC",
     filed: (form: string, date: string): string => `${form}, filed ${date}`,
+    /** How the document writes a number that is shown completely. */
+    written: (digits: string, scale: 3 | 6 | 9): string =>
+      `${digits} in the document, in ${{ 3: "thousands", 6: "millions", 9: "billions" }[scale]}`,
+    trail: "Way to this number",
+    formula: "How it is calculated",
+    /** What a screen reader says for the signs of a formula. */
+    signs: { "+": "plus", "\u2212": "minus", "\u00d7": "times", "\u00f7": "divided by", "=": "equals" },
+    /** Names a result that is not a line of the statements. */
+    together: "Several lines together",
+    given: {
+      split: "New shares for each old share",
+      mistaken_unit: "Correction of the unit",
+    },
+    givenWhy: {
+      split: "The company split its shares later, so older numbers are shown for the shares of today.",
+      mistaken_unit: "The filing gives this number in another unit than it says, and this corrects it.",
+    },
+    versions: "Other filings give another number:",
+    calculatedFrom: "Calculated from other filings",
+    notes: {
+      unproven:
+        "The parts come from two filings, and no number shows that both use the same basis. The result can be wrong if the company changed how it counts.",
+      without_line: (periods: string): string =>
+        `The statement does not have this line in some periods, so it counts as zero there: ${periods}.`,
+      left_out: (measures: string): string =>
+        `The company does not report these lines, so their amounts are part of this one: ${measures}.`,
+      quarters_differ:
+        "The four quarters do not add up to this number, because they come from filings with other numbers.",
+    },
     places: {
       matched: "This filing does not mark its numbers. The app found this one by its line, period and value.",
       later: "The original filing does not mark this number. This is a later filing with the same number.",

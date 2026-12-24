@@ -1,0 +1,71 @@
+<script lang="ts">
+  import type { Calculated, Figure, FormulaName } from "$lib/backend";
+  import CheckButton from "$lib/figure/CheckButton.svelte";
+  import { words } from "$lib/texts/index.svelte";
+  import { isSamePeriod, labelOf } from "./sentence";
+
+  interface Props {
+    figure: Calculated;
+    label: string;
+    /** Shows where an input comes from. `from` names the button. */
+    onenter: (figure: Figure, from: string) => void;
+  }
+
+  const { figure, label, onenter }: Props = $props();
+
+  type Sign = keyof typeof words.t.source.signs;
+  const SIGNS: Readonly<Record<FormulaName, Sign>> = {
+    difference: "\u2212",
+    sum: "+",
+    product: "\u00d7",
+    quotient: "\u00f7",
+    change: "\u00f7",
+  };
+
+  const t = $derived(words.t.source);
+  const sign = $derived(SIGNS[figure.formula]);
+</script>
+
+{#snippet signed(mark: Sign)}
+  <span aria-hidden="true" class="w-4 text-center text-text-2">{mark}</span>
+  <span class="sr-only">{t.signs[mark]}</span>
+{/snippet}
+
+<!-- Written like an addition on paper: one number below the other, and the result below the line. -->
+<ol aria-label={t.formula} class="tabular-nums">
+  {#each figure.inputs as input, index (index)}
+    {const name = $derived(labelOf(input, label, words))}
+    {const from = $derived(`input-${String(index)}`)}
+    <li class="flex min-h-row items-baseline-last gap-2">
+      {#if index > 0}{@render signed(sign)}{:else}<span class="w-4"></span>{/if}
+      <span class="min-w-0 flex-1 py-1">
+        {name}
+        {#if !isSamePeriod(input.period, figure.period)}
+          <span class="block text-note text-text-2">{words.format.period(input.period)}</span>
+        {/if}
+      </span>
+      <CheckButton
+        label={name}
+        figure={input}
+        style={words.format.exactStyle(input)}
+        marked={false}
+        data-step={from}
+        oncheck={() => {
+          onenter(input, from);
+        }}
+      />
+    </li>
+  {/each}
+  {#if figure.formula === "change"}
+    <li class="flex min-h-row items-center gap-2">
+      {@render signed("\u2212")}
+      <span class="flex-1 px-2 text-right">1</span>
+    </li>
+  {/if}
+  <li class="flex min-h-row items-center gap-2 border-t border-rule-strong font-semibold">
+    {@render signed("=")}
+    <span class="flex-1 px-2 text-right">
+      {words.format.figure(figure, words.format.exactStyle(figure))}
+    </span>
+  </li>
+</ol>

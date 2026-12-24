@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import X from "@lucide/svelte/icons/x";
   import { preferences, USUAL_PANEL_SHARE } from "$lib/app/preferences.svelte";
-  import type { Backend } from "$lib/backend";
+  import type { Backend, Figure } from "$lib/backend";
   import FilingPage from "$lib/filing/FilingPage.svelte";
   import Button from "$lib/parts/Button.svelte";
   import IconButton from "$lib/parts/IconButton.svelte";
@@ -11,8 +12,11 @@
   import Notice from "$lib/parts/Notice.svelte";
   import { words } from "$lib/texts/index.svelte";
   import { originalAddress } from "./address";
+  import About from "./About.svelte";
   import BackButton from "./BackButton.svelte";
-  import { sentenceOf } from "./sentence";
+  import Formula from "./Formula.svelte";
+  import { labelOf, sentenceOf, writtenAs } from "./sentence";
+  import Trail from "./Trail.svelte";
   import type { Checked, SourcePanel } from "./panel.svelte";
 
   interface Props {
@@ -49,15 +53,29 @@
 
   const t = $derived(words.t.source);
   const figure = $derived(panel.current);
+  /** Name of the number: in the table for the first one, and then of each step. */
+  const label = $derived(
+    panel.path.reduce((result, step) => labelOf(step.figure, result, words), checked.label),
+  );
   /** Words of the company, when the table has other ones. */
   const own = $derived(
-    figure?.state === "reported" && figure.source.label !== checked.label ? figure.source.label : null,
+    figure?.state === "reported" && figure.source.label !== label ? figure.source.label : null,
   );
+  const shown = $derived(panel.path.at(-1)?.figure ?? checked.shown);
+  const written = $derived(figure?.state === "reported" ? writtenAs(figure, words) : undefined);
   const source = $derived(figure?.state === "reported" ? figure.source : undefined);
   const place = $derived(panel.place);
+  /** Address of the document at the regulator. */
+  const original = $derived.by(() => {
+    if (figure?.state === "given") return figure.address;
+    return source && originalAddress(source, source.place);
+  });
+  const hasMore = $derived(
+    figure !== undefined && "versions" in figure && (figure.versions.length > 0 || figure.notes.length > 0),
+  );
 
   /** The number whose original did not open. The message goes away with the next number. */
-  let failedFor = $state.raw<Checked>();
+  let failedFor = $state.raw<Figure>();
 
   function layer(element: HTMLElement): () => void {
     return openLayer({
@@ -67,6 +85,23 @@
         panel.close();
       },
     });
+  }
+
+  let content = $state<HTMLElement>();
+
+  /** Puts the focus on a button of the new content, because the one that was pressed is gone. */
+  function focusOn(selector: string): void {
+    void tick().then(() => content?.querySelector<HTMLElement>(selector)?.focus());
+  }
+
+  function enter(input: Figure, from: string): void {
+    panel.enter(input, from);
+    focusOn(`[data-crumb="${String(panel.path.length - 1)}"]`);
+  }
+
+  function goBack(left: number): void {
+    const step = panel.back(left);
+    if (step) focusOn(`[data-step="${step.from}"]`);
   }
 
   function shareAt(event: PointerEvent, edge: HTMLElement): number {
@@ -101,7 +136,7 @@
   }
 
   async function open(address: string): Promise<void> {
-    const opened = checked;
+    const opened = figure;
     failedFor = undefined;
     try {
       await backend.openAddress(address);
@@ -138,21 +173,25 @@
       {onkeydown}
     ></div>
   {/if}
-  <div class="flex h-full flex-col" style:width="{width}px">
+  <div bind:this={content} class="flex h-full flex-col" style:width="{width}px">
     <header class="flex items-start gap-2 px-4 pt-3 pb-3">
       {#if covers && !hasBar}
         <BackButton {panel} />
       {/if}
       <div class="min-w-0 flex-1 select-text">
+        {#if panel.path.length > 0}
+          <Trail label={checked.label} period={checked.period} path={panel.path} onback={goBack} />
+        {/if}
         <h2 class="pt-1 text-section font-semibold">
-          {checked.label}
+          {label}
           {#if own !== null}<span class="ml-1 text-body font-normal text-text-2">{own}</span>{/if}
         </h2>
         <p class="tabular-nums">
-          {sentenceOf(checked.shown, words)}
+          {sentenceOf(shown, words)}
+          {#if written !== undefined}<span class="ml-2 text-note text-text-2">{written}</span>{/if}
         </p>
         <p class="text-note text-text-2">
-          {words.format.period(checked.period)}{#if source}<span class="ml-3">
+          {words.format.period(figure?.period ?? checked.period)}{#if source}<span class="ml-3">
               {t.filed(source.filing.form, words.format.date(source.filing.filed))}
             </span>{/if}
         </p>
@@ -186,6 +225,16 @@
         </Notice>
       </div>
     {/if}
+    {#if figure}
+      <div class={["overflow-auto px-4", figure.state !== "reported" && "min-h-0 flex-1", hasMore && "pb-3"]}>
+        {#if figure.state === "calculated"}
+          <Formula {figure} {label} onenter={enter} />
+        {:else if figure.state === "given"}
+          <p class="max-w-prose">{t.givenWhy[figure.origin]}</p>
+        {/if}
+        <About {figure} {label} onenter={enter} />
+      </div>
+    {/if}
     {#if place}
       <div class={["min-h-0 flex-1 px-4", dragged !== undefined && "pointer-events-none"]}>
         <FilingPage
@@ -196,12 +245,12 @@
         />
       </div>
     {/if}
-    {#if source}
+    {#if original !== undefined}
       <p class="flex gap-4 px-4 py-2 text-note">
-        <Link href={originalAddress(source, source.place)} onopen={(address: string) => void open(address)}>
+        <Link href={original} onopen={(address: string) => void open(address)}>
           {t.open}
         </Link>
-        {#if failedFor === checked}<span role="status">{words.t.problems.address}</span>{/if}
+        {#if failedFor === figure}<span role="status">{words.t.problems.address}</span>{/if}
       </p>
     {/if}
   </div>

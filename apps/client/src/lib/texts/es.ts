@@ -226,6 +226,33 @@ export const es: Texts = {
     resize: "Ancho de la fuente",
     open: "Abrir en la SEC",
     filed: (form, date) => `${form}, presentado el ${date}`,
+    written: (digits, scale) =>
+      `${digits} en el documento, en ${{ 3: "miles", 6: "millones", 9: "miles de millones" }[scale]}`,
+    trail: "Camino a este número",
+    formula: "Cómo se calcula",
+    signs: { "+": "más", "\u2212": "menos", "\u00d7": "por", "\u00f7": "entre", "=": "igual a" },
+    together: "Varias líneas juntas",
+    given: {
+      split: "Acciones nuevas por cada acción anterior",
+      mistaken_unit: "Corrección de la unidad",
+    },
+    givenWhy: {
+      split:
+        "La empresa dividió sus acciones después, así que los números anteriores se muestran para las acciones de hoy.",
+      mistaken_unit: "El reporte da este número en una unidad distinta de la que dice, y esto lo corrige.",
+    },
+    versions: "Otros reportes dan otro número:",
+    calculatedFrom: "Calculado con otros reportes",
+    notes: {
+      unproven:
+        "Las partes vienen de dos reportes, y ningún número muestra que ambos usan la misma base. El resultado puede ser incorrecto si la empresa cambió su forma de contar.",
+      without_line: (periods) =>
+        `El estado financiero no tiene esta línea en algunos periodos, así que ahí cuenta como cero: ${periods}.`,
+      left_out: (measures) =>
+        `La empresa no reporta estas líneas, así que sus montos son parte de esta: ${measures}.`,
+      quarters_differ:
+        "Los cuatro trimestres no suman este número, porque vienen de reportes con otros números.",
+    },
     places: {
       matched:
         "Este reporte no marca sus números. La aplicación encontró este número por su línea, periodo y valor.",

@@ -28,6 +28,8 @@
 
   const id = $props.id();
   let scroller = $state<HTMLElement>();
+  /** Covers the lower edge while there are more lines. */
+  let fade = $state<HTMLElement>();
   let table = $state<HTMLTableElement>();
   let block = $state<HTMLElement>();
   let labelWidth = $state(0);
@@ -95,7 +97,8 @@
     const area = scroller?.getBoundingClientRect();
     if (!cell || !area || !scroller) return;
     const top = area.top + headHeight;
-    const bottom = area.top + scroller.clientHeight;
+    // The last line before the edge is half hidden by the fade.
+    const bottom = area.top + scroller.clientHeight - (fade?.offsetHeight ?? 0);
     if (cell.top < top) scroller.scrollTop -= top - cell.top;
     else if (cell.bottom > bottom) scroller.scrollTop += cell.bottom - bottom;
     if (position.column === 0) return;
@@ -373,6 +376,7 @@
     {/if}
     {#if below}
       <div
+        bind:this={fade}
         class="pointer-events-none absolute inset-x-0 z-20 h-6 bg-linear-to-t from-surface to-transparent"
         style:bottom="{bars.bottom}px"
       ></div>

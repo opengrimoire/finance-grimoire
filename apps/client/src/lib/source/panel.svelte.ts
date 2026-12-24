@@ -21,24 +21,36 @@ export interface Checked {
   readonly focus: () => void;
 }
 
+/** A number that the user reached through another one. */
+export interface Step {
+  readonly figure: Figure;
+  /** Names the button that led here, so that the way back puts the focus on it. */
+  readonly from: string;
+}
+
 /** The number that is being checked, with its source. */
 export class SourcePanel {
   checked = $state.raw<Checked>();
   /** Follows `checked`, but waits while the user moves through several numbers. */
   figure = $state.raw<Figure>();
+  /** The way from the number of the table to the input or the version that the panel shows. */
+  path = $state.raw<readonly Step[]>([]);
   /** The source of the number could not be read. */
   isBroken = $state(false);
   /** The number that `figure` belongs to. */
   #shown = $state.raw<Checked>();
   /** The number that is being checked, as soon as its source is known. */
   readonly current: Figure | undefined = $derived.by(() => {
+    const last = this.path.at(-1);
+    if (last) return last.figure;
     if (this.checked && typeof this.checked.figure !== "function") return this.checked.figure;
     return this.#shown === this.checked ? this.figure : undefined;
   });
   /** Place in a filing that the panel shows. The one before stays until the next one is known. */
-  readonly place: Place | undefined = $derived(
-    this.figure?.state === "reported" ? this.figure.source.place : undefined,
-  );
+  readonly place: Place | undefined = $derived.by(() => {
+    const figure = this.path.at(-1)?.figure ?? this.figure;
+    return figure?.state === "reported" ? figure.source.place : undefined;
+  });
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   /** Opens the source of a number. The same number again closes it. */
@@ -48,19 +60,29 @@ export class SourcePanel {
       this.close();
       return;
     }
-    clearTimeout(this.#timer);
-    this.checked = next;
+    this.#move(next);
     this.#load(next);
   }
 
   /** Moves to another number while the panel is open. */
   follow(next: Checked): void {
     if (!this.checked) return;
-    clearTimeout(this.#timer);
-    this.checked = next;
+    this.#move(next);
     this.#timer = setTimeout(() => {
       this.#load(next);
     }, FOLLOW_DELAY);
+  }
+
+  /** Goes one level deeper, to an input or another version of the number. */
+  enter(figure: Figure, from: string): void {
+    if (this.current) this.path = [...this.path, { figure, from }];
+  }
+
+  /** Goes back until this many steps are left. Returns the step that the user leaves. */
+  back(left: number): Step | undefined {
+    const leaves = this.path[left];
+    this.path = this.path.slice(0, left);
+    return leaves;
   }
 
   /** Reads the source of the number again. */
@@ -83,9 +105,17 @@ export class SourcePanel {
 
   /** Closes the panel because its table is gone. */
   clear(): void {
-    clearTimeout(this.#timer);
-    this.checked = undefined;
+    this.#move(undefined);
     this.#show(undefined);
+  }
+
+  #move(next: Checked | undefined): void {
+    clearTimeout(this.#timer);
+    // The page of the last step stays until the next number has one.
+    const last = this.path.at(-1);
+    if (last) this.figure = last.figure;
+    this.path = [];
+    this.checked = next;
   }
 
   #show(figure: Figure | undefined): void {

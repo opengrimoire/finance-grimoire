@@ -9,6 +9,8 @@ const DASH = "\u2013";
 const DAY = 24 * 60 * 60 * 1000;
 /** More digits than any number of the core has. */
 const MOST_DECIMALS = 28;
+/** More decimals than any reported number has. A division can have many more, and nobody reads them. */
+const READABLE_DECIMALS = 6;
 
 /** What a unit measures. It decides the decimals and whether the scale of the table applies. */
 export type Measure = "money" | "per_share" | "shares" | "percent" | "ratio" | "days";
@@ -166,8 +168,19 @@ export class Format {
   /** Writes a number completely, with its unit. */
   exact(value: Decimal, unit: string): string {
     if (measureOf(unit) === "percent") return `${this.number(shift(value, 2), 2)}%`;
-    const decimals = Math.max(value.split(".")[1]?.length ?? 0, DECIMALS[measureOf(unit)]);
-    return `${this.number(value, decimals)} ${this.unit(unit)}`.trim();
+    return `${this.number(value, this.#exactDecimals(value, unit))} ${this.unit(unit)}`.trim();
+  }
+
+  /** Returns the style that writes a figure completely, without its unit. */
+  exactStyle(figure: Showable): Style {
+    if (!("value" in figure)) return { scale: 0 };
+    const isPercent = measureOf(figure.unit) === "percent";
+    return { scale: 0, decimals: isPercent ? 2 : this.#exactDecimals(figure.value, figure.unit) };
+  }
+
+  #exactDecimals(value: Decimal, unit: string): number {
+    const decimals = value.split(".")[1]?.length ?? 0;
+    return Math.max(Math.min(decimals, READABLE_DECIMALS), DECIMALS[measureOf(unit)]);
   }
 
   /** Writes a large number with words, for a sentence or an axis: "391.0 billion". */

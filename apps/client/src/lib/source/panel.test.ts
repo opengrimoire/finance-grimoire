@@ -115,3 +115,32 @@ describe("a number whose source is asked for", () => {
     log.mockRestore();
   });
 });
+
+describe("the way through the inputs", () => {
+  const input = (anchor: string): Figure => reportedExample("1", "USD", { source: sourceAt(anchor) });
+
+  it("goes deeper, and back to the button that was pressed", () => {
+    const panel = new SourcePanel();
+    panel.enter(input("f-1"), "input-0");
+    expect(panel.path).toEqual([]);
+    panel.toggle(checked("f-0"));
+    panel.enter(input("f-1"), "input-0");
+    panel.enter(input("f-2"), "input-3");
+    expect(panel.place?.anchor).toBe("f-2");
+    expect(panel.back(1)?.from).toBe("input-3");
+    expect(panel.place?.anchor).toBe("f-1");
+    expect(panel.back(0)?.from).toBe("input-0");
+    expect(panel.place?.anchor).toBe("f-0");
+  });
+
+  it("starts again with the next number, and the page stays until that one is known", () => {
+    const panel = new SourcePanel();
+    panel.toggle(checked("f-0"));
+    panel.enter(input("f-1"), "input-0");
+    panel.follow(checked("f-2"));
+    expect(panel.path).toEqual([]);
+    expect(panel.place?.anchor).toBe("f-1");
+    vi.advanceTimersByTime(FOLLOW_DELAY);
+    expect(panel.place?.anchor).toBe("f-2");
+  });
+});

@@ -83,6 +83,39 @@ export const SCREENS: readonly Screen[] = [
       await chooseIn(page, 1, 2);
     },
   },
+  {
+    name: "calculated",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page);
+      await numberCell(page, "1,027").click();
+      await page.locator('[data-step="input-1"]').waitFor();
+    },
+  },
+  {
+    name: "calculated-notes",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page, "Netflix");
+      await chooseIn(page, 0, 2);
+      await page
+        .getByRole("row", { name: /^(Other operating|Otros flujos de op)/u })
+        .getByRole("gridcell")
+        .last()
+        .click();
+      await page.locator('[data-step="input-1"]').waitFor();
+    },
+  },
+  {
+    name: "versions",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page);
+      const row = page.getByRole("row", { name: /^(Basic average|Promedio de acciones b|Acciones prom)/u });
+      await row
+        .getByRole("gridcell", { name: /with other versions|con otras versiones/u })
+        .first()
+        .click();
+      await markedNumber(page).waitFor();
+    },
+  },
   { name: "reported", open: openReported },
   {
     name: "source",
