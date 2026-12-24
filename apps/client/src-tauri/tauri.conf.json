@@ -29,6 +29,7 @@
         "img-src": "'self'",
         "font-src": "'self'",
         "connect-src": "ipc: http://ipc.localhost",
+        "frame-src": "filing: http://filing.localhost",
         "base-uri": "'none'",
         "form-action": "'none'",
         "frame-ancestors": "'none'"
@@ -40,6 +41,7 @@
         "img-src": "'self'",
         "font-src": "'self'",
         "connect-src": "ipc: http://ipc.localhost ws://localhost:1430 http://localhost:1430",
+        "frame-src": "filing: http://filing.localhost",
         "base-uri": "'none'",
         "form-action": "'none'"
       }

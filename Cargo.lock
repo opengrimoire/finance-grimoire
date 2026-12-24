@@ -894,6 +894,7 @@ version = "0.1.0"
 dependencies = [
  "jiff 1.1.1",
  "rust_decimal",
+ "serde",
 ]
 
 [[package]]
@@ -940,8 +941,14 @@ dependencies = [
 name = "finance-grimoire"
 version = "0.1.0"
 dependencies = [
+ "fg-core",
+ "fg-data",
+ "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
+ "thiserror 2.0.24",
+ "zstd",
 ]
 
 [[package]]
@@ -4274,6 +4281,7 @@ checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
 dependencies = [
  "cfg-if",
  "rustversion",
+ "serde",
  "wasm-bindgen-macro",
  "wasm-bindgen-shared",
 ]

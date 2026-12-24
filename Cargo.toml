@@ -24,7 +24,7 @@ fg-updates = { path = "crates/fg-updates" }
 
 jiff = { version = "1.1.1", default-features = false, features = ["alloc", "serde"] }
 parquet = { version = "60.2.0", default-features = false, features = ["zstd"] }
-rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std", "serde"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0.24"

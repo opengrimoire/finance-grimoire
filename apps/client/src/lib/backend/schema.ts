@@ -1,0 +1,84 @@
+/** Reads a value of unknown shape, or throws a {@link SchemaError}. */
+export type Schema<T> = (value: unknown, path: string) => T;
+
+/** The type that a schema returns. */
+export type Infer<S> = S extends Schema<infer T> ? T : never;
+
+/** An answer of the core does not have the shape that the interface expects. */
+export class SchemaError extends Error {
+  override readonly name = "SchemaError";
+
+  constructor(path: string, expected: string) {
+    super(`${path || "the answer"} is not ${expected}`);
+  }
+}
+
+export const string: Schema<string> = (value, path) => {
+  if (typeof value !== "string") throw new SchemaError(path, "a text");
+  return value;
+};
+
+export const integer: Schema<number> = (value, path) => {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new SchemaError(path, "an integer");
+  return value;
+};
+
+/** A text of a certain form, for example a date. */
+export function text(pattern: RegExp, expected: string): Schema<string> {
+  return (value, path) => {
+    const read = string(value, path);
+    if (!pattern.test(read)) throw new SchemaError(path, expected);
+    return read;
+  };
+}
+
+/** One of a few fixed words. */
+export function oneOf<const T extends string>(...words: readonly T[]): Schema<T> {
+  return (value, path) => {
+    const found = words.find((word) => word === value);
+    if (found === undefined) throw new SchemaError(path, words.join(" or "));
+    return found;
+  };
+}
+
+export function nullable<T>(schema: Schema<T>): Schema<T | null> {
+  return (value, path) => (value === null ? null : schema(value, path));
+}
+
+export function array<T>(schema: Schema<T>): Schema<readonly T[]> {
+  return (value, path) => {
+    if (!Array.isArray(value)) throw new SchemaError(path, "a list");
+    return value.map((item: unknown, index) => schema(item, `${path}[${String(index)}]`));
+  };
+}
+
+type Fields = Readonly<Record<string, Schema<unknown>>>;
+type Shape<F extends Fields> = { readonly [K in keyof F]: Infer<F[K]> };
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** An object with exactly these fields. A field that nobody described is an error too. */
+export function object<F extends Fields>(fields: F): Schema<Shape<F>> {
+  return (value, path) => {
+    if (!isRecord(value)) throw new SchemaError(path, "an object");
+    const unknown = Object.keys(value).find((key) => !Object.hasOwn(fields, key));
+    if (unknown !== undefined) throw new SchemaError(`${path}.${unknown}`, "a known field");
+    const read = Object.entries(fields).map(([key, schema]) => [key, schema(value[key], `${path}.${key}`)]);
+    return Object.fromEntries(read) as Shape<F>;
+  };
+}
+
+/** One of several objects. The field `tag` tells which one. */
+export function variant<V extends Readonly<Record<string, Schema<unknown>>>>(
+  tag: string,
+  variants: V,
+): Schema<Infer<V[keyof V]>> {
+  return (value, path) => {
+    const name = isRecord(value) ? value[tag] : undefined;
+    const schema = typeof name === "string" && Object.hasOwn(variants, name) ? variants[name] : undefined;
+    if (!schema) throw new SchemaError(`${path}.${tag}`, Object.keys(variants).join(" or "));
+    return schema(value, path) as Infer<V[keyof V]>;
+  };
+}

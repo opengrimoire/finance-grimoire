@@ -1,7 +1,7 @@
 //! The folder of one company on the device.
 
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -91,6 +91,18 @@ impl CompanyFolder {
     #[must_use]
     pub fn filings(&self) -> PathBuf {
         self.0.join("filings.json")
+    }
+
+    /// Reads the list of filings, with the newest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file is missing or has another shape than expected.
+    pub fn read_filings(&self) -> Result<Vec<Filing>, io::Error> {
+        let mut filings: Vec<Filing> =
+            serde_json::from_reader(BufReader::new(File::open(self.filings())?))?;
+        filings.sort_by(|a, b| (b.filed, &b.accession).cmp(&(a.filed, &a.accession)));
+        Ok(filings)
     }
 
     /// Returns the compressed page of one document.

@@ -15,7 +15,15 @@ name = "finance_grimoire_lib"
 tauri-build.workspace = true
 
 [dependencies]
+fg-core.workspace = true
+fg-data.workspace = true
+serde.workspace = true
 tauri.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+zstd.workspace = true
 
 [lints]
 workspace = true

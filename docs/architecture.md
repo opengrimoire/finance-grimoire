@@ -115,6 +115,8 @@ Never highlight a guess.
 
 The page of a filing is untrusted, even when it is signed. The maintainer tool converts the marked numbers to plain elements and then cleans the page with an allow list. The app serves the page through its own protocol, in a frame with an empty `sandbox` attribute and a policy without scripts or network.
 
+The address of the page ends with the identifier of the number, and a style marks that element. The viewer loads the page first and moves to the number after the page was painted. WebKitGTK leaves a large page blank if both happen at once.
+
 ## Data between devices
 
 **Decided:**
