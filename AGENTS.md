@@ -108,14 +108,16 @@ The repository started as school and university work. That code is only in the G
 
 ## Commands
 
-Run `pnpm install` and `pnpm run setup` once. The setup installs the Python packages and a Git hook that checks commit messages.
+Run `pnpm install` and `pnpm run setup` once. The setup installs the Python packages, a browser for tests and a Git hook that checks commit messages.
 
 | Command | What it does |
 | --- | --- |
 | `pnpm run app` | Starts the app for development |
 | `pnpm run validate` | Runs every check: format, repository rules, lint, types, tests, builds, licenses and audits |
 | `pnpm run format` | Formats Rust, TypeScript, Svelte and Python |
-| `pnpm run test` | Runs all tests. `test:rust`, `test:web` and `test:pipeline` run one part. |
+| `pnpm run test` | Runs all tests. `test:rust`, `test:web`, `test:browser` and `test:pipeline` run one part. |
+| `pnpm run shots` | Saves screenshots of the interface with fixture data, by screen, width, theme and language, in `~/.cache/finance-grimoire/shots` |
+| `pnpm run shots:app` | Saves one screenshot of the real app on a virtual display |
 | `pnpm run check:rules` | Finds colors outside the token file, native controls, texts outside the catalogs and wrong commit messages |
 
 `validate` needs only small fixtures, so it also runs in CI. Put an exception to an audit in `.cargo/audit.toml` with its date and reason. An advisory with a fix is never ignored.

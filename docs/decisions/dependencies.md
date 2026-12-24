@@ -19,7 +19,7 @@ Protections that stay on: no install scripts, binary wheels only for Python, loc
 | `vite`, `@sveltejs/vite-plugin-svelte`, `@tailwindcss/vite`, `@tauri-apps/cli` | MIT, Apache-2.0 | Build tools of the parts above |
 | `typescript`, `svelte-check`, `@types/node` | Apache-2.0, MIT | Type checks |
 | `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals`, `prettier`, `prettier-plugin-svelte` | MIT | Lint and format |
-| `vitest`, `jsdom` | MIT | Tests |
+| `vitest`, `jsdom`, `@playwright/test` (Apache-2.0), `axe-core` (MPL-2.0) | MIT | Tests, screenshots and accessibility checks |
 
 ## Data pipeline, never shipped
 
