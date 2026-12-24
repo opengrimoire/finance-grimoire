@@ -15,6 +15,10 @@ package = false
 no-build = true
 exclude-newer = "3 days"
 
+[tool.uv.audit]
+# 2026-12-24. Pillow comes with Arelle. The flaw is in ImageMath, which nothing here calls.
+ignore-until-fixed = ["GHSA-rr9w-vmjp-9cg9"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
