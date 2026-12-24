@@ -97,3 +97,18 @@ test("with large text in a small window, a number and the list of filings stay i
   await expect(filing).toBeInViewport({ ratio: 0.9 });
   expect((await filing.boundingBox())?.height).toBeGreaterThan(400);
 });
+
+test("in a usual window, only the table and the list scroll, not the page around them", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 560 });
+  await openCompany(page);
+  const left = () =>
+    page
+      .getByRole("tabpanel")
+      .evaluate(({ parentElement: page }) => (page?.scrollHeight ?? 0) - (page?.clientHeight ?? 0));
+  expect(await left()).toBe(0);
+  await openWords(page, "Apple");
+  expect(await left()).toBe(0);
+  await page.getByRole("tab", { name: "Filings" }).click();
+  await expect(page.getByRole("table")).toBeVisible();
+  expect(await left()).toBe(0);
+});

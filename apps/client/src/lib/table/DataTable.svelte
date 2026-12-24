@@ -276,7 +276,7 @@
   <div class="relative flex min-h-0 w-fit max-w-full flex-col">
     <div
       bind:this={scroller}
-      class="min-h-0 snap-x snap-mandatory overflow-auto overscroll-x-contain pb-4"
+      class="relative min-h-0 snap-x snap-mandatory overflow-auto overscroll-x-contain pb-4"
       style:scroll-padding-left="{labelWidth}px"
       {onscroll}
     >
