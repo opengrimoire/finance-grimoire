@@ -28,6 +28,7 @@ export function buildSteps({ companies, renew }: BuildOptions, folder: string): 
     pipeline("run.py", "download", ...companies),
     pipeline("run.py", "extract", ...companies),
     pipeline("run.py", "reference", ...companies),
+    pipeline("run.py", "prices", ...companies),
     publish("compare", RULES, source, ...companies),
     publish("pack", ...(renew ? ["--renew"] : []), RULES, source, published, ...companies),
   ];

@@ -8,6 +8,8 @@ from fg_pipeline.accuracy import measure_company
 from fg_pipeline.companies import load_companies, select
 from fg_pipeline.config import load_config
 from fg_pipeline.edgar import Archive
+from fg_pipeline.market import load_market
+from fg_pipeline.prices import load_splits, write_prices
 from fg_pipeline.reference import write_reference
 from fg_pipeline.run import download, extract, extract_one
 from fg_pipeline.web import Client
@@ -32,6 +34,7 @@ def main(arguments: list[str]) -> int:
         ("download", "check the companies against the SEC and download their reports"),
         ("extract", "turn the downloaded reports into Parquet files"),
         ("reference", "download the numbers that the SEC read from the same reports"),
+        ("prices", "download the price files of the SEC and write the prices of the companies"),
         ("accuracy", "measure how often the numbers of older reports get the right place"),
         ("folder", "print the folder of the data"),
     ):
@@ -56,6 +59,10 @@ def main(arguments: list[str]) -> int:
     if options.command == "reference":
         for company in companies:
             print(write_reference(config, archive, company))
+        return 0
+    if options.command == "prices":
+        for note in write_prices(config, client, load_market(), load_splits(), companies):
+            print(note)
         return 0
     if options.command == "accuracy":
         for company in companies:

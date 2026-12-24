@@ -26,6 +26,8 @@ min_free_gigabytes = 20
 archives = "https://www.sec.gov/Archives/edgar/data"
 submissions = "https://data.sec.gov/submissions"
 company_facts = "https://data.sec.gov/api/xbrl/companyfacts"
+fails = "https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data"
+holdings = "https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets"
 
 [extract]
 # One report can need 2 GB of memory.

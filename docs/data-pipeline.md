@@ -15,6 +15,7 @@ The command runs these steps, and each one stops the build when something is wro
 | `download` | Checks each company against the SEC, and downloads the original filings that are missing. |
 | `extract` | Reads each new filing with Arelle, and writes the facts, the lines of the statements and the places of the numbers. |
 | `reference` | Downloads the numbers that the SEC itself read from the same filings. Only the next step uses them. |
+| `prices` | Downloads the price files of the SEC that are missing, and writes the closing prices of each company. It prints one line about each share, and every change that a person must look at. |
 | `compare` | Compares our numbers with those of the SEC, each total with its lines, and each year with its quarters. Amounts for each share only need to be close, because the number of shares changes. |
 | `pack` | Cleans the pages of the new filings, and writes them with their numbers as a new batch. |
 
@@ -29,7 +30,7 @@ The build does not upload anything. [Publishing](publishing.md) explains how to 
 
 | Folder | Content |
 | --- | --- |
-| `sec/` | Original filings, unchanged. All other folders can be built again from them. |
+| `sec/` | Original filings and price files, unchanged. All other folders can be built again from them. |
 | `reports/` | Result of each filing |
 | `companies/<company>/` | All filings of one company together |
 | `published/` | The files for the users: one folder for each batch, and `list/` with the catalog and the rules |
@@ -46,6 +47,18 @@ Run the build. The new filing goes into a new batch, and old files stay as they 
 3. Only if our number is right, write the reason in `data/differences.toml` with a link to the filing.
 
 A share split needs an entry in `data/splits.toml`.
+
+## Prices
+
+Each row of a [fails-to-deliver file](https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data) has the closing price of the trading day before its settlement day. The `prices` step finds that day with the calendar of the New York exchanges. Prices are not adjusted for splits.
+
+The step stops when it cannot be sure of a price:
+
+- **A new identifier or symbol.** A share of ours has another CUSIP, for example after a merger. Read the notice of the company, and then add the CUSIP to `data/market.toml`. Some files use a symbol of their own for a few days. Add such a symbol there as a placeholder.
+- **Equal prices on two days.** Nearly all shares have the same price as the day before, so the exchanges were closed on a day that the calendar does not know. Add the day to `data/market.toml`.
+- **A split that the prices do not show.** Check the day and the ratio in `data/splits.toml`.
+
+The step also lists changes of more than 40%, and changes that the next price takes back. Look at each one, for example in the filing of the next quarter. Large falls are often real, so the step never removes a price for that reason. On the first day of a split, the files often still have the price of an old share. The step leaves out that one price and says so.
 
 ## When the pipeline improves
 
@@ -82,6 +95,7 @@ cargo run --release -p fg-publish -- compare data $data aapl
 | `data/companies.toml` | Companies, their identifiers at the SEC and their classes of shares |
 | `data/measures.toml` | Lines of the statements, their tags and formulas, and the exceptions of single companies |
 | `data/splits.toml` | Share splits |
+| `data/market.toml` | Identifiers of the shares in the price files, and the days on which the exchanges were closed outside their usual holidays |
 | `data/differences.toml` | Reasons for the differences that are right |
 
 Each exception, split and reason has a link to a filing that proves it.

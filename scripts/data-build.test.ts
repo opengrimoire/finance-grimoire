@@ -10,8 +10,8 @@ function names(args: string[]): string[] {
 test("the comparison comes before the pack", () => {
   const steps = names([]);
   const position = (word: string) => steps.findIndex((step) => step.includes(` ${word}`));
-  const order = ["download", "extract", "reference", "compare", "pack"].map(position);
-  expect(order).toEqual([0, 1, 2, 3, 4]);
+  const order = ["download", "extract", "reference", "prices", "compare", "pack"].map(position);
+  expect(order).toEqual([0, 1, 2, 3, 4, 5]);
 });
 
 test("every step gets the chosen companies", () => {

@@ -54,6 +54,10 @@ class Config:
         Address of the lists of filings.
     company_facts_url : str
         Address of the numbers that the SEC read from the filings.
+    fails_url : str
+        Address of the page with the fails-to-deliver files.
+    holdings_url : str
+        Address of the page with the data sets of Form 13F.
     workers : int
         Reports that are extracted at the same time.
     """
@@ -64,6 +68,8 @@ class Config:
     archives_url: str
     submissions_url: str
     company_facts_url: str
+    fails_url: str
+    holdings_url: str
     workers: int
 
 
@@ -96,5 +102,7 @@ def load_config(path: Path = CONFIG_FILE) -> Config:
         archives_url=raw["sec"]["archives"],
         submissions_url=raw["sec"]["submissions"],
         company_facts_url=raw["sec"]["company_facts"],
+        fails_url=raw["sec"]["fails"],
+        holdings_url=raw["sec"]["holdings"],
         workers=int(raw["extract"]["workers"]),
     )
