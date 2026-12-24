@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::files::is_device;
+
 /// Largest page that the app opens. A compressed file can claim any size, so it needs a limit.
 const MAX_PAGE_BYTES: u64 = 128 * 1024 * 1024;
 const VIEWER_STYLE: &str = include_str!("viewer_style.css");
@@ -169,6 +171,7 @@ fn is_accession(name: &str) -> bool {
 fn is_file_name(name: &str) -> bool {
     !name.starts_with('.')
         && !name.is_empty()
+        && !is_device(name)
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
@@ -201,6 +204,7 @@ mod tests {
             (ACCESSION, ".hidden"),
             (ACCESSION, "a.htm:stream"),
             (ACCESSION, "/etc/passwd"),
+            (ACCESSION, "aux.htm"),
         ] {
             assert!(
                 matches!(folder.page(accession, document), Err(PageError::Name)),

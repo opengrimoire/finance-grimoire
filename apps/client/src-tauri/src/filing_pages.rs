@@ -67,6 +67,22 @@ mod tests {
     const ACCESSION: &str = "0000320193-26-000026";
 
     #[test]
+    fn the_policy_allows_nothing_but_styles() {
+        let mut parts: Vec<&str> = POLICY.split(';').map(str::trim).collect();
+        parts.sort_unstable();
+        assert_eq!(
+            parts,
+            [
+                "base-uri 'none'",
+                "default-src 'none'",
+                "form-action 'none'",
+                "sandbox",
+                "style-src 'unsafe-inline'",
+            ]
+        );
+    }
+
+    #[test]
     fn only_pages_of_filings_are_served() {
         let folder = std::env::temp_dir().join(format!("fg-pages-{}", std::process::id()));
         let pages = folder.join("aapl/pages").join(ACCESSION);

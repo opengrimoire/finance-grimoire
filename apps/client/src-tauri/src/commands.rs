@@ -184,6 +184,29 @@ mod tests {
         assert!(marked > 400, "{marked}");
     }
 
+    /// Apple shows this line without a number. Every other empty place would be a lost number.
+    #[test]
+    fn only_a_line_without_numbers_is_empty() {
+        let library = library();
+        for statement in Statement::ALL {
+            for shown in read_statements(&library, "aapl", statement).expect("a statement") {
+                assert!(!shown.periods.is_empty() && shown.periods.len() <= 3);
+                for row in shown.rows {
+                    let empty = row
+                        .figures
+                        .iter()
+                        .any(|figure| matches!(figure, Figure::Missing { .. }));
+                    assert!(
+                        !empty || row.label == "Commitments and contingencies",
+                        "{} {}",
+                        shown.filing.accession,
+                        row.label
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn an_unknown_company_has_a_clear_error() {
         for company in ["none", "../aapl"] {

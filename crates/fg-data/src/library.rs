@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::{fs, io};
 
 use crate::company::CompanyFolder;
+use crate::files::is_device;
 
 /// The folder with one folder for each company.
 #[derive(Clone, Debug)]
@@ -52,7 +53,8 @@ impl Library {
 
 /// Tells whether a text is an identifier, such as `aapl` or `brk-b`.
 fn is_id(text: &str) -> bool {
-    text.starts_with(|first: char| first.is_ascii_lowercase())
+    !is_device(text)
+        && text.starts_with(|first: char| first.is_ascii_lowercase())
         && text
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
@@ -67,7 +69,9 @@ mod tests {
         let library = Library::new("data");
         let company = library.company("brk-b").expect("a valid identifier");
         assert_eq!(company.path(), PathBuf::from("data").join("brk-b"));
-        for id in ["", "..", "a/b", "a\\b", "AAPL", "/etc", "-a", "a.b", "a:b"] {
+        for id in [
+            "", "..", "a/b", "a\\b", "AAPL", "/etc", "-a", "a.b", "a:b", "nul",
+        ] {
             assert!(library.company(id).is_none(), "{id}");
         }
     }

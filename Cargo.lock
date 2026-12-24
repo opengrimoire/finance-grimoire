@@ -918,6 +918,7 @@ dependencies = [
  "ammonia",
  "fg-core",
  "fg-data",
+ "rust_decimal",
  "serde",
  "serde_json",
  "thiserror 2.0.24",

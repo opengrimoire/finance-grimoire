@@ -28,14 +28,16 @@
           <thead>
             <tr>
               <td></td>
-              {#each periods as period (period.end)}<th scope="col">{period.end}</th>{/each}
+              {#each periods as period (JSON.stringify(period))}<th scope="col">
+                  {period.end}
+                </th>{/each}
             </tr>
           </thead>
           <tbody>
             {#each rows as { label, figures }, index (index)}
               <tr>
                 <th scope="row">{label}</th>
-                {#each figures as figure (figure.period.end)}
+                {#each figures as figure (JSON.stringify(figure.period))}
                   <td>
                     {#if figure.state === "reported"}
                       <button

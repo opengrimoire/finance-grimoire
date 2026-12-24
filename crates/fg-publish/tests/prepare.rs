@@ -10,6 +10,7 @@ use fg_publish::prepare::{PrepareError, prepare_company};
 use serde_json::{Value, json};
 
 /// Writes a page in which each known place of the document exists. A cell stands at its exact byte.
+/// Dashes fit every number, because a page can also write one in words.
 fn original(anchors: &[String]) -> String {
     let mut offsets: Vec<usize> = anchors
         .iter()
@@ -19,12 +20,12 @@ fn original(anchors: &[String]) -> String {
     let mut page = String::from("<html><body><table><tr>");
     for offset in offsets {
         page.push_str(&" ".repeat(offset - page.len()));
-        page.push_str("<td>1</td>");
+        page.push_str("<td>-</td>");
     }
     page.push_str("</tr></table>");
     for anchor in anchors.iter().filter(|anchor| !anchor.starts_with('o')) {
         page.push_str(&format!(
-            "<ix:nonFraction id=\"{anchor}\">1</ix:nonFraction>"
+            "<ix:nonFraction id=\"{anchor}\">-</ix:nonFraction>"
         ));
     }
     page + "</body></html>"
@@ -122,6 +123,18 @@ fn a_number_without_its_element_stops_the_work() {
         "{error}"
     );
     assert!(!target.facts().exists(), "the facts come last");
+}
+
+#[test]
+fn another_number_at_a_place_stops_the_work() {
+    let folder = empty_folder("other");
+    let source = company(&folder, |page| page.replace("<td>-", "<td>7"));
+    let error = prepare_company(&source, &CompanyFolder::new(folder.join("target")))
+        .expect_err("another number");
+    assert!(
+        matches!(&error, PrepareError::OtherNumber { shown, .. } if shown == "7"),
+        "{error}"
+    );
 }
 
 #[test]

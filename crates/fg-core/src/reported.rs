@@ -1,10 +1,11 @@
 //! A statement as the company wrote it: its own lines, in its own order.
 
-use std::collections::BTreeSet;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use crate::fact::{Fact, FilingKey, Line, Statement};
+use crate::fact::{Fact, FilingKey, Line, PlaceKind, Statement};
 use crate::figure::{Figure, Missing};
 use crate::period::Period;
 
@@ -52,11 +53,25 @@ pub fn reported_statement(
     lines.sort_by(|a, b| (&a.role, a.position).cmp(&(&b.role, b.position)));
     let first = *lines.first()?;
     lines.retain(|line| line.role == first.role);
-    let facts: Vec<&Fact> = facts
+    // The lines say what belongs to the statement. The place of a number can be elsewhere or unknown.
+    let tags: BTreeSet<(&str, &str)> = lines
         .iter()
-        .filter(|fact| fact.filing.accession == accession && fact.statement == Some(statement))
+        .filter(|line| !line.heading)
+        .map(|line| (line.namespace.as_str(), line.tag.as_str()))
         .collect();
-    let periods = columns(&facts);
+    let mut facts: Vec<&Fact> = facts
+        .iter()
+        .filter(|fact| {
+            fact.filing.accession == accession
+                && tags.contains(&(fact.namespace.as_str(), fact.tag.as_str()))
+        })
+        .collect();
+    // A note can repeat a number of the statement, sometimes rounded. The one in the statement goes first.
+    facts.sort_by_key(|fact| {
+        let digits = fact.decimals.unwrap_or(i32::MAX);
+        (fact.statement != Some(statement), Reverse(digits))
+    });
+    let periods = columns(&facts, statement);
     let table = Table {
         members: members(&lines),
         facts,
@@ -149,16 +164,36 @@ impl Table<'_> {
 
 /// Lists the periods of a statement. A range wins over a moment, because a cash flow statement also
 /// has balances.
-fn columns(facts: &[&Fact]) -> Vec<Period> {
-    let all: BTreeSet<Period> = facts
+fn columns(facts: &[&Fact], statement: Statement) -> Vec<Period> {
+    let whole: Vec<&Fact> = facts
         .iter()
+        .copied()
         .filter(|fact| fact.dimensions.is_empty() && fact.value.is_some())
-        .map(|fact| Period::of(fact))
         .collect();
-    let ranges = all.iter().any(|period| period.start.is_some());
-    all.into_iter()
+    let ranges = whole.iter().any(|fact| fact.period_start.is_some());
+    let mut tags: BTreeMap<Period, BTreeSet<&str>> = BTreeMap::new();
+    let mut shown = BTreeSet::new();
+    for fact in whole {
+        let period = Period::of(fact);
+        if period.start.is_some() == ranges {
+            tags.entry(period).or_default().insert(&fact.tag);
+            if fact.statement == Some(statement) {
+                shown.insert(period);
+            }
+        }
+    }
+    // A document that marks its numbers says which periods its statement shows. In an older one some
+    // columns may have no known place. They have most lines, while a period of a note has only a few.
+    let marked = facts
+        .iter()
+        .any(|fact| fact.place.kind == PlaceKind::Inline);
+    let most = tags.values().map(BTreeSet::len).max().unwrap_or(0);
+    tags.into_iter()
         .rev()
-        .filter(|period| period.start.is_some() == ranges)
+        .filter(|(period, tags)| {
+            shown.contains(period) || ((!marked || shown.is_empty()) && tags.len() * 2 >= most)
+        })
+        .map(|(period, _)| period)
         .collect()
 }
 
@@ -322,6 +357,50 @@ mod tests {
         assert_eq!(
             reported_statement(&facts, &lines, FILING, Statement::Income),
             None
+        );
+    }
+
+    #[test]
+    fn a_number_without_a_known_cell_is_still_in_its_statement() {
+        let year = |year| (Some(date(year, 1, 1)), date(year, 12, 31));
+        let old = |tag, period: (Option<Date>, Date), value, statement| {
+            let mut fact = fact(tag, period.0, period.1, value, "");
+            fact.statement = statement;
+            fact.place.kind = PlaceKind::Statement;
+            fact
+        };
+        let mut rounded = old("Sales", year(2016), 1000, None);
+        rounded.decimals = Some(-9);
+        let cash = Some(Statement::CashFlow);
+        let facts = [
+            rounded,
+            old("Sales", year(2016), 1003, None),
+            old("Income", year(2016), 5, Some(Statement::Income)),
+            old("Paid", year(2016), 4, cash),
+            old("Sales", year(2015), 900, None),
+            old("Income", year(2015), 3, None),
+            old(
+                "Income",
+                (Some(date(2016, 10, 1)), date(2016, 12, 31)),
+                1,
+                None,
+            ),
+        ];
+        let lines = ["Sales", "Income", "Paid"]
+            .iter()
+            .zip(0..)
+            .map(|(tag, position)| line(position, 0, tag, tag, false))
+            .collect::<Vec<_>>();
+        let shown =
+            reported_statement(&facts, &lines, FILING, Statement::CashFlow).expect("a statement");
+        let rows: Vec<_> = shown.rows.iter().map(values).collect();
+        assert_eq!(
+            rows,
+            [
+                vec![Some(1003), Some(900)],
+                vec![Some(5), Some(3)],
+                vec![Some(4), None],
+            ]
         );
     }
 

@@ -222,7 +222,7 @@ pub fn clean_page(source: &[u8], anchors: &BTreeSet<String>) -> Result<String, P
         text,
         anchors,
         offsets,
-        xhtml: text.trim_start().starts_with("<?xml"),
+        xhtml: is_xhtml(text),
     };
     let (body, standards) = rewrite.run();
     let (body, placed) = sanitize(&body);
@@ -240,6 +240,17 @@ pub fn clean_page(source: &[u8], anchors: &BTreeSet<String>) -> Result<String, P
         "{doctype}<html lang=\"en\"><head><meta charset=\"utf-8\"><title>SEC filing</title></head>\
          <body>{body}</body></html>\n"
     ))
+}
+
+/// Tells whether a document has the rules of XML, in which `<div/>` is a complete element. Marked
+/// numbers exist only in such documents, and some of them start without an XML declaration.
+fn is_xhtml(text: &str) -> bool {
+    let start = text.trim_start_matches('\u{feff}').trim_start();
+    let root = text
+        .match_indices('<')
+        .filter_map(|(at, _)| Tag::read(&text[at..]))
+        .next();
+    start.starts_with("<?xml") || root.is_some_and(|root| root.attributes.contains("xmlns:ix"))
 }
 
 /// Reads the anchors of an older report. They exist only in files without inline facts.
@@ -467,7 +478,13 @@ fn write_image(out: &mut String, tag: &Tag<'_>) {
         "Image".to_owned()
     };
     let label = label.replace('<', "&lt;");
-    let style = tag.attribute("style").unwrap_or_default().replace('"', "'");
+    let mut style = tag.attribute("style").unwrap_or_default().replace('"', "'");
+    for name in ["width", "height"] {
+        let size = tag.attribute(name).unwrap_or_default();
+        if !size.is_empty() && size.bytes().all(|byte| byte.is_ascii_digit()) {
+            style = format!("{name}:{size}px;{style}");
+        }
+    }
     out.push_str(&format!(
         "<span class=\"{IMAGE_CLASS}\" style=\"{style}\">{label}</span>"
     ));
@@ -517,7 +534,7 @@ fn sanitize(body: &str) -> (String, HashMap<String, usize>) {
 /// Removes every declaration with a value that could do more than set a size, a color or a font.
 fn safe_style(style: &str) -> String {
     let safe = |value: &str| {
-        let plain = |c: char| c.is_alphanumeric() || " \t\r\n#%.,-+'\"!()".contains(c);
+        let plain = |c: char| c.is_alphanumeric() || " \t\r\n#%.,-+/'\"!()".contains(c);
         let calls = value.match_indices('(').all(|(at, _)| {
             let before = value[..at].to_ascii_lowercase();
             before.ends_with("rgb") || before.ends_with("rgba")
@@ -702,5 +719,24 @@ mod tests {
             clean_page(b"\xff", &BTreeSet::new()),
             Err(PageError::Encoding)
         );
+    }
+
+    #[test]
+    fn an_image_leaves_a_box_of_its_size() {
+        let clean = body(
+            r#"<img src="g1.jpg" width="80" height="4;x" style="float:left"><p style="font:8pt/10pt serif">1</p>"#,
+            &[],
+        );
+        assert!(clean.contains("width:80px;float:left\">Image<"), "{clean}");
+        assert!(clean.contains("font:8pt / 10pt serif"), "{clean}");
+    }
+
+    #[test]
+    fn marked_documents_follow_the_rules_of_xml() {
+        let root = r#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"><body>"#;
+        for start in ["", "<?xml version=\"1.0\"?>\n", "\u{feff}<!-- a > b -->\n"] {
+            let clean = body(&format!("{start}{root}<div/><p>1</p></body></html>"), &[]);
+            assert!(clean.ends_with("<div></div><p>1</p>"), "{clean}");
+        }
     }
 }
