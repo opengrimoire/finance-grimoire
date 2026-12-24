@@ -307,6 +307,19 @@ export const en = {
     notRemoved: (company: string): string =>
       `The app could not delete all the data of ${company}. Another program may be using it.`,
     notKept: "Your choices cannot be stored. They work until you close the app.",
+    source: "Data source",
+    noSource: "This build has no data source, so it cannot download companies.",
+    /** Says which servers the app talks to. */
+    contacts: (hosts: readonly string[]): string =>
+      `To get data, the app contacts only ${new Intl.ListFormat("en").format(hosts)}. They see the network address of this device and which files it downloads, and nothing else about you.`,
+    about: "About",
+    version: (version: string): string => `Finance Grimoire ${version}`,
+    advice: "Finance Grimoire gives data and explanations, not investment advice.",
+    credit:
+      "The numbers come from the filings that companies send to the U.S. Securities and Exchange Commission (SEC). The SEC does not take part in this app.",
+    license: "The app is free software under the GNU Affero General Public License, version 3.",
+    licenses: "Licenses",
+    noLicenses: "The licenses cannot be read.",
   },
   keys: {
     title: "Keyboard shortcuts",

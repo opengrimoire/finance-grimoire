@@ -1,4 +1,5 @@
 import type {
+  About,
   CompanyStatus,
   Figure,
   FigureKey,
@@ -57,6 +58,8 @@ export interface Backend {
   /** Finds the sections of a document in its table of contents. Not every document has one. */
   pageSections(company: string, accession: string, document: string): Promise<readonly Section[]>;
   preferences(): Promise<Preferences>;
+  /** Tells the version of the app and where its data comes from. */
+  about(): Promise<About>;
   saveSetting(setting: Setting): Promise<void>;
   /** Shows the window. It is hidden until the interface has the right colors and texts. */
   showWindow(): Promise<void>;

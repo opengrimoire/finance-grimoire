@@ -119,6 +119,23 @@ impl Source {
         self.test
     }
 
+    /// Returns the address of the page with the signed list.
+    #[must_use]
+    pub fn page(&self) -> &Url {
+        &self.addresses.page
+    }
+
+    /// Returns the hosts that the app asks for data. A host can send a file from another address.
+    #[must_use]
+    pub fn hosts(&self) -> Vec<&str> {
+        let mut hosts: Vec<&str> = [&self.addresses.page, &self.addresses.releases]
+            .into_iter()
+            .filter_map(Url::host_str)
+            .collect();
+        hosts.dedup();
+        hosts
+    }
+
     /// Returns the folder with the signatures.
     ///
     /// # Errors

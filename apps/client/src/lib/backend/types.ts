@@ -297,6 +297,18 @@ const preferences = object({
   kept: boolean,
 });
 
+const about = object({
+  version: string,
+  /** Nothing for a build that cannot download anything. */
+  source: nullable(
+    object({
+      address: string,
+      /** Hosts that the app asks for data. */
+      hosts: array(string),
+    }),
+  ),
+});
+
 /** One choice of the user. */
 export type Setting =
   | { readonly name: "theme"; readonly value: Theme }
@@ -316,10 +328,12 @@ export const ANSWERS = {
   statement: standardStatement,
   figure: nullable(figure),
   preferences,
+  about,
 };
 
 export type CompanyStatus = Infer<typeof companyStatus>;
 export type ListState = Infer<typeof listState>;
+export type About = Infer<typeof about>;
 export type Preferences = Infer<typeof preferences>;
 export type Period = Infer<typeof period>;
 export type Place = Infer<typeof place>;

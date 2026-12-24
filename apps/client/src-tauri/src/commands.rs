@@ -12,6 +12,7 @@ use fg_data::library::Library;
 use fg_data::sections::Section;
 use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
 use fg_updates::downloads::{CompanyStatus, Downloads};
+use fg_updates::source::Source;
 use fg_updates::updates::{ListState, Problem};
 use serde::Serialize;
 use tauri::ipc::Channel;
@@ -109,6 +110,41 @@ pub async fn preferences(data: State<'_, UserData>) -> Result<Preferences, Comma
         panel_share: settings.panel_share,
         kept: data.is_kept(),
     })
+}
+
+/// What the settings say about the app.
+#[derive(Clone, Debug, Serialize)]
+pub struct About {
+    version: String,
+    /// Nothing for a build without a trusted root, which cannot download anything.
+    source: Option<DataSource>,
+}
+
+/// Where the data comes from.
+#[derive(Clone, Debug, Serialize)]
+struct DataSource {
+    address: String,
+    hosts: Vec<String>,
+}
+
+impl About {
+    /// Describes a version of the app and its data source.
+    #[must_use]
+    pub fn new(version: String, source: Option<&Source>) -> Self {
+        Self {
+            version,
+            source: source.map(|source| DataSource {
+                address: source.page().to_string(),
+                hosts: source.hosts().into_iter().map(str::to_owned).collect(),
+            }),
+        }
+    }
+}
+
+/// Returns the version of the app and the address of its data.
+#[tauri::command]
+pub fn about(about: State<'_, About>) -> About {
+    about.inner().clone()
 }
 
 /// Stores one choice of the user. A new theme also changes the title bar.

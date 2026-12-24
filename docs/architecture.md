@@ -68,6 +68,8 @@ The place of a number has one of four kinds:
 
 Never highlight a guess.
 
+The data and the page can disagree about a sign. A few companies give a cost without a sign in their data and print it in parentheses. "As reported" keeps the sign of the data, and `pnpm run check:data` counts these numbers.
+
 ## Storage
 
 **Decided:**
@@ -163,6 +165,15 @@ A filing can have 9 MB, and an engine needs seconds to lay it out. The window do
 - The two documents that were read last stay in memory.
 
 The sections of a filing come from its own table of contents (`crates/fg-data/src/sections.rs`), in the words of the company. The app does not guess sections from titles. About one filing in 15 has no table of contents with links, so it opens without a list of sections.
+
+## Licenses and hosts in the app
+
+The settings show the version, the address of the data source, every host that the app contacts and the licenses of every package that ships.
+
+- `apps/client/vite.licenses.ts` collects the licenses when the interface is built. It reads the crates that are linked into the app for the target system, and the npm packages in `dependencies`. So a package that ships belongs in `dependencies`, and a build tool belongs in `devDependencies`.
+- The texts are in a separate file that loads only when the user opens the list.
+- A few crates have no license file. The app shows the name of their license and their address.
+- The hosts come from the settings of the data source (`Source::hosts`), so the sentence cannot differ from what the app does.
 
 ## Data between devices
 

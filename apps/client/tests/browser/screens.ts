@@ -171,6 +171,14 @@ export const SCREENS: readonly Screen[] = [
   },
   { name: "settings", open: openSettings },
   {
+    name: "licenses",
+    open: async (page: Page): Promise<void> => {
+      await openSettings(page);
+      await page.getByRole("button", { name: /^(Licenses|Licencias)/u }).click();
+      await page.getByRole("button", { name: /^svelte /u }).waitFor();
+    },
+  },
+  {
     name: "keys",
     open: async (page: Page): Promise<void> => {
       // In the search field, a question mark is a letter.

@@ -1,7 +1,7 @@
 import { type Backend, pageAddress } from "./backend";
 import { CoreError } from "./errors";
 import type { Schema } from "./schema";
-import { ANSWERS, type CompanyStatus, type Preferences, type Span } from "./types";
+import { type About, ANSWERS, type CompanyStatus, type Preferences, type Span } from "./types";
 
 /** Where the choices of a test stay when the page loads again. */
 const CHOICES = "choices";
@@ -21,6 +21,14 @@ const PARTS = "/parts/";
 /** Bytes to download again after a company was removed. */
 const REMOVED_SIZE = 5_300_000;
 
+/** The app without its own server. */
+const ABOUT: About = {
+  version: "0.1.0",
+  source: {
+    address: "https://opengrimoire.github.io/finance-grimoire-data/",
+    hosts: ["opengrimoire.github.io", "github.com"],
+  },
+};
 const FIRST_START: Preferences = { theme: "system", language: null, panel_share: null, kept: true };
 
 const answers = import.meta.glob<unknown>("../../../fixtures/answers/**/*.json", { import: "default" });
@@ -133,6 +141,7 @@ export const fixtureBackend: Backend = {
     return ANSWERS.page_sections(found, name);
   },
   preferences: () => Promise.resolve(choices()),
+  about: () => Promise.resolve(ABOUT),
   saveSetting: ({ name, value }) => {
     localStorage.setItem(CHOICES, JSON.stringify({ ...choices(), [name]: value }));
     return Promise.resolve();

@@ -295,6 +295,18 @@ export const es: Texts = {
     notRemoved: (company) =>
       `La aplicación no pudo eliminar todos los datos de ${company}. Quizá otro programa los usa.`,
     notKept: "Tus preferencias no se pueden guardar. Funcionan hasta que cierres la aplicación.",
+    source: "Origen de los datos",
+    noSource: "Esta versión no tiene un origen de datos, así que no puede descargar empresas.",
+    contacts: (hosts) =>
+      `Para obtener datos, la aplicación solo se conecta con ${new Intl.ListFormat("es").format(hosts)}. Estos servidores ven la dirección de red de este dispositivo y qué archivos descarga, y nada más sobre ti.`,
+    about: "Acerca de",
+    version: (version) => `Finance Grimoire ${version}`,
+    advice: "Finance Grimoire ofrece datos y explicaciones, no asesoría de inversión.",
+    credit:
+      "Los números vienen de los documentos que las empresas entregan a la Comisión de Bolsa y Valores de Estados Unidos (SEC). La SEC no participa en esta aplicación.",
+    license: "La aplicación es software libre con la Licencia Pública General Affero de GNU, versión 3.",
+    licenses: "Licencias",
+    noLicenses: "No se pueden leer las licencias.",
   },
   keys: {
     title: "Atajos de teclado",

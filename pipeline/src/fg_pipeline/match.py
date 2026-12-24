@@ -13,7 +13,7 @@ from decimal import Decimal
 from difflib import SequenceMatcher
 
 from fg_pipeline.facts import statement_tables
-from fg_pipeline.rows import Fact, Line, Place, PlaceKind, Statement
+from fg_pipeline.rows import Fact, Line, PlaceKind, Statement
 from fg_pipeline.tables import Cell, Table
 
 type Period = tuple[date | None, date]

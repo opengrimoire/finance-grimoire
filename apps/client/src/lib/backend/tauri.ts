@@ -46,6 +46,7 @@ export const tauriBackend: Backend = {
   pageSections: (company, accession, document) =>
     ask("page_sections", ANSWERS.page_sections, { company, accession, document }),
   preferences: () => ask("preferences", ANSWERS.preferences),
+  about: () => ask("about", ANSWERS.about),
   saveSetting: (setting) => ask("save_setting", nothing, { setting }),
   showWindow: () => ask("show_window", nothing),
   openAddress: (address) => ask("open_address", nothing, { address }),

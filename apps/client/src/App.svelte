@@ -103,6 +103,9 @@
   const isWriting = (target: EventTarget | null): boolean =>
     target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 
+  /** A dialog covers the page, so the keys of the page wait. */
+  const isDialogOpen = (): boolean => document.querySelector("dialog[open]") !== null;
+
   const statusOf = (company: string): CompanyStatus | undefined =>
     companies.all?.find(({ id }) => id === company);
 
@@ -119,7 +122,7 @@
     !altKey && (ctrlKey ? !shiftKey && key.toLowerCase() === "k" : key === "/" && !isWriting(target));
 
   function onkeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || areKeysOpen) return;
+    if (event.defaultPrevented || isDialogOpen()) return;
     if (event.key === "ArrowLeft" && event.altKey && !event.ctrlKey && !event.shiftKey) {
       event.preventDefault();
       back();
@@ -136,7 +139,7 @@
   }
 
   function onmouseup(event: MouseEvent): void {
-    if (event.button !== BACK_BUTTON || areKeysOpen) return;
+    if (event.button !== BACK_BUTTON || isDialogOpen()) return;
     event.preventDefault();
     back();
   }
@@ -198,7 +201,7 @@
             />
           {/key}
         {:else}
-          <SettingsPage {companies} onkeys={() => (areKeysOpen = true)} />
+          <SettingsPage {backend} {companies} onkeys={() => (areKeysOpen = true)} />
         {/if}
       </main>
       {#if panel.checked && space > 0}

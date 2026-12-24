@@ -9,6 +9,7 @@ mod window;
 use std::path::Path;
 use std::sync::Arc;
 
+use commands::About;
 use fg_data::index::Index;
 use fg_data::library::Library;
 use fg_data::user::{Settings, UserData, UserDataError};
@@ -35,6 +36,10 @@ pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         .setup(|app| {
             let source = folders::source()?;
+            app.manage(About::new(
+                app.package_info().version.to_string(),
+                source.as_ref(),
+            ));
             let folders = Folders::find(app.handle(), source.as_ref())?;
             let library = Library::new(folders.data.join(COMPANIES));
             let index = tauri::async_runtime::block_on(Index::open(
@@ -95,6 +100,7 @@ pub fn run() -> tauri::Result<()> {
             commands::reported_statement,
             commands::page_part,
             commands::page_sections,
+            commands::about,
             commands::preferences,
             commands::save_setting,
             commands::show_window,
