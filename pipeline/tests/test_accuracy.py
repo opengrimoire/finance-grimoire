@@ -31,7 +31,9 @@ def placed(fact: Fact, cell: str) -> Fact:
 
 
 def result(*matched: Fact) -> Accuracy:
-    return compare([SALES, TAX], matched, read_tables(DOCUMENT.encode()), DOCUMENT.encode())
+    document = DOCUMENT.encode()
+    tables = read_tables(document, "new.htm")
+    return compare([SALES, TAX], matched, tables, {"new.htm": document})
 
 
 def test_a_place_is_right_if_its_cell_marks_the_same_number() -> None:

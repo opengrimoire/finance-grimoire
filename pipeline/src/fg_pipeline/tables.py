@@ -51,12 +51,15 @@ class Table:
 
     Attributes
     ----------
+    document : str
+        Name of the file.
     offset : int
         Position of its start tag in the file, in bytes.
     rows : list of list of Cell
         The cells that have text, by row.
     """
 
+    document: str
     offset: int
     rows: list[list[Cell]] = field(default_factory=list)
 
@@ -74,15 +77,16 @@ class _OpenTable:
 class _TableParser(HTMLParser):
     """Collects tables. The input has one character for each byte, so offsets are in bytes."""
 
-    def __init__(self, source: str) -> None:
+    def __init__(self, source: str, document: str) -> None:
         super().__init__(convert_charrefs=False)
         self.tables: list[Table] = []
         self._open: list[_OpenTable] = []
+        self._document = document
         self._lines = [0, *(match.end() for match in re.finditer("\n", source))]
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "table":
-            table = Table(self._offset())
+            table = Table(self._document, self._offset())
             self.tables.append(table)
             self._open.append(_OpenTable(table))
             return
@@ -157,13 +161,15 @@ def _span(value: str | None) -> int:
     return min(max(int(value), 1), 1000) if value and value.isdigit() else 1
 
 
-def read_tables(document: bytes) -> list[Table]:
+def read_tables(document: bytes, name: str) -> list[Table]:
     """Read the tables of a document.
 
     Parameters
     ----------
     document : bytes
         The original file.
+    name : str
+        Name of the file.
 
     Returns
     -------
@@ -171,7 +177,7 @@ def read_tables(document: bytes) -> list[Table]:
         All tables in the order of the document. A table inside another one is separate.
     """
     source = document.decode("latin-1")
-    parser = _TableParser(source)
+    parser = _TableParser(source, name)
     parser.feed(source)
     parser.close()
     return parser.tables

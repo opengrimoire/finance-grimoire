@@ -20,6 +20,8 @@ from fg_pipeline.web import Client, write_atomically
 
 # A new number makes every report be extracted again. Raise it when the rows of a report change.
 VERSION = 3
+# Name of the language of the marks. A document without it has none.
+_MARKS = b"http://www.xbrl.org/2013/inlineXBRL"
 _LINKBASE = re.compile(r"_(?:cal|def|lab|pre|ref)\.xml$", re.IGNORECASE)
 _log = logging.getLogger(__name__)
 
@@ -66,14 +68,17 @@ def extract_report(config: Config, client: Client, archive: Archive, filing: Fil
         return folder
     files = archive.fetch(filing)
     source = archive.folder(filing)
-    with open_report(config, client, source / _entry(filing, files)) as report:
+    documents = [name for name, file in files.items() if _is_shown(filing, file)]
+    with open_report(config, client, report_files(filing, files, source)) as report:
         lines = read_lines(report)
         standard = standard_of(report)
         if filing.inline:
             facts = read_inline(report, filing.accession, lines)
         else:
             facts = read_instance(report, filing.accession, filing.primary)
-            tables = read_tables((source / filing.primary).read_bytes())
+            tables = [
+                table for name in documents for table in read_tables((source / name).read_bytes(), name)
+            ]
             facts = match_facts(facts, fact_labels(report), lines, tables)
     write_lines(folder / "lines.parquet", [(filing, lines)])
     # The facts come last: their file says that the report is done.
@@ -138,10 +143,35 @@ def join_company(config: Config, archive: Archive, name: str, filings: Sequence[
     return target
 
 
-def _entry(filing: Filing, files: dict[str, StoredFile]) -> str:
-    """Return the file that has the facts: the document itself, or the instance of an older report."""
+def report_files(filing: Filing, files: dict[str, StoredFile], folder: Path) -> list[Path]:
+    """Return the files that have the facts.
+
+    Parameters
+    ----------
+    filing : Filing
+        The report.
+    files : dict
+        Its files by name.
+    folder : Path
+        Folder of the files.
+
+    Returns
+    -------
+    list of Path
+        The instance of an older report. Otherwise every document with marks, with the main one first.
+
+    Raises
+    ------
+    ReportError
+        If an older report does not have exactly one instance.
+    """
     if filing.inline:
-        return filing.primary
+        exhibits = [
+            folder / name
+            for name, file in files.items()
+            if name != filing.primary and _is_shown(filing, file) and _MARKS in (folder / name).read_bytes()
+        ]
+        return [folder / filing.primary, *exhibits]
     instances = [
         name
         for name, file in files.items()
@@ -149,7 +179,7 @@ def _entry(filing: Filing, files: dict[str, StoredFile]) -> str:
     ]
     if len(instances) != 1:
         raise ReportError(f"{filing.accession} has {len(instances)} instances")
-    return instances[0]
+    return [folder / instances[0]]
 
 
 def _is_shown(filing: Filing, file: StoredFile) -> bool:

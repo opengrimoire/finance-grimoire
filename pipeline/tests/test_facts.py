@@ -1,4 +1,5 @@
 import re
+import shutil
 from collections import Counter
 from collections.abc import Callable
 from datetime import date
@@ -10,7 +11,8 @@ import pytest
 
 from conftest import FIXTURES, FakeClient
 from fg_pipeline.config import Config, load_config
-from fg_pipeline.edgar import Archive, Filing
+from fg_pipeline.edgar import Archive, Filing, StoredFile
+from fg_pipeline.extract import report_files
 from fg_pipeline.facts import read_inline, standard_of, statement_tables
 from fg_pipeline.report import ReportError, number_from_words, open_report
 from fg_pipeline.rows import Fact, Line, PlaceKind, Statement, exact_decimal
@@ -25,7 +27,7 @@ type MakeClient = Callable[[dict[str, bytes]], FakeClient]
 
 
 def read(config: Config, client: Client, path: Path) -> tuple[list[Fact], list[Line]]:
-    with open_report(config, client, path) as report:
+    with open_report(config, client, [path]) as report:
         lines = read_lines(report)
         assert standard_of(report) == "us-gaap"
         return read_inline(report, "0000000001-26-000001", lines), lines
@@ -171,3 +173,35 @@ def test_an_amendment_with_only_its_cover_has_no_standard() -> None:
     assert standard_of(report(cover, "http://fasb.org/us-gaap/2024")) == "us-gaap"
     with pytest.raises(ReportError, match="unknown accounting standard"):
         standard_of(report(cover, "http://company.com/2024"))
+
+
+def test_a_report_can_have_its_statements_in_an_exhibit(
+    config: Config, fake_client: MakeClient, tmp_path: Path
+) -> None:
+    folder = tmp_path / "filing"
+    shutil.copytree(SMALL.parent, folder)
+    page = SMALL.read_text()
+    start, end = page.index("<table"), page.index("</table>") + len("</table>")
+    head, tail = page[: page.index("<head>")], "</body></html>"
+    (folder / SMALL.name).write_text(page[:start] + page[end:])
+    (folder / "exhibit.htm").write_text(f"{head}<head><title/></head><body>{page[start:end]}{tail}")
+    filing = Filing(1, "0000000001-26-000001", "10-K", "2026-11-03", "2026-09-26", SMALL.name, True)
+    files = {
+        name: StoredFile(name, type_, "", "", 0)
+        for name, type_ in (
+            (SMALL.name, "10-K"),
+            ("exhibit.htm", "EX-13.1"),
+            ("small-20260926.xsd", "EX-101"),
+        )
+    }
+    paths = report_files(filing, files, folder)
+    assert [path.name for path in paths] == [SMALL.name, "exhibit.htm"]
+    with open_report(config, fake_client({}), paths) as report:
+        facts = read_inline(report, filing.accession, read_lines(report))
+    whole, _ = read(config, fake_client({}), SMALL)
+    assert Counter((one.tag, one.value, one.statement) for one in facts) == Counter(
+        (one.tag, one.value, one.statement) for one in whole
+    )
+    places = {one.place.anchor: one.place.document for one in facts}
+    assert places["f-2"] == SMALL.name
+    assert places["f-14"] == "exhibit.htm"

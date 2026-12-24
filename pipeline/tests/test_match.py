@@ -83,7 +83,7 @@ LINES = [line(tag) for tag in LABELS]
 
 def match(document: str, facts: list[Fact], lines: list[Line] = LINES) -> list[Fact]:
     labels = [frozenset({LABELS[found.tag]}) for found in facts]
-    return match_facts(facts, labels, lines, read_tables(document.encode()))
+    return match_facts(facts, labels, lines, read_tables(document.encode(), "old.htm"))
 
 
 def shown(document: str, found: Fact) -> str | None:
@@ -168,7 +168,7 @@ def test_a_balance_opens_and_closes_a_year() -> None:
         [*FACTS, *balances],
         [*labels, cash, cash, cash],
         [*LINES, line("Cash")],
-        read_tables(document.encode()),
+        read_tables(document.encode(), "old.htm"),
     )[-3:]
     assert [shown(document, one) for one in found] == ["20,289", "20,484", "21,120"]
     middle = found[1].place.anchor
@@ -201,7 +201,7 @@ def test_a_number_in_two_statements_has_a_place_in_each() -> None:
     flow = [line(tag, statement=Statement.CASH_FLOW) for tag in ("Cost", "Paid", "Other")]
     labels = [frozenset({LABELS.get(one.tag, "Paid taxes")}) for one in [*FACTS, *paid]]
     lines = [line(tag) for tag in ("Sales", "Cost", "Tax", "Other", "Earnings")]
-    found = match_facts([*FACTS, *paid], labels, [*lines, *flow], read_tables(document.encode()))
+    found = match_facts([*FACTS, *paid], labels, [*lines, *flow], read_tables(document.encode(), "old.htm"))
     cost = [one for one in found if one.tag == "Cost" and one.period_end == THIS_YEAR[1]]
     assert [(one.statement, shown(document, one)) for one in cost] == [
         (Statement.INCOME, "141,048"),
@@ -223,9 +223,20 @@ def test_a_later_filing_can_mark_the_same_number() -> None:
     assert found[1] == FACTS[1]
 
 
+def test_the_statements_can_be_in_an_exhibit() -> None:
+    labels = [frozenset({LABELS[one.tag]}) for one in FACTS]
+    main = b"<table><tr><td>Item 8</td><td>15</td></tr></table>"
+    tables = [*read_tables(main, "old.htm"), *read_tables(INCOME.encode(), "exhibit.htm")]
+    found = match_facts(FACTS, labels, LINES, tables)
+    alone = match_facts(FACTS, labels, LINES, read_tables(INCOME.encode(), "exhibit.htm"))
+    assert {one.place.document for one in found} == {"exhibit.htm"}
+    assert found == alone
+
+
 def test_spans_keep_the_columns_in_line() -> None:
     tables = read_tables(
-        b'<table><tr><td rowspan="2">A</td><td colspan="2">B</td></tr><tr><td>C</td><td>D</td></tr></table>'
+        b'<table><tr><td rowspan="2">A</td><td colspan="2">B</td></tr><tr><td>C</td><td>D</td></tr></table>',
+        "old.htm",
     )
     assert [[(cell.text, cell.first, cell.last) for cell in row] for row in tables[0].rows] == [
         [("A", 0, 0), ("B", 1, 2)],
@@ -241,11 +252,11 @@ def test_the_real_older_report_has_most_places() -> None:
     files = archive.fetch(APPLE_2017)
     folder = archive.folder(APPLE_2017)
     assert "aapl-20170930.xml" in files
-    with open_report(config, client, folder / "aapl-20170930.xml") as report:
+    with open_report(config, client, [folder / "aapl-20170930.xml"]) as report:
         lines, labels = read_lines(report), fact_labels(report)
         facts = read_instance(report, APPLE_2017.accession, APPLE_2017.primary)
     document = (folder / APPLE_2017.primary).read_bytes()
-    found = match_facts(facts, labels, lines, read_tables(document))
+    found = match_facts(facts, labels, lines, read_tables(document, APPLE_2017.primary))
     tags = {one.tag for one in lines if one.statement is not None}
     numbers = [one for one in found if one.tag in tags and one.value is not None and not one.dimensions]
     kinds = Counter(one.place.kind for one in numbers)

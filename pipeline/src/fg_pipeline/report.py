@@ -4,14 +4,15 @@ import logging
 import re
 import sys
 import urllib.parse
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import arelle
-from arelle import Cntlr
+from arelle import Cntlr, PluginManager
 from arelle.ModelValue import qname
+from arelle.UrlUtil import IXDS_DOC_SEPARATOR, IXDS_SURROGATE
 
 from fg_pipeline.config import Config
 from fg_pipeline.web import Client
@@ -128,8 +129,8 @@ class _Files:
 
 
 @contextmanager
-def open_report(config: Config, client: Client, path: Path) -> Iterator[Any]:
-    """Load an inline document or an instance with its taxonomy.
+def open_report(config: Config, client: Client, paths: Sequence[Path]) -> Iterator[Any]:
+    """Load inline documents or an instance with its taxonomy.
 
     Arelle keeps global state, so a process can have only one report open.
 
@@ -139,8 +140,9 @@ def open_report(config: Config, client: Client, path: Path) -> Iterator[Any]:
         Settings of the pipeline.
     client : Client
         Client for taxonomy files that are not on disk yet.
-    path : Path
-        The inline document or the instance.
+    paths : sequence of Path
+        The instance, or every inline document of the report with the main one first. They
+        must be in one folder.
 
     Yields
     ------
@@ -152,22 +154,30 @@ def open_report(config: Config, client: Client, path: Path) -> Iterator[Any]:
     ReportError
         If Arelle finds any error. The SEC accepted the report, so an error here is ours.
     """
+    first, folder = paths[0], paths[0].parent
     controller = Cntlr.Cntlr(logFileName="logToBuffer", disable_persistent_config=True)
     # Arelle never uses the network itself. `_Files` is its only way to get a file.
     controller.webCache.workOffline = True
-    controller.webCache.getfilename = _Files(config, client, controller.webCache, path.parent).find
+    controller.webCache.getfilename = _Files(config, client, controller.webCache, folder).find
     controller.modelManager.customTransforms = _transforms()
     # The errors are read from the report. The log of Arelle would only repeat them.
     logging.getLogger("arelle").propagate = False
     try:
         # Some taxonomies nest deeper than the default limit of Python.
         sys.setrecursionlimit(max(sys.getrecursionlimit(), 10_000))
-        report = controller.modelManager.load(str(path))
+        entry = str(first)
+        if len(paths) > 1:
+            # The documents share their periods and units, so they are one report. Arelle has a
+            # plugin for that.
+            PluginManager.addPluginModule("inlineXbrlDocumentSet")
+            PluginManager.reset()
+            entry = str(folder / IXDS_SURROGATE) + IXDS_DOC_SEPARATOR.join(map(str, paths))
+        report = controller.modelManager.load(entry)
         if report is None or report.modelDocument is None:
-            raise ReportError(f"{path.name} could not be loaded")
+            raise ReportError(f"{first.name} could not be loaded")
         errors = {str(error) for error in report.errors} - {_TEXT_VALUE_ERROR}
         if errors:
-            raise ReportError(f"{path.name} has errors: {sorted(errors)}")
+            raise ReportError(f"{first.name} has errors: {sorted(errors)}")
         yield report
     finally:
         controller.modelManager.close()

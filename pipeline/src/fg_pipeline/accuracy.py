@@ -7,12 +7,13 @@ marks tell which places are right.
 import re
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from fg_pipeline.companies import Company
 from fg_pipeline.config import Config
 from fg_pipeline.edgar import Archive, Filing
+from fg_pipeline.extract import report_files
 from fg_pipeline.facts import read_inline
 from fg_pipeline.match import identity, match_facts
 from fg_pipeline.report import ReportError, open_report
@@ -88,20 +89,21 @@ def measure_report(config: Config, client: Client, archive: Archive, filing: Fil
     """
     if not filing.inline:
         raise ReportError(f"{filing.accession} has no marked numbers")
-    archive.fetch(filing)
-    path = archive.folder(filing) / filing.primary
-    with open_report(config, client, path) as report:
+    files = archive.fetch(filing)
+    folder = archive.folder(filing)
+    paths = report_files(filing, files, folder)
+    with open_report(config, client, paths) as report:
         lines = read_lines(report)
         marked = read_inline(report, filing.accession, lines)
         labels = fact_labels(report)
-    document = path.read_bytes()
-    tables = read_tables(document)
+    documents = {path.name: path.read_bytes() for path in paths}
+    tables = [table for name, document in documents.items() for table in read_tables(document, name)]
     hidden: dict[tuple[object, ...], tuple[Fact, frozenset[str]]] = {}
     for fact, names in zip(marked, labels, strict=True):
         place = replace(fact.place, kind=PlaceKind.STATEMENT, anchor=None)
         hidden.setdefault(identity(fact), (replace(fact, place=place, scale=0, statement=None), names))
     facts, names_of = zip(*hidden.values(), strict=True)
-    return compare(marked, match_facts(facts, names_of, lines, tables), tables, document)
+    return compare(marked, match_facts(facts, names_of, lines, tables), tables, documents)
 
 
 def measure_company(config: Config, client: Client, archive: Archive, company: Company) -> Accuracy:
@@ -131,7 +133,7 @@ def measure_company(config: Config, client: Client, archive: Archive, company: C
 
 
 def compare(
-    marked: Sequence[Fact], matched: Iterable[Fact], tables: Iterable[Table], document: bytes
+    marked: Sequence[Fact], matched: Iterable[Fact], tables: Sequence[Table], documents: Mapping[str, bytes]
 ) -> Accuracy:
     """Compare the places of the matcher with the marks of the document.
 
@@ -141,24 +143,31 @@ def compare(
         The numbers with the identifiers of their marks.
     matched : iterable of Fact
         The same numbers with the places of the matcher.
-    tables : iterable of Table
-        Tables of the document.
-    document : bytes
-        The original file.
+    tables : sequence of Table
+        Tables of the documents.
+    documents : mapping
+        The original files by name.
 
     Returns
     -------
     Accuracy
         The result.
     """
-    by_mark = {fact.place.anchor: fact for fact in marked if fact.place.kind is PlaceKind.INLINE}
-    cells = sorted(cell.offset for table in tables for row in table.rows for cell in row)
-    marks: dict[int, set[tuple[object, ...]]] = defaultdict(set)
-    for mark in _MARK.finditer(document):
-        before = bisect_right(cells, mark.start())
-        fact = by_mark.get(mark[1].decode("latin-1"))
-        if before and fact is not None:
-            marks[cells[before - 1]].add(identity(fact))
+    by_mark = {
+        (fact.place.document, fact.place.anchor): fact
+        for fact in marked
+        if fact.place.kind is PlaceKind.INLINE
+    }
+    marks: dict[tuple[str, int], set[tuple[object, ...]]] = defaultdict(set)
+    for name, document in documents.items():
+        cells = sorted(
+            cell.offset for table in tables if table.document == name for row in table.rows for cell in row
+        )
+        for mark in _MARK.finditer(document):
+            before = bisect_right(cells, mark.start())
+            fact = by_mark.get((name, mark[1].decode("latin-1")))
+            if before and fact is not None:
+                marks[name, cells[before - 1]].add(identity(fact))
     right = unmarked = 0
     wrong = []
     placed = set()
@@ -167,7 +176,7 @@ def compare(
             continue
         key = identity(fact)
         placed.add(key)
-        there = marks.get(int(fact.place.anchor.removeprefix("o")))
+        there = marks.get((fact.place.document, int(fact.place.anchor.removeprefix("o"))))
         if there is None:
             unmarked += 1
         elif key in there:

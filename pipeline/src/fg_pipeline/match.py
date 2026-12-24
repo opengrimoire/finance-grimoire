@@ -61,7 +61,7 @@ def match_facts(
     lines : sequence of Line
         Lines of its statements.
     tables : sequence of Table
-        Tables of its main document.
+        Tables of its documents.
 
     Returns
     -------
@@ -95,38 +95,41 @@ def match_facts(
     for line in lines:
         if line.statement is not None and not line.heading:
             tags[line.statement].add(line.tag)
-    sections = {statement: tables[number].offset for number, statement in statements.items()}
+    sections = {statement: tables[number] for number, statement in statements.items()}
     chosen = [_safe_cells(fact, by_fact[index], statements, tags) for index, fact in enumerate(facts)]
     # A cell with a total of the company does not also show one part of it with the same value.
     totals = {
-        hit.cell.offset
+        (hit.table, hit.cell.offset)
         for fact, found in zip(facts, chosen, strict=True)
         for hit in found
         if not fact.dimensions
     }
     placed: list[Fact] = []
     for fact, found in zip(facts, chosen, strict=True):
-        kept = [hit for hit in found if not fact.dimensions or hit.cell.offset not in totals]
+        kept = [hit for hit in found if not fact.dimensions or (hit.table, hit.cell.offset) not in totals]
         cells: list[_Hit | None] = [*kept] or [None]
-        placed.extend(_with_place(fact, hit, statements, tags, sections) for hit in cells)
+        placed.extend(_with_place(fact, hit, tables, statements, tags, sections) for hit in cells)
     return placed
 
 
 def _with_place(
     fact: Fact,
     hit: _Hit | None,
+    tables: Sequence[Table],
     statements: dict[int, Statement],
     tags: dict[Statement, set[str]],
-    sections: dict[Statement, int],
+    sections: dict[Statement, Table],
 ) -> Fact:
     """Set the cell of a fact, or the table of its statement."""
     if hit is not None:
-        place = replace(fact.place, kind=PlaceKind.MATCHED, anchor=f"o{hit.cell.offset}")
+        document = tables[hit.table].document
+        place = replace(fact.place, kind=PlaceKind.MATCHED, document=document, anchor=f"o{hit.cell.offset}")
         return replace(fact, place=place, scale=hit.scale, statement=statements.get(hit.table))
     home = next((name for name in _ORDER if fact.tag in tags[name] and name in sections), None)
     if home is None or fact.dimensions:
         return fact
-    return replace(fact, place=replace(fact.place, anchor=f"o{sections[home]}"))
+    table = sections[home]
+    return replace(fact, place=replace(fact.place, document=table.document, anchor=f"o{table.offset}"))
 
 
 def _safe_cells(
@@ -148,7 +151,7 @@ def _safe_cells(
 def _only_cell(hits: list[_Hit]) -> _Hit | None:
     # A balance closes one period and opens the next one. Both cells are right, and the first is clearer.
     hits = [hit for hit in hits if not hit.opens] or hits
-    return hits[0] if len({hit.cell.offset for hit in hits}) == 1 else None
+    return hits[0] if len({(hit.table, hit.cell.offset) for hit in hits}) == 1 else None
 
 
 def _hits(facts: Sequence[Fact], names: Sequence[frozenset[str]], tables: Sequence[Table]) -> Iterator[_Hit]:
