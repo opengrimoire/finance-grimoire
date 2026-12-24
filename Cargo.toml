@@ -22,6 +22,13 @@ fg-core = { path = "crates/fg-core" }
 fg-data = { path = "crates/fg-data" }
 fg-updates = { path = "crates/fg-updates" }
 
+jiff = { version = "1.1.1", default-features = false, features = ["alloc", "serde"] }
+parquet = { version = "60.2.0", default-features = false, features = ["zstd"] }
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0.24"
+zstd = "0.14.6"
 tauri = "~2.12.5"
 tauri-build = "~2.7.4"
 
