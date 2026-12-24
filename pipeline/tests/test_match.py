@@ -56,7 +56,7 @@ def fact(tag: str, value: str, period: tuple[date | None, date] = THIS_YEAR, uni
 
 
 def line(tag: str, *, negated: bool = False, statement: Statement = Statement.INCOME) -> Line:
-    return Line("role", "title", statement, 0, 0, "namespace", tag, tag, False, negated)
+    return Line("role", "title", statement, 0, 0, "namespace", tag, tag, False, negated, False)
 
 
 FACTS = [

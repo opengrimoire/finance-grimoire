@@ -13,7 +13,8 @@
     "tag": "IncomeStatementAbstract",
     "label": "Income Statement [Abstract]",
     "heading": true,
-    "negated": false
+    "negated": false,
+    "total": false
   },
   {
     "cik": 320193,
@@ -29,7 +30,8 @@
     "tag": "OtherNoncashIncomeExpense",
     "label": "Other",
     "heading": false,
-    "negated": true
+    "negated": true,
+    "total": true
   },
   {
     "cik": 320193,
@@ -45,6 +47,7 @@
     "tag": "DocumentAndEntityInformationAbstract",
     "label": "Document And Entity Information [Abstract]",
     "heading": true,
-    "negated": false
+    "negated": false,
+    "total": false
   }
 ]

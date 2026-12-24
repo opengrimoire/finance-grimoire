@@ -68,6 +68,7 @@ fn line_row(line: &Line) -> Value {
             "label": line.label,
             "heading": line.heading,
             "negated": line.negated,
+            "total": line.total,
         }),
     )
 }

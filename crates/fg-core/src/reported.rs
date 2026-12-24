@@ -13,6 +13,18 @@ use crate::period::Period;
 const STRUCTURE: [&str; 5] = ["Table", "Axis", "Domain", "Member", "LineItems"];
 /// The taxonomy adds this to the label of a heading that the document does not name.
 const ABSTRACT_LABEL: &str = "[Abstract]";
+/// Words of the unit that a company adds to a label, for example "(in dollars per share)".
+const UNIT_WORDS: [&str; 9] = [
+    "in",
+    "per",
+    "share",
+    "shares",
+    "dollars",
+    "usd",
+    "$",
+    "thousands",
+    "millions",
+];
 
 /// One line of a statement.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -21,6 +33,8 @@ pub struct ReportedRow {
     pub label: String,
     /// Level of indentation, from zero.
     pub depth: i32,
+    /// The row is a sum of the rows above it.
+    pub total: bool,
     /// One figure for each period of the statement. A heading has none.
     pub figures: Vec<Figure>,
 }
@@ -119,8 +133,9 @@ impl Table<'_> {
             .filter_map(|member| {
                 let figures = self.figures(line, Some(member), repeats);
                 figures.iter().any(is_reported).then(|| ReportedRow {
-                    label: member.label.clone(),
+                    label: clean(&member.label),
                     depth: line.depth + 1,
+                    total: false,
                     figures,
                 })
             })
@@ -130,8 +145,9 @@ impl Table<'_> {
             rows.extend(parts);
         }
         rows.push(ReportedRow {
-            label: line.label.clone(),
+            label: clean(&line.label),
             depth: line.depth,
+            total: line.total,
             figures: self.figures(line, None, repeats),
         });
     }
@@ -230,16 +246,28 @@ fn is_part(fact: &Fact, member: Option<&Line>) -> bool {
 }
 
 fn heading(line: &Line) -> ReportedRow {
-    let label = line
-        .label
-        .trim_end_matches(ABSTRACT_LABEL)
-        .trim_end()
-        .to_owned();
     ReportedRow {
-        label,
+        label: clean(line.label.trim_end_matches(ABSTRACT_LABEL)),
         depth: line.depth,
+        total: false,
         figures: Vec::new(),
     }
+}
+
+/// Removes the unit at the end of a label. The number and the table already show it.
+fn clean(label: &str) -> String {
+    let label = label.trim_end();
+    let text = label
+        .strip_suffix(')')
+        .and_then(|open| open.rsplit_once('('))
+        .filter(|(text, unit)| {
+            !text.trim().is_empty()
+                && unit
+                    .split_whitespace()
+                    .all(|word| UNIT_WORDS.contains(&word.to_lowercase().as_str()))
+        })
+        .map_or(label, |(text, _)| text);
+    text.trim_end().to_owned()
 }
 
 #[cfg(test)]
@@ -298,6 +326,7 @@ mod tests {
             label: label.to_owned(),
             heading,
             negated: false,
+            total: false,
         }
     }
 
@@ -358,6 +387,20 @@ mod tests {
             reported_statement(&facts, &lines, FILING, Statement::Income),
             None
         );
+    }
+
+    #[test]
+    fn a_label_loses_only_its_unit() {
+        for (label, shown) in [
+            ("Basic (in dollars per share)", "Basic"),
+            ("Diluted (in shares)", "Diluted"),
+            ("Basic (USD per share)", "Basic"),
+            ("Net income (loss)", "Net income (loss)"),
+            ("Losses (in excess of basis)", "Losses (in excess of basis)"),
+            ("Other", "Other"),
+        ] {
+            assert_eq!(clean(label), shown);
+        }
     }
 
     #[test]

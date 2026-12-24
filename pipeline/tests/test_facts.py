@@ -136,7 +136,7 @@ def test_only_main_statements_are_classified() -> None:
 def test_a_statement_can_continue_in_the_next_table() -> None:
     tags = ["Cash", "Inventory", "Assets", "Debt", "Equity", "LiabilitiesAndStockholdersEquity"]
     lines = [
-        Line("r", "t", Statement.BALANCE, position, 0, "n", tag, tag, False, False)
+        Line("r", "t", Statement.BALANCE, position, 0, "n", tag, tag, False, False, False)
         for position, tag in enumerate(tags)
     ]
     shown = {1: ["Cash", "Other"], 2: tags[:4], 3: tags[4:], 5: ["Debt", "A", "B"]}

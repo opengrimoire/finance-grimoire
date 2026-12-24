@@ -160,4 +160,6 @@ pub struct Line {
     pub heading: bool,
     /// The document shows the number with the opposite sign.
     pub negated: bool,
+    /// The line is a sum of the lines above it.
+    pub total: bool,
 }

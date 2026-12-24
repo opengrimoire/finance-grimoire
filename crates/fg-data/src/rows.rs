@@ -52,7 +52,7 @@ const FACT: [&str; 16] = [
     "place_document",
     "place_anchor",
 ];
-const LINE: [&str; 10] = [
+const LINE: [&str; 11] = [
     "role",
     "title",
     "statement",
@@ -63,6 +63,7 @@ const LINE: [&str; 10] = [
     "label",
     "heading",
     "negated",
+    "total",
 ];
 
 /// Reads the facts of a company, in the order of the file.
@@ -115,6 +116,7 @@ pub fn read_lines(path: &Path) -> Result<Vec<Line>, RowError> {
             label: row.text("label")?,
             heading: row.flag("heading")?,
             negated: row.flag("negated")?,
+            total: row.flag("total")?,
         })
     })
 }

@@ -12,7 +12,7 @@ import pytest
 from conftest import FIXTURES
 from fg_pipeline.config import Config
 from fg_pipeline.edgar import Archive, Filing
-from fg_pipeline.extract import VERSION, extract_company
+from fg_pipeline.extract import VERSION, join_company
 from fg_pipeline.rows import (
     FACT_SCHEMA,
     LINE_SCHEMA,
@@ -62,7 +62,9 @@ def test_a_number_that_does_not_fit_is_an_error(tmp_path: Path) -> None:
 
 
 def test_lines_come_back(tmp_path: Path) -> None:
-    lines = [Line("role", "Income", Statement.INCOME, 0, 1, "http://x", "Revenues", "Sales", False, True)]
+    lines = [
+        Line("role", "Income", Statement.INCOME, 0, 1, "http://x", "Revenues", "Sales", False, True, False)
+    ]
     write_lines(tmp_path / "lines.parquet", [(OLD, lines)])
     assert read_lines(tmp_path / "lines.parquet") == lines
 
@@ -76,7 +78,7 @@ def test_an_older_number_gets_the_place_of_a_later_report(config: Config) -> Non
         archive.folder(filing).mkdir(parents=True)
         page = {"name": filing.primary, "type": "10-K", "url": "https://x", "sha256": "0", "size": 1}
         (archive.folder(filing) / "manifest.json").write_text(json.dumps({"files": [page]}))
-    target = extract_company(config, Client(config), archive, "x", [OLD, NEW])
+    target = join_company(config, archive, "x", [OLD, NEW])
     places = [found.place for found in read_facts(target / "facts.parquet")[1]]
     assert places == [
         Place(PlaceKind.LATER, NEW.accession, "new.htm", "f-9"),

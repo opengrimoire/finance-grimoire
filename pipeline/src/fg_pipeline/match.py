@@ -367,13 +367,13 @@ def add_later_places(facts: Sequence[Fact], later: Iterable[Sequence[Fact]]) -> 
         The same facts. The place of some is in a later filing.
     """
     missing = {
-        _identity(fact) for fact in facts if fact.place.kind is PlaceKind.STATEMENT and fact.value is not None
+        identity(fact) for fact in facts if fact.place.kind is PlaceKind.STATEMENT and fact.value is not None
     }
     places: dict[tuple[object, ...], Place] = {}
     for report in later:
         found: dict[tuple[object, ...], Fact] = {}
         for fact in report:
-            key = _identity(fact)
+            key = identity(fact)
             if fact.place.kind is not PlaceKind.INLINE or key not in missing or key in places:
                 continue
             # The same number can be marked several times. The one in a main statement is the clearest.
@@ -381,14 +381,26 @@ def add_later_places(facts: Sequence[Fact], later: Iterable[Sequence[Fact]]) -> 
                 found[key] = fact
         places.update((key, replace(fact.place, kind=PlaceKind.LATER)) for key, fact in found.items())
     return [
-        replace(fact, place=places.get(_identity(fact), fact.place))
+        replace(fact, place=places.get(identity(fact), fact.place))
         if fact.place.kind is PlaceKind.STATEMENT and fact.value is not None
         else fact
         for fact in facts
     ]
 
 
-def _identity(fact: Fact) -> tuple[object, ...]:
+def identity(fact: Fact) -> tuple[object, ...]:
+    """Return what a number is about and its value, without its place.
+
+    Parameters
+    ----------
+    fact : Fact
+        The number.
+
+    Returns
+    -------
+    tuple
+        Two reports that give the same number have the same tuple.
+    """
     # The namespace of the same taxonomy has a new date each year.
     source = _TAXONOMY_DATE.sub("", fact.namespace)
     return source, fact.tag, fact.dimensions, fact.unit, fact.period_start, fact.period_end, fact.value

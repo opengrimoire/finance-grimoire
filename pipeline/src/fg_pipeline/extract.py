@@ -19,9 +19,27 @@ from fg_pipeline.tables import read_tables
 from fg_pipeline.web import Client, write_atomically
 
 # A new number makes every report be extracted again. Raise it when the rows of a report change.
-VERSION = 2
+VERSION = 3
 _LINKBASE = re.compile(r"_(?:cal|def|lab|pre|ref)\.xml$", re.IGNORECASE)
 _log = logging.getLogger(__name__)
+
+
+def report_folder(config: Config, filing: Filing) -> Path:
+    """Return the folder of the result of a report.
+
+    Parameters
+    ----------
+    config : Config
+        Settings of the pipeline.
+    filing : Filing
+        The report.
+
+    Returns
+    -------
+    Path
+        The folder. It has `facts.parquet` when the report is done.
+    """
+    return config.data_dir / "reports" / str(VERSION) / filing.accession
 
 
 def extract_report(config: Config, client: Client, archive: Archive, filing: Filing) -> Path:
@@ -43,7 +61,7 @@ def extract_report(config: Config, client: Client, archive: Archive, filing: Fil
     Path
         Folder with `facts.parquet` and `lines.parquet`.
     """
-    folder = config.data_dir / "reports" / str(VERSION) / filing.accession
+    folder = report_folder(config, filing)
     if (folder / "facts.parquet").exists():
         return folder
     files = archive.fetch(filing)
@@ -64,17 +82,13 @@ def extract_report(config: Config, client: Client, archive: Archive, filing: Fil
     return folder
 
 
-def extract_company(
-    config: Config, client: Client, archive: Archive, name: str, filings: Sequence[Filing]
-) -> Path:
-    """Extract the reports of a company and join them.
+def join_company(config: Config, archive: Archive, name: str, filings: Sequence[Filing]) -> Path:
+    """Join the extracted reports of a company.
 
     Parameters
     ----------
     config : Config
         Settings of the pipeline.
-    client : Client
-        Client for the downloads.
     archive : Archive
         The original files.
     name : str
@@ -94,7 +108,7 @@ def extract_company(
     """
     if not filings:
         raise ReportError(f"{name} has no reports")
-    folders = [extract_report(config, client, archive, filing) for filing in filings]
+    folders = [report_folder(config, filing) for filing in filings]
     reports = [read_facts(folder / "facts.parquet") for folder in folders]
     facts = []
     for number, (filing, (standard, found)) in enumerate(zip(filings, reports, strict=True)):

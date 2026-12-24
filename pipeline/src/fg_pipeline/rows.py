@@ -118,6 +118,8 @@ class Line:
         Whether the line has no numbers.
     negated : bool
         Whether the document shows the number with the opposite sign.
+    total : bool
+        Whether the company shows the line as a total.
     """
 
     role: str
@@ -130,6 +132,7 @@ class Line:
     label: str
     heading: bool
     negated: bool
+    total: bool
 
 
 def _required(name: str, type_: pa.DataType) -> pa.Field:
@@ -178,6 +181,7 @@ LINE_SCHEMA = pa.schema(
         _required("label", pa.string()),
         _required("heading", pa.bool_()),
         _required("negated", pa.bool_()),
+        _required("total", pa.bool_()),
     ]
 )
 

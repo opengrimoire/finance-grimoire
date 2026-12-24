@@ -52,6 +52,8 @@ class Config:
         Address of the folders of filings.
     submissions_url : str
         Address of the lists of filings.
+    workers : int
+        Reports that are extracted at the same time.
     """
 
     network: NetworkConfig
@@ -59,6 +61,7 @@ class Config:
     min_free_bytes: int
     archives_url: str
     submissions_url: str
+    workers: int
 
 
 def load_config(path: Path = CONFIG_FILE) -> Config:
@@ -89,4 +92,5 @@ def load_config(path: Path = CONFIG_FILE) -> Config:
         min_free_bytes=int(raw["storage"]["min_free_gigabytes"]) * 10**9,
         archives_url=raw["sec"]["archives"],
         submissions_url=raw["sec"]["submissions"],
+        workers=int(raw["extract"]["workers"]),
     )

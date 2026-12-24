@@ -91,6 +91,7 @@ def read_lines(report: Any) -> list[Line]:
                 label=str(concept.label(preferred)),
                 heading=bool(concept.isAbstract),
                 negated=preferred is not None and "negated" in preferred,
+                total=preferred is not None and preferred.lower().endswith("totallabel"),
             )
             for position, (concept, depth, preferred) in enumerate(found)
         )

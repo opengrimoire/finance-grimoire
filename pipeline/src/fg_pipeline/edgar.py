@@ -50,6 +50,8 @@ class Filing:
         Name of the main document.
     inline : bool
         Whether the numbers are marked in the document.
+    xbrl : bool
+        Whether the filing has data at all. Some amendments add only a text.
     """
 
     cik: int
@@ -59,6 +61,7 @@ class Filing:
     period: str
     primary: str
     inline: bool
+    xbrl: bool = True
 
 
 @dataclass(frozen=True)
@@ -87,7 +90,7 @@ class StoredFile:
 
 
 def parse_submissions(cik: int, recent: dict[str, list[Any]]) -> Iterator[Filing]:
-    """Read the reports with XBRL data from a list of filings.
+    """Read the reports from a list of filings.
 
     Parameters
     ----------
@@ -113,8 +116,8 @@ def parse_submissions(cik: int, recent: dict[str, list[Any]]) -> Iterator[Filing
     for form, accession, filed, period, primary, inline, xbrl in zip(
         *(recent[column] for column in columns), strict=True
     ):
-        if form in REPORT_FORMS and xbrl:
-            yield Filing(cik, accession, form, filed, period, primary, bool(inline))
+        if form in REPORT_FORMS:
+            yield Filing(cik, accession, form, filed, period, primary, bool(inline), bool(xbrl))
 
 
 def parse_documents(header: str) -> dict[str, str]:
@@ -208,6 +211,24 @@ class Archive:
         """
         return f"{self._config.archives_url}/{filing.cik}/{filing.accession.replace('-', '')}/{name}"
 
+    def submissions(self, cik: int) -> dict[str, Any]:
+        """Download what the SEC says about an identifier, with its newest filings.
+
+        Parameters
+        ----------
+        cik : int
+            The identifier.
+
+        Returns
+        -------
+        dict
+            The answer.
+        """
+        name = f"CIK{cik:010d}.json"
+        path = self._config.data_dir / "sec" / str(cik) / name
+        answer: dict[str, Any] = json.loads(self._client.save(f"{self._config.submissions_url}/{name}", path))
+        return answer
+
     def list_filings(self, ciks: Iterable[int], since: str) -> list[Filing]:
         """Download the current lists of filings of a company.
 
@@ -221,13 +242,12 @@ class Archive:
         Returns
         -------
         list of Filing
-            The reports with XBRL data, oldest first.
+            The reports, oldest first. Some have no XBRL data.
         """
         filings: list[Filing] = []
         for cik in ciks:
-            name = f"CIK{cik:010d}.json"
             folder = self._config.data_dir / "sec" / str(cik)
-            answer = json.loads(self._client.save(f"{self._config.submissions_url}/{name}", folder / name))
+            answer = self.submissions(cik)
             filings.extend(parse_submissions(cik, answer["filings"]["recent"]))
             for older in answer["filings"]["files"]:
                 if older["filingTo"] >= since:
