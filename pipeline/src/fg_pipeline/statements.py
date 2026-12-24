@@ -105,3 +105,39 @@ def _walk(
         # The rules of XBRL allow no cycles, but the file is not trusted.
         if relation.toModelObject is not None and depth < 50:
             yield from _walk(tree, relation.toModelObject, depth + 1, relation.preferredLabel)
+
+
+def fact_labels(report: Any) -> list[frozenset[str]]:
+    """Collect every label that the company gives to each fact.
+
+    Parameters
+    ----------
+    report : arelle.ModelXbrl.ModelXbrl
+        The loaded report.
+
+    Returns
+    -------
+    list of frozenset of str
+        For each fact, the labels of its tag. A fact with dimensions also has the labels of its members.
+    """
+    relations = report.relationshipSet(XbrlConst.conceptLabel)
+    known: dict[Any, frozenset[str]] = {}
+
+    def labels(concept: Any) -> frozenset[str]:
+        if concept is None:
+            return frozenset()
+        if concept.qname not in known:
+            found = (relation.toModelObject for relation in relations.fromModelObject(concept))
+            known[concept.qname] = frozenset(
+                str(label.stringValue).strip()
+                for label in found
+                if label is not None and label.role != XbrlConst.documentationLabel
+            )
+        return known[concept.qname]
+
+    return [
+        labels(fact.concept).union(
+            *(labels(value.member) for value in fact.context.qnameDims.values() if value.isExplicit)
+        )
+        for fact in report.facts
+    ]
