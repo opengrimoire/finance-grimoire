@@ -1,6 +1,6 @@
 # Finance Grimoire
 
-Finance Grimoire helps people access, export, visualize, analyze and chat with clean financial data from public companies. It starts with the United States and Mexico and later expands to all countries. It is a free, open-source (AGPL 3.0), local-first app for Linux, Windows, macOS, Android and iOS.
+Finance Grimoire helps people access, export, visualize, analyze and chat with clean financial data from public companies. It starts with the United States and Mexico and later expands to all countries. It is a free, open-source (AGPL 3.0), local-first app, centered on the desktop.
 
 The project is at the design stage. No app code exists yet.
 
@@ -32,14 +32,16 @@ Good data does not replace judgment. The app helps users build and test their ow
 1. Investment analysis of public companies and portfolios.
 2. Later: accounting for people and private companies. This data is more sensitive and has more variables.
 
+**Decided first version:** about 20 US companies with statements, ratios, one forecast, charts and export. **Proposed:** leave out valuation ratios at first, because they need share prices.
+
 **Intended capabilities.** None of these exist yet:
 
 - **Statements:** income statement, balance sheet and cash flow across periods and companies, with charts, tables and export.
 - **Forecasts:** several methods, compared by measured error, for the statements and their main drivers.
 - **Ratios:** activity, liquidity, profitability, debt and valuation ratios, plus degree of operating, financial and total leverage (DOL, DFL, DTL).
 - **Market analysis:** prices, returns, risk-free rate, variance, beta, R-squared, Sharpe, Treynor and Jensen's alpha.
-- **Portfolios and strategies:** optimization, buy and sell signals, and backtests against a benchmark and buy and hold.
-- **Investor profile:** goals, horizon, risk tolerance and thesis shape the analysis.
+- **Portfolios and strategies:** optimization, buy and sell signals from rules that the user chooses, and backtests against a benchmark and buy and hold.
+- **Investor profile:** goals, horizon, risk tolerance and thesis. The app uses them for context, questions and warnings, and reminds the user of them regularly.
 - **Project evaluation:** depreciation and amortization, net present value (NPV), internal rate of return (IRR), profitability index (PI), scenarios and sensitivity analysis.
 - **Econometrics:** macroeconomic series and statistical models that relate them to companies and portfolios.
 - **Chat and plugins:** agents that discuss the user's data and build custom analyses.
@@ -53,6 +55,12 @@ Good data does not replace judgment. The app helps users build and test their ow
 - Free sources and methods come first. A paid API or service is always optional, and the user turns it on.
 - Tax and depreciation rules follow the real law of each country. Do not apply one generic method everywhere.
 - The app proposes scenarios from evidence. It never invents optimistic or pessimistic numbers without support.
+- The app gives data, transparent algorithms and explanations of how they work. It never gives investment advice, and no text may sound like advice.
+- A signal is the output of a rule that the user chose. Name the rule, and never present its output as a recommendation.
+- Chat regularly reminds users to judge agent answers for themselves.
+- The interface starts in English and Spanish. More languages come later, as in Ganbaru.
+
+**Proposed:** the app teaches with quotes from investors and theory. Check each quote in its original source, because many popular quotes are misattributed.
 
 **Proposed rules for correct results:**
 
@@ -73,29 +81,55 @@ Data that is public to read is not always free to redistribute. Read the current
 | Source | Content | Access | Redistribution |
 | --- | --- | --- | --- |
 | SEC EDGAR | US filings and XBRL facts | Free API and nightly bulk files, no key, at most 10 requests per second, declared user agent | The SEC FAQ says that filings are free to reuse. Known from search summaries, so read the page before release. |
-| CNBV | Mexican filings in XBRL | Public viewer, no documented API | **Open:** no reuse terms found |
-| BMV | Mexican filings and prices | Do not use | Its legal notice forbids copying, parsing and reproduction without written permission |
+| CNBV | Mexican filings in XBRL | The [public query portal](https://stivconsultasexternas.cnbv.gob.mx/) lists filings and serves XBRL files without a login. No documented API. Tested with one filing in December 2026, so the depth of its history is unknown. | See [Mexican filings](#mexican-filings) |
+| BMV | Mexican filings and prices | Do not use. CNBV has the filings. | Its legal notice forbids copying, parsing and reproduction without written permission |
 | BIVA | Mexican filings | Not checked | **Open** |
 | Banco de México | Rates, inflation, exchange rates | Free API with a user token | Allowed if the source and its web address are cited |
 | INEGI | Mexican national statistics | Free API | Allowed with credit to INEGI. Known from search summaries. |
 | FRED | US and world macroeconomic series | Free API with a key | Its API terms appear to forbid caching and redistribution. Prefer the original publisher of each series. |
-| Share prices | Daily prices and volume | **Open** | **Open:** no source with confirmed redistribution rights |
+| Share prices | Daily prices and volume | **Decided for now:** each user's device downloads its own copy. **Open:** which providers. | No source with confirmed redistribution rights. The long-term goal is to depend less on third parties. |
 
 Rules:
 
-- Only data with confirmed redistribution rights enters the shared network. For any other source, each user's device downloads its own copy under the terms of that source.
+- Shared data needs a recorded legal basis: a license, the terms of the source or the law, plus any remaining risk. Without one, each user's device downloads its own copy under the terms of that source.
+- Collect each filing once and share the result, so that users do not load public servers.
+- **Proposed:** keep price providers behind one interface, so that the app does not depend on a single provider.
 - Respect rate limits and access terms. Do not bypass a block, login or captcha.
 - Never turn off TLS verification. The CNBV server omits its intermediate certificate, so supply that certificate and keep the check on.
 - Do not put personal contact details in requests. Where a source requires a contact, use the project contact from configuration.
+
+### Mexican filings
+
+**Decided:** the project extracts these filings from the CNBV and shares them with users.
+
+**Proposed:** share the numeric facts first, each with its source link and the hash of the original file. **Open:** whether to share the original files too, because they also contain text that the company wrote.
+
+This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.htm) in force in December 2026, not legal advice:
+
+- **In favor:** the protection of a database does not extend to its data (Ley Federal del Derecho de Autor, article 107). The securities registry is public, and issuers must publish their reports (Ley del Mercado de Valores, articles 70 and 104).
+- **Remaining risk:** whoever makes a non-original database has exclusive use of it for 5 years (Ley Federal del Derecho de Autor, article 108). The project has not found reuse terms for the CNBV portal.
 
 ## Architecture
 
 **Decided:**
 
 - One multi-platform app built with Tauri v2, Rust and Svelte 5, similar to [Ganbaru](https://github.com/opengrimoire/ganbaru). Check how Ganbaru solves a problem before you design a new solution.
+- The desktop is the main platform. The order is Linux and Windows, then Android. Apple platforms have no date.
 - Shared data travels over BitTorrent. Each user downloads only the data they need, because the project cannot pay for large storage.
+- Uploading to other users is opt-in. Before the first download, tell the user that peers can see their IP address and the files they request, and explain how to hide the address.
+- The maintainer runs the first permanent seed.
 - AI uses the official command-line tools of the providers, with the user's own subscription, on the user's computer. It is opt-in.
-- The first release covers a limited set of companies.
+
+**Decided data between devices:**
+
+- **Synced:** small user data, such as portfolios, investor profile, thesis and settings.
+- **On demand:** company data. It can reach terabytes, so it never syncs. A phone asks the user's own desktop or server for what it needs.
+- Phones never use BitTorrent.
+
+**Proposed data between devices:**
+
+- Return finished results or reduced chart points to the phone, not whole files. Keep a small cache of the companies that the user follows. `ChatLiveRead` in Ganbaru is an example of a live read.
+- Make sync much simpler than in Ganbaru: one person's devices, with no shared spaces. Do not adopt its sync engine. Evaluate its pairing, transport and chat provider crates for reuse.
 
 **Proposed languages, by where the code runs:**
 
@@ -114,8 +148,9 @@ Rust has strong linear algebra and optimization crates, but its econometrics cra
 - Publish immutable, versioned files, split so that a user can get one company without the rest.
 - Sign a manifest that lists the current files and their hashes. The app rejects data that does not match.
 - Use an existing library such as `librqbit`. Do not write a new BitTorrent implementation.
-- Keep the transport behind an interface, with plain HTTPS as an alternative for blocked networks and unsupported platforms.
-- Uploading to other users is opt-in. Peers can see an IP address and the files it requests, so tell the user first.
+- Keep the transport behind an interface, with plain HTTPS as an alternative. HTTPS serves blocked networks and users who do not want peers to see their address.
+- Add an independent HTTPS mirror, such as the Internet Archive, so that the data survives if the first seed stops.
+- To hide an address, explain a VPN and support a proxy. Do not suggest Tor, because BitTorrent clients can reveal the real address through it.
 
 **Proposed country support:** put sources, taxonomies, tax rules, depreciation rules, calendars and currencies in one module per country. The core has no country-specific logic.
 
@@ -124,15 +159,14 @@ Rust has strong linear algebra and optimization crates, but its econometrics cra
 **Open:**
 
 - Local storage and query engines for company data.
-- What to reuse from Ganbaru, and how.
-- Platform order, including how data reaches iOS.
-- Who builds, signs and permanently seeds the data.
-- Whether the app gives personalized recommendations or only analysis.
-- Interface languages at launch.
+- Which Ganbaru crates to reuse, and whether to share or copy them.
+- How a phone reaches the user's desktop outside the home network.
+- Who builds and signs the shared data, and where the signing key lives.
+- The project contact for sources that require one, such as the SEC.
 
 ## Existing content
 
-Everything except `LICENSE`, `.gitignore`, `AGENTS.md` and `goal/` is legacy school and university work. It shows the direction of the project, and the README is the best summary.
+Everything except `LICENSE`, `.gitignore`, `AGENTS.md` and `goal/` is legacy school and university work. It shows the direction of the project, and the README is the best summary. The maintainer will remove all of it.
 
 - Treat the repository as new. Do not extend, fix or import legacy code.
 - Do not use the names OpenFinancialData, SOLARIS or VEGA.
