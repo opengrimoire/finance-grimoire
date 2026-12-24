@@ -33,13 +33,19 @@ const place = object({
 
 const source = object({ filing: filingKey, namespace: string, tag: string, place });
 
+/** How a number is calculated from its inputs. */
+const FORMULAS = ["difference", "sum", "product", "quotient"] as const;
+export type FormulaName = (typeof FORMULAS)[number];
+
 /** A number calculated from others. Each input can be checked too. */
 export interface Calculated {
   readonly state: "calculated";
   readonly value: string;
   readonly unit: string;
   readonly period: Period;
-  readonly formula: "difference" | "sum";
+  readonly formula: FormulaName;
+  /** Standardized measure that it is, if any. */
+  readonly measure: string | null;
   readonly inputs: readonly Figure[];
 }
 
@@ -52,7 +58,19 @@ const simpleFigure = variant("state", {
     decimals: nullable(integer),
     source,
   }),
-  missing: object({ state: oneOf("missing"), period, reason: oneOf("not_reported") }),
+  given: object({
+    state: oneOf("given"),
+    value: decimal,
+    unit: string,
+    period,
+    origin: oneOf("split"),
+    address: string,
+  }),
+  missing: object({
+    state: oneOf("missing"),
+    period,
+    reason: oneOf("not_reported", "basis_changed", "not_derivable"),
+  }),
   meaningless: object({ state: oneOf("meaningless"), period, reason: oneOf("negative_base") }),
   not_applicable: object({ state: oneOf("not_applicable"), period, reason: oneOf("no_such_item") }),
 });
@@ -65,7 +83,8 @@ const calculated: Schema<Calculated> = object({
   value: decimal,
   unit: string,
   period,
-  formula: oneOf("difference", "sum"),
+  formula: oneOf(...FORMULAS),
+  measure: nullable(string),
   // The inputs have the same type, so the reader is found only when it is needed.
   inputs: (value, path) => array(figure)(value, path),
 });

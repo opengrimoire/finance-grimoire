@@ -33,6 +33,7 @@
       unit: isPerShare ? "USD/shares" : "USD",
       period,
       formula: "sum",
+      measure: null,
       inputs: [],
     };
   }

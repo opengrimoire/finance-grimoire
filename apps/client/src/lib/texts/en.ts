@@ -43,6 +43,9 @@ export const en = {
   },
   reasons: {
     not_reported: "The filing has no number for this line and period.",
+    basis_changed:
+      "The company restated its numbers between the filings that this result needs, so they do not belong together.",
+    not_derivable: "This number does not add up over time, and no filing gives it for this period.",
     negative_base: "The number below the line is negative or almost zero, so the result has no meaning.",
     no_such_item: "The company does not have this kind of item.",
   },

@@ -1,0 +1,610 @@
+//! Small made-up filings of a company whose fiscal year is the calendar year.
+
+use jiff::civil::date;
+
+use super::*;
+use crate::fact::{FilingKey, Place, PlaceKind};
+use crate::measures::{Alternative, Exception, Origin, Term};
+
+/// Lines of the income statement that only make it long enough to be a column.
+const REVENUE: &str = "Revenues";
+const COSTS: &str = "CostOfRevenue";
+const NET_INCOME: &str = "NetIncomeLoss";
+const PER_SHARE: &str = "EarningsPerShareBasic";
+const SHARES: &str = "WeightedAverageNumberOfSharesOutstandingBasic";
+
+fn term(tag: &str) -> Term {
+    Term {
+        tag: tag.to_owned(),
+        minus: false,
+        optional: false,
+        origin: Origin::Face,
+        dimensions: String::new(),
+    }
+}
+
+fn measure(id: &str, kind: Kind, tags: &[&str]) -> Measure {
+    Measure {
+        id: id.to_owned(),
+        statement: Statement::Income,
+        kind,
+        quantity: Quantity::Money,
+        tags: tags
+            .iter()
+            .map(|tag| Alternative(vec![term(tag)]))
+            .collect(),
+        formula: None,
+    }
+}
+
+fn measures() -> Measures {
+    let combination = |plus: &[&str], minus: &[&str], optional: &[&str]| {
+        let list = |ids: &[&str]| ids.iter().map(|&id| id.to_owned()).collect::<Vec<_>>();
+        Some(Combination {
+            plus: list(plus),
+            minus: list(minus),
+            optional: list(optional).into_iter().collect(),
+        })
+    };
+    Measures {
+        version: 1,
+        measures: vec![
+            measure("revenue", Kind::Flow, &[REVENUE, "SalesRevenueNet"]),
+            measure("costs", Kind::Flow, &[COSTS]),
+            measure("research", Kind::Flow, &["Research"]),
+            measure("net_income", Kind::Flow, &[NET_INCOME]),
+            Measure {
+                formula: combination(
+                    &["revenue"],
+                    &["costs", "research", "net_income"],
+                    &["research"],
+                ),
+                ..measure("other", Kind::Flow, &[])
+            },
+            Measure {
+                quantity: Quantity::PerShare,
+                ..measure("per_share", Kind::Average, &[PER_SHARE])
+            },
+            Measure {
+                quantity: Quantity::Shares,
+                ..measure("shares", Kind::Average, &[SHARES])
+            },
+        ],
+        exceptions: Vec::new(),
+    }
+}
+
+/// Collects the filings of a test.
+#[derive(Default)]
+struct Company {
+    facts: Vec<Fact>,
+    lines: Vec<Line>,
+}
+
+impl Company {
+    /// Adds an income statement: for each period, its numbers by tag.
+    fn file(mut self, accession: &str, filed: Date, periods: &[(Period, &[(&str, i64)])]) -> Self {
+        let filing = FilingKey {
+            cik: 1,
+            accession: accession.to_owned(),
+            form: "10-Q".to_owned(),
+            filed,
+        };
+        let mut tags = BTreeSet::new();
+        for (period, numbers) in periods {
+            for &(tag, value) in *numbers {
+                tags.insert(tag);
+                self.facts.push(fact(&filing, tag, value, *period));
+            }
+        }
+        for (position, tag) in (0..).zip(tags) {
+            self.lines.push(Line {
+                filing: filing.clone(),
+                role: "income".to_owned(),
+                title: "Income".to_owned(),
+                statement: Some(Statement::Income),
+                position,
+                depth: 0,
+                namespace: namespace(tag),
+                tag: tag.to_owned(),
+                label: tag.to_owned(),
+                heading: false,
+                negated: false,
+                total: false,
+            });
+        }
+        self
+    }
+
+    /// Returns the columns that were known on a day.
+    fn known_at(&self, measures: &Measures, splits: &[Split], day: Option<Date>) -> Standardized {
+        let calendar = Calendar { year_end_month: 12 };
+        measures.validate().expect("valid measures");
+        Standardizer::new(measures, splits, "acme", calendar, &self.facts, &self.lines)
+            .known_at(day)
+    }
+}
+
+fn namespace(tag: &str) -> String {
+    if tag.starts_with("Own") {
+        "http://acme.com/2020".to_owned()
+    } else {
+        "http://fasb.org/us-gaap/2020".to_owned()
+    }
+}
+
+fn fact(filing: &FilingKey, tag: &str, value: i64, period: Period) -> Fact {
+    let unit = match tag {
+        PER_SHARE => "USD/shares",
+        SHARES => "shares",
+        _ => "USD",
+    };
+    Fact {
+        filing: filing.clone(),
+        standard: "us-gaap".to_owned(),
+        namespace: namespace(tag),
+        tag: tag.to_owned(),
+        dimensions: String::new(),
+        unit: Some(unit.to_owned()),
+        period_start: period.start,
+        period_end: period.end,
+        value: Some(Decimal::from(value)),
+        text: None,
+        decimals: Some(0),
+        scale: 0,
+        statement: Some(Statement::Income),
+        place: Place {
+            kind: PlaceKind::Statement,
+            accession: filing.accession.clone(),
+            document: "report.htm".to_owned(),
+            anchor: None,
+        },
+    }
+}
+
+/// Returns the months of a year, both included.
+fn months(year: i16, first: i8, last: i8) -> Period {
+    Period {
+        start: Some(date(year, first, 1)),
+        end: date(year, last, 1).last_of_month(),
+    }
+}
+
+fn numbers(revenue: i64, costs: i64, net_income: i64) -> [(&'static str, i64); 3] {
+    [(REVENUE, revenue), (COSTS, costs), (NET_INCOME, net_income)]
+}
+
+/// Files the three quarterly reports and the annual one, with 100, 200, 300 and 400 of revenue.
+fn plain_year(year: i16) -> Company {
+    Company::default()
+        .file(
+            "q1",
+            date(year, 5, 1),
+            &[(months(year, 1, 3), &numbers(100, 60, 30))],
+        )
+        .file(
+            "q2",
+            date(year, 8, 1),
+            &[
+                (months(year, 4, 6), &numbers(200, 120, 60)),
+                (months(year, 1, 6), &numbers(300, 180, 90)),
+            ],
+        )
+        .file(
+            "q3",
+            date(year, 11, 1),
+            &[
+                (months(year, 7, 9), &numbers(300, 180, 90)),
+                (months(year, 1, 9), &numbers(600, 360, 180)),
+            ],
+        )
+        .file(
+            "year",
+            date(year + 1, 2, 1),
+            &[(months(year, 1, 12), &numbers(1000, 600, 300))],
+        )
+}
+
+fn figure<'c>(result: &'c Standardized, year: i16, span: Span, id: &str) -> &'c Figure {
+    let position = measures().position(id).expect("known measure");
+    let column = result
+        .columns
+        .iter()
+        .find(|column| column.year == year && column.span == span)
+        .expect("known column");
+    &column.figures[position]
+}
+
+fn value(result: &Standardized, year: i16, span: Span, id: &str) -> Option<i64> {
+    let (number, _) = figure(result, year, span, id).number()?;
+    i64::try_from(number).ok()
+}
+
+fn missing(result: &Standardized, year: i16, span: Span, id: &str) -> Option<Missing> {
+    match figure(result, year, span, id) {
+        Figure::Missing { reason, .. } => Some(*reason),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_fourth_quarter_is_the_year_without_nine_months() {
+    let result = plain_year(2020).known_at(&measures(), &[], None);
+    let fourth = figure(&result, 2020, Span::Quarter(4), "revenue");
+    let Figure::Calculated {
+        value,
+        formula,
+        inputs,
+        period,
+        measure,
+        ..
+    } = fourth
+    else {
+        panic!("not calculated: {fourth:?}");
+    };
+    assert_eq!(*value, Decimal::from(400));
+    assert_eq!(*formula, Formula::Difference);
+    assert_eq!(*period, months(2020, 10, 12));
+    assert_eq!(measure.as_deref(), Some("revenue"));
+    let sources: Vec<_> = inputs
+        .iter()
+        .map(|input| match input {
+            Figure::Reported { source, .. } => source.filing.accession.as_str(),
+            other => panic!("not reported: {other:?}"),
+        })
+        .collect();
+    assert_eq!(sources, ["year", "q3"]);
+}
+
+#[test]
+fn twelve_months_are_four_quarters_or_the_year_itself() {
+    let mut company = plain_year(2020);
+    company = company.file(
+        "next",
+        date(2021, 5, 1),
+        &[
+            (months(2021, 1, 3), &numbers(150, 90, 40)),
+            (months(2020, 1, 3), &numbers(100, 60, 30)),
+        ],
+    );
+    let result = company.known_at(&measures(), &[], None);
+    assert_eq!(
+        value(&result, 2020, Span::LastTwelveMonths(4), "revenue"),
+        Some(1000)
+    );
+    assert_eq!(
+        value(&result, 2021, Span::LastTwelveMonths(1), "revenue"),
+        Some(1050)
+    );
+    assert!(matches!(
+        figure(&result, 2020, Span::LastTwelveMonths(4), "revenue"),
+        Figure::Reported { .. }
+    ));
+    assert!(
+        result
+            .columns
+            .iter()
+            .all(|column| column.year == 2021
+                || !matches!(column.span, Span::LastTwelveMonths(1..=3)))
+    );
+}
+
+#[test]
+fn a_restatement_never_mixes_with_older_numbers() {
+    // The annual report moves a sold business out of revenue, and no newer report repeats the nine months.
+    let mut company = plain_year(2020);
+    company.facts.retain(|fact| fact.filing.accession != "year");
+    company.lines.retain(|line| line.filing.accession != "year");
+    let company = company
+        .file(
+            "before",
+            date(2020, 2, 1),
+            &[(months(2019, 1, 12), &numbers(900, 540, 270))],
+        )
+        .file(
+            "year",
+            date(2021, 2, 1),
+            &[
+                (months(2020, 1, 12), &numbers(800, 480, 300)),
+                (months(2019, 1, 12), &numbers(700, 420, 270)),
+            ],
+        );
+    let result = company.known_at(&measures(), &[], None);
+    let fourth = Span::Quarter(4);
+    assert_eq!(
+        missing(&result, 2020, fourth, "revenue"),
+        Some(Missing::BasisChanged)
+    );
+    // Net income did not change, so its quarter is right.
+    assert_eq!(value(&result, 2020, fourth, "net_income"), Some(120));
+    // The gap is not hidden in the calculated line.
+    assert_eq!(
+        missing(&result, 2020, fourth, "other"),
+        Some(Missing::BasisChanged)
+    );
+
+    // One year later the quarterly report gives the nine months on the new basis.
+    let company = company.file(
+        "later",
+        date(2021, 11, 1),
+        &[
+            (months(2021, 1, 9), &numbers(500, 300, 190)),
+            (months(2020, 1, 9), &numbers(450, 270, 180)),
+        ],
+    );
+    // The change could still lie on either side of the annual report.
+    let result = company.known_at(&measures(), &[], None);
+    assert_eq!(
+        missing(&result, 2020, fourth, "revenue"),
+        Some(Missing::BasisChanged)
+    );
+
+    // The next annual report repeats the year, so the change lies before the first one.
+    let company = company.file(
+        "next year",
+        date(2022, 2, 1),
+        &[
+            (months(2021, 1, 12), &numbers(900, 540, 330)),
+            (months(2020, 1, 12), &numbers(800, 480, 300)),
+        ],
+    );
+    let result = company.known_at(&measures(), &[], None);
+    assert_eq!(value(&result, 2020, fourth, "revenue"), Some(350));
+    // On an earlier day, nobody could know that.
+    let result = company.known_at(&measures(), &[], Some(date(2021, 3, 1)));
+    assert_eq!(
+        missing(&result, 2020, fourth, "revenue"),
+        Some(Missing::BasisChanged)
+    );
+}
+
+#[test]
+fn an_older_day_shows_the_older_numbers() {
+    let company = plain_year(2020).file(
+        "next",
+        date(2022, 2, 1),
+        &[
+            (months(2021, 1, 12), &numbers(1200, 700, 400)),
+            (months(2020, 1, 12), &numbers(990, 600, 290)),
+        ],
+    );
+    let measures = measures();
+    let now = company.known_at(&measures, &[], None);
+    assert_eq!(value(&now, 2020, Span::Year, "revenue"), Some(990));
+    let before = company.known_at(&measures, &[], Some(date(2021, 12, 31)));
+    assert_eq!(value(&before, 2020, Span::Year, "revenue"), Some(1000));
+    assert!(before.columns.iter().all(|column| column.year == 2020));
+    assert!(
+        company
+            .known_at(&measures, &[], Some(date(2020, 1, 1)))
+            .columns
+            .is_empty()
+    );
+    let published = now
+        .columns
+        .iter()
+        .find(|column| column.year == 2020 && column.span == Span::Year)
+        .and_then(|column| column.published);
+    assert_eq!(published, Some(date(2021, 2, 1)));
+}
+
+#[test]
+fn a_new_tag_needs_a_proof_that_it_means_the_same() {
+    let year = |tag, value| [(tag, value), (COSTS, 600), (NET_INCOME, 300)];
+    let mut company = plain_year(2020);
+    company.facts.retain(|fact| fact.filing.accession != "year");
+    company.lines.retain(|line| line.filing.accession != "year");
+    let company = company.file(
+        "year",
+        date(2021, 2, 1),
+        &[(months(2020, 1, 12), &year("SalesRevenueNet", 1000))],
+    );
+    let result = company.known_at(&measures(), &[], None);
+    let fourth = Span::Quarter(4);
+    assert_eq!(
+        missing(&result, 2020, fourth, "revenue"),
+        Some(Missing::BasisChanged)
+    );
+    let company = company.file(
+        "later",
+        date(2021, 11, 1),
+        &[
+            (
+                months(2021, 1, 9),
+                &[("SalesRevenueNet", 700), (COSTS, 400), (NET_INCOME, 190)],
+            ),
+            (
+                months(2020, 1, 9),
+                &[("SalesRevenueNet", 600), (COSTS, 360), (NET_INCOME, 180)],
+            ),
+        ],
+    );
+    let result = company.known_at(&measures(), &[], None);
+    assert_eq!(value(&result, 2020, fourth, "revenue"), Some(400));
+}
+
+#[test]
+fn numbers_for_each_share_are_only_reported() {
+    let whole = [
+        (REVENUE, 1000),
+        (COSTS, 600),
+        (NET_INCOME, 300),
+        (PER_SHARE, 8),
+        (SHARES, 40),
+    ];
+    let mut company = plain_year(2020);
+    company.facts.retain(|fact| fact.filing.accession != "year");
+    company.lines.retain(|line| line.filing.accession != "year");
+    let without = Company {
+        facts: company.facts.clone(),
+        lines: company.lines.clone(),
+    }
+    .file("year", date(2021, 2, 1), &[(months(2020, 1, 12), &whole)]);
+    let result = without.known_at(&measures(), &[], None);
+    let fourth = Span::Quarter(4);
+    assert_eq!(
+        missing(&result, 2020, fourth, "per_share"),
+        Some(Missing::NotDerivable)
+    );
+    assert_eq!(value(&result, 2020, Span::Year, "per_share"), Some(8));
+
+    // The annual report also has a table of quarters with some of the lines.
+    let with = company.file(
+        "year",
+        date(2021, 2, 1),
+        &[
+            (months(2020, 1, 12), &whole),
+            (months(2020, 10, 12), &[(PER_SHARE, 3)]),
+        ],
+    );
+    let result = with.known_at(&measures(), &[], None);
+    assert_eq!(value(&result, 2020, fourth, "per_share"), Some(3));
+    assert_eq!(value(&result, 2020, fourth, "revenue"), Some(400));
+}
+
+#[test]
+fn a_split_changes_only_the_filings_before_it() {
+    let company = Company::default()
+        .file(
+            "old",
+            date(2020, 2, 1),
+            &[(
+                months(2019, 1, 12),
+                &[
+                    (REVENUE, 900),
+                    (NET_INCOME, 200),
+                    (PER_SHARE, 20),
+                    (SHARES, 10),
+                ],
+            )],
+        )
+        .file(
+            "new",
+            date(2021, 2, 1),
+            &[(
+                months(2020, 1, 12),
+                &[
+                    (REVENUE, 1000),
+                    (NET_INCOME, 240),
+                    (PER_SHARE, 6),
+                    (SHARES, 40),
+                ],
+            )],
+        );
+    let split = Split {
+        company: "acme".to_owned(),
+        date: date(2020, 8, 31),
+        ratio: Decimal::from(4),
+        filing: "https://www.sec.gov/".to_owned(),
+    };
+    let splits = [
+        split.clone(),
+        Split {
+            company: "other".to_owned(),
+            ..split
+        },
+    ];
+    let result = company.known_at(&measures(), &splits, None);
+    let get = |result: &Standardized, year, id| value(result, year, Span::Year, id);
+    assert_eq!(get(&result, 2019, "per_share"), Some(5));
+    assert_eq!(get(&result, 2019, "shares"), Some(40));
+    assert_eq!(get(&result, 2019, "net_income"), Some(200));
+    assert_eq!(get(&result, 2020, "per_share"), Some(6));
+    let Figure::Calculated {
+        formula, inputs, ..
+    } = figure(&result, 2019, Span::Year, "per_share")
+    else {
+        panic!("a number after a split is calculated");
+    };
+    assert_eq!(*formula, Formula::Quotient);
+    assert!(matches!(inputs[1], Figure::Given { .. }));
+    let before = company.known_at(&measures(), &splits, Some(date(2020, 8, 1)));
+    assert_eq!(get(&before, 2019, "per_share"), Some(20));
+}
+
+#[test]
+fn a_calculated_line_shows_what_the_known_lines_leave() {
+    let result = plain_year(2020).known_at(&measures(), &[], None);
+    assert_eq!(value(&result, 2020, Span::Year, "other"), Some(100));
+    assert_eq!(
+        missing(&result, 2020, Span::Year, "research"),
+        Some(Missing::NotReported)
+    );
+}
+
+#[test]
+fn an_exception_can_use_an_own_tag_or_say_that_there_is_no_such_item() {
+    let company = Company::default().file(
+        "year",
+        date(2021, 2, 1),
+        &[(
+            months(2020, 1, 12),
+            &[("OwnSales", 1000), ("Research", 50), (NET_INCOME, 300)],
+        )],
+    );
+    let mut measures = measures();
+    measures.measures[0]
+        .tags
+        .push(Alternative(vec![term("OwnSales")]));
+    let result = company.known_at(&measures, &[], None);
+    // A tag that a company invented has no known meaning, so only an exception may name it.
+    assert_eq!(
+        missing(&result, 2020, Span::Year, "revenue"),
+        Some(Missing::NotReported)
+    );
+    let exception = |measure: &str| Exception {
+        company: "acme".to_owned(),
+        measure: measure.to_owned(),
+        absent: false,
+        tags: Vec::new(),
+        only: false,
+        formula: None,
+        reason: "test".to_owned(),
+        filing: "https://www.sec.gov/".to_owned(),
+    };
+    measures.exceptions = vec![
+        Exception {
+            tags: vec![Alternative(vec![term("OwnSales")])],
+            ..exception("revenue")
+        },
+        Exception {
+            absent: true,
+            ..exception("costs")
+        },
+    ];
+    let result = company.known_at(&measures, &[], None);
+    assert_eq!(value(&result, 2020, Span::Year, "revenue"), Some(1000));
+    assert!(matches!(
+        figure(&result, 2020, Span::Year, "costs"),
+        Figure::NotApplicable { .. }
+    ));
+}
+
+#[test]
+fn a_sum_needs_its_parts_and_may_miss_the_optional_ones() {
+    let mut measures = measures();
+    measures.measures[0].tags = vec![Alternative(vec![
+        term("Goods"),
+        Term {
+            optional: true,
+            ..term("Services")
+        },
+        Term {
+            minus: true,
+            optional: true,
+            ..term("Returns")
+        },
+    ])];
+    let file = |numbers: &[(&str, i64)]| {
+        Company::default()
+            .file("year", date(2021, 2, 1), &[(months(2020, 1, 12), numbers)])
+            .known_at(&measures, &[], None)
+    };
+    let get = |numbers: &[(&str, i64)]| value(&file(numbers), 2020, Span::Year, "revenue");
+    assert_eq!(
+        get(&[("Goods", 70), ("Services", 30), ("Returns", 5)]),
+        Some(95)
+    );
+    assert_eq!(get(&[("Goods", 70), (NET_INCOME, 1)]), Some(70));
+    assert_eq!(get(&[("Services", 30), (NET_INCOME, 1)]), None);
+}

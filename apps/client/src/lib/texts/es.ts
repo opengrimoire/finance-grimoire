@@ -43,6 +43,9 @@ export const es: Texts = {
   },
   reasons: {
     not_reported: "El documento no tiene un número para esta línea y este periodo.",
+    basis_changed:
+      "La empresa reexpresó sus cifras entre los documentos que necesita este resultado, así que no se pueden combinar.",
+    not_derivable: "Este número no se suma en el tiempo y ningún documento lo da para este periodo.",
     negative_base: "El divisor es negativo o casi cero, así que el resultado no tiene significado.",
     no_such_item: "La empresa no tiene este tipo de partida.",
   },

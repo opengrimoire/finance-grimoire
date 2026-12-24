@@ -1,0 +1,337 @@
+//! Reads measures from single filings. Everything here stays inside one filing and one period, so the
+//! numbers that are added always belong together.
+
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use jiff::civil::Date;
+use rust_decimal::Decimal;
+
+use crate::calendar::{Calendar, Slot};
+use crate::fact::{Fact, FilingKey, Line, Statement};
+use crate::measures::{Alternative, Kind, Origin, Resolved, Term};
+use crate::period::Period;
+
+/// Largest power of ten that a precision may have. The numbers themselves have fewer digits.
+const LARGEST_POWER: i32 = 27;
+
+/// A period that a statement of a filing shows.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Shown {
+    pub period: Period,
+    /// The statement has a real column for it, not only some numbers that a note repeats.
+    pub column: bool,
+}
+
+/// One filing with the periods of its statements.
+#[derive(Debug)]
+pub(crate) struct Report<'a> {
+    pub key: &'a FilingKey,
+    shown: BTreeMap<(Statement, Slot), Shown>,
+}
+
+impl Report<'_> {
+    /// Returns the period of a column of a statement.
+    pub fn column(&self, statement: Statement, slot: Slot) -> Option<Period> {
+        self.shown
+            .get(&(statement, slot))
+            .filter(|shown| shown.column)
+            .map(|shown| shown.period)
+    }
+
+    /// Lists the periods for which a statement has a column.
+    pub fn columns(&self) -> impl Iterator<Item = (Statement, Slot, Period)> {
+        self.shown
+            .iter()
+            .filter(|(_, shown)| shown.column)
+            .map(|(&(statement, slot), shown)| (statement, slot, shown.period))
+    }
+}
+
+/// How a number was read. Two numbers with the same recipe have the same meaning.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Recipe {
+    alternative: usize,
+    present: Vec<bool>,
+}
+
+/// The value of a measure in one filing.
+#[derive(Clone, Debug)]
+pub(crate) struct Reading<'a> {
+    /// Position of the filing in the order of publication.
+    pub filing: usize,
+    pub period: Period,
+    pub value: Decimal,
+    /// Largest difference that rounding explains.
+    pub tolerance: Decimal,
+    pub recipe: Recipe,
+    /// Facts that make the value, and whether each one is taken away.
+    pub parts: Vec<(&'a Fact, bool)>,
+    /// No line of the statement has it.
+    pub apart: bool,
+}
+
+/// All values of the measures of one company, by measure and period, with the oldest filing first.
+pub(crate) type Readings<'a> = BTreeMap<(usize, Slot), Vec<Reading<'a>>>;
+
+/// Reads all measures from all filings of a company.
+pub(crate) fn read<'a>(
+    measures: &[Resolved],
+    calendar: Calendar,
+    facts: &'a [Fact],
+    lines: &'a [Line],
+) -> (Vec<Report<'a>>, Readings<'a>) {
+    let mut by_filing: HashMap<&str, Content<'a>> = HashMap::new();
+    for line in lines {
+        let Some(statement) = line.statement else {
+            continue;
+        };
+        let content = by_filing
+            .entry(&line.filing.accession)
+            .or_insert_with(|| Content::new(&line.filing));
+        if !line.heading {
+            content
+                .face
+                .insert((statement, &line.namespace, line.tag.as_str()));
+        }
+    }
+    let needed: BTreeSet<&str> = measures
+        .iter()
+        .flat_map(|entry| &entry.measure.tags)
+        .flat_map(|alternative| &alternative.0)
+        .map(|term| term.tag.as_str())
+        .collect();
+    for fact in facts {
+        let Some(content) = by_filing.get_mut(fact.filing.accession.as_str()) else {
+            continue;
+        };
+        if fact.value.is_none() || fact.unit.is_none() {
+            continue;
+        }
+        let face = Statement::ALL
+            .into_iter()
+            .any(|statement| content.shows(statement, fact));
+        if face || needed.contains(fact.tag.as_str()) {
+            content.facts.entry(&fact.tag).or_default().push(fact);
+        }
+    }
+    let mut contents: Vec<Content<'a>> = by_filing.into_values().collect();
+    contents.sort_by_key(|content| (content.key.filed, &content.key.accession));
+    let mut reports = Vec::new();
+    let mut readings = Readings::new();
+    for (filing, content) in contents.iter_mut().enumerate() {
+        let report = Report {
+            key: content.key,
+            shown: content.shown(calendar),
+        };
+        content.end = report
+            .columns()
+            .filter(|(statement, ..)| *statement == Statement::Balance)
+            .map(|(_, _, period)| period.end)
+            .max();
+        for (index, entry) in measures.iter().enumerate() {
+            for (slot, period) in periods(&report, entry) {
+                if let Some(reading) = content.read(entry, filing, period) {
+                    readings.entry((index, slot)).or_default().push(reading);
+                }
+            }
+        }
+        reports.push(report);
+    }
+    (reports, readings)
+}
+
+/// Lists the periods for which a filing can have a measure.
+fn periods(report: &Report, entry: &Resolved) -> Vec<(Slot, Period)> {
+    let shown = report
+        .shown
+        .iter()
+        .filter(|((statement, _), _)| *statement == entry.measure.statement);
+    if entry.measure.kind != Kind::Balance || entry.measure.statement == Statement::Balance {
+        return shown
+            .map(|(&(_, slot), shown)| (slot, shown.period))
+            .collect();
+    }
+    // A balance inside a statement of flows, such as the cash at the end of the year.
+    let ends: BTreeMap<Slot, Period> = shown
+        .map(|(&(_, slot), shown)| (Slot::quarter(slot.year, slot.last), shown.period.closing()))
+        .collect();
+    ends.into_iter().collect()
+}
+
+/// The facts and lines of one filing.
+struct Content<'a> {
+    key: &'a FilingKey,
+    /// Statement, taxonomy and tag of each line.
+    face: BTreeSet<(Statement, &'a String, &'a str)>,
+    facts: HashMap<&'a str, Vec<&'a Fact>>,
+    /// Last day of the balance sheet, which is the day that the report is about.
+    end: Option<Date>,
+}
+
+impl<'a> Content<'a> {
+    fn new(key: &'a FilingKey) -> Self {
+        Self {
+            key,
+            face: BTreeSet::new(),
+            facts: HashMap::new(),
+            end: None,
+        }
+    }
+
+    /// Tells whether a line of a statement has the tag of a fact.
+    fn shows(&self, statement: Statement, fact: &Fact) -> bool {
+        self.face
+            .contains(&(statement, &fact.namespace, fact.tag.as_str()))
+    }
+
+    /// Finds the periods of the statements. A column has at least half as many lines as the fullest one.
+    fn shown(&self, calendar: Calendar) -> BTreeMap<(Statement, Slot), Shown> {
+        let mut tags: BTreeMap<(Statement, Slot), BTreeMap<Period, BTreeSet<&str>>> =
+            BTreeMap::new();
+        for fact in self.facts.values().flatten() {
+            let period = Period::of(fact);
+            if !fact.dimensions.is_empty() {
+                continue;
+            }
+            let Some(slot) = calendar.slot(period) else {
+                continue;
+            };
+            for statement in Statement::ALL {
+                let moment = statement == Statement::Balance;
+                if period.start.is_none() == moment && self.shows(statement, fact) {
+                    tags.entry((statement, slot))
+                        .or_default()
+                        .entry(period)
+                        .or_default()
+                        .insert(&fact.tag);
+                }
+            }
+        }
+        let fullest = |statement: Statement| {
+            tags.iter()
+                .filter(|((other, _), _)| *other == statement)
+                .flat_map(|(_, periods)| periods.values().map(BTreeSet::len))
+                .max()
+                .unwrap_or(0)
+        };
+        let most = Statement::ALL.map(|statement| (statement, fullest(statement)));
+        tags.iter()
+            .filter_map(|(&(statement, slot), periods)| {
+                let (&period, tags) = periods
+                    .iter()
+                    .max_by_key(|(period, tags)| (tags.len(), **period))?;
+                let (_, most) = most.into_iter().find(|(other, _)| *other == statement)?;
+                let column = tags.len() * 2 >= most;
+                Some(((statement, slot), Shown { period, column }))
+            })
+            .collect()
+    }
+
+    /// Reads a measure for one period with the first alternative that the filing has.
+    fn read(&self, entry: &Resolved, filing: usize, period: Period) -> Option<Reading<'a>> {
+        entry
+            .measure
+            .tags
+            .iter()
+            .enumerate()
+            .find_map(|(index, alternative)| {
+                self.sum(entry, index, alternative, period)
+                    .map(|found| Reading {
+                        filing,
+                        period,
+                        ..found
+                    })
+            })
+    }
+
+    fn sum(
+        &self,
+        entry: &Resolved,
+        index: usize,
+        Alternative(terms): &Alternative,
+        period: Period,
+    ) -> Option<Reading<'a>> {
+        let mut parts = Vec::new();
+        let mut present = Vec::new();
+        let mut value = Decimal::ZERO;
+        let mut tolerance = Decimal::ZERO;
+        let mut apart = true;
+        for term in terms {
+            let found = self.find(entry, index, term, period);
+            present.push(found.is_some());
+            let Some((fact, number)) = found else {
+                if term.optional {
+                    continue;
+                }
+                return None;
+            };
+            let signed = if term.minus { -number } else { number };
+            value = value.checked_add(signed)?;
+            tolerance = tolerance.checked_add(rounding(fact.decimals))?;
+            apart &= term.origin != Origin::Face;
+            parts.push((fact, term.minus));
+        }
+        (!parts.is_empty()).then_some(Reading {
+            filing: 0,
+            period,
+            value,
+            tolerance,
+            recipe: Recipe {
+                alternative: index,
+                present,
+            },
+            parts,
+            apart,
+        })
+    }
+
+    /// Finds the fact of a term. A note can repeat a number of the statement, sometimes rounded, so the
+    /// one in the statement goes first, and then the most precise one.
+    fn find(
+        &self,
+        entry: &Resolved,
+        alternative: usize,
+        term: &Term,
+        period: Period,
+    ) -> Option<(&'a Fact, Decimal)> {
+        let statement = entry.measure.statement;
+        self.facts
+            .get(term.tag.as_str())?
+            .iter()
+            .copied()
+            .filter(|fact| {
+                fact.dimensions == term.dimensions
+                    && entry.accepts(alternative, term, &fact.namespace)
+                    && fact
+                        .unit
+                        .as_deref()
+                        .is_some_and(|unit| entry.measure.quantity.has_unit(unit))
+                    && match term.origin {
+                        Origin::Face => Period::of(fact) == period && self.shows(statement, fact),
+                        Origin::Note => Period::of(fact) == period,
+                        // The cover is about the period of the report, which is the last one.
+                        Origin::Cover => {
+                            fact.period_end >= period.end && self.end == Some(period.end)
+                        }
+                    }
+            })
+            .filter_map(|fact| Some((fact, fact.value?)))
+            .min_by_key(|(fact, _)| {
+                let digits = fact.decimals.unwrap_or(i32::MAX);
+                (fact.statement != Some(statement), Reverse(digits))
+            })
+    }
+}
+
+/// Returns the size of one step of the reported precision. An exact number has none.
+fn rounding(decimals: Option<i32>) -> Decimal {
+    let Some(decimals) = decimals else {
+        return Decimal::ZERO;
+    };
+    let power = decimals.clamp(-LARGEST_POWER, LARGEST_POWER);
+    let ten = Decimal::TEN;
+    (0..power.unsigned_abs()).fold(Decimal::ONE, |step, _| {
+        if power < 0 { step * ten } else { step / ten }
+    })
+}

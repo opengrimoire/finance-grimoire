@@ -16,6 +16,7 @@ const calculated = (value: string, unit: string): Figure => ({
   unit,
   period,
   formula: "sum",
+  measure: null,
   inputs: [],
 });
 

@@ -26,6 +26,7 @@ it("shows a number and follows the language of its state", () => {
     unit: "USD",
     period,
     formula: "sum",
+    measure: null,
     inputs: [],
   });
   expect(value.textContent.trim()).toBe("\u22122");
