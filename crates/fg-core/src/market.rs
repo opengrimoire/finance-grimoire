@@ -29,6 +29,9 @@ const PRICE_DECIMALS: u32 = 8;
 /// A typed price above this is a mistake. It also keeps every product small enough to be exact.
 const HIGHEST_PRICE: Decimal = Decimal::from_parts(100_000_000, 0, 0, false, 0);
 
+/// Most days from a report to the price that counts for it. A later price says little about the report.
+const LONGEST_WAIT: i32 = 31;
+
 /// A class of common stock.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -300,10 +303,16 @@ impl Market {
         }
     }
 
-    /// Returns the first prices on a day or after it.
+    /// Returns the first prices on a day or after it, if they came within a month.
     #[must_use]
     pub fn quote_since(&self, day: Date) -> Option<&Quote> {
-        self.quotes.range(day..).next().map(|(_, quote)| quote)
+        let (_, quote) = self.quotes.range(day..).next()?;
+        ((quote.day - day).get_days() <= LONGEST_WAIT).then_some(quote)
+    }
+
+    /// Lists the prices of every day, from old to new.
+    pub fn quotes(&self) -> impl Iterator<Item = &Quote> {
+        self.quotes.values()
     }
 
     /// Returns the newest prices.

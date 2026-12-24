@@ -323,9 +323,13 @@ fn a_value_uses_only_what_was_public_on_the_day_of_the_price() {
             reason: Missing::NotReported,
         }
     );
-    assert_eq!(amount(&value(date(2020, 2, 1))), number("1000"));
-    assert_eq!(amount(&value(date(2020, 5, 1))), number("1210"));
+    assert_eq!(amount(&value(date(2020, 4, 1))), number("1000"));
+    assert_eq!(amount(&value(date(2020, 6, 1))), number("1210"));
     assert_eq!(market.quote_since(date(2020, 7, 2)), None);
+    // The next price is of 1 July. One day more is too long.
+    let day = |day| market.quote_since(day).map(Quote::day);
+    assert_eq!(day(date(2020, 5, 31)), Some(date(2020, 7, 1)));
+    assert_eq!(day(date(2020, 5, 30)), None);
     assert_eq!(market.last_quote().map(Quote::day), Some(date(2020, 7, 1)));
 }
 

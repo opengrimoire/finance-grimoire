@@ -21,6 +21,7 @@ use fg_data::parts::Parts;
 use fg_data::rules::Rules;
 use fg_data::user::Language;
 use fg_publish::pack::Published;
+use jiff::civil::{Date, date};
 use page::printed;
 use rust_decimal::Decimal;
 
@@ -443,4 +444,69 @@ fn the_marked_place_of_a_number_shows_the_same_number() {
         "{other_sign} have another sign"
     );
     assert_eq!(opened, OPENED);
+}
+
+/// Most that a market value changes between two prices of the SEC. A forgotten split changes it more.
+const LARGEST_CHANGE: Decimal = Decimal::from_parts(5, 0, 0, false, 1);
+/// The reports without a price in the month after them. The first prices are of the end of 2015.
+const WITHOUT_PRICE: [(&str, Date); 1] = [("tsla", date(2018, 11, 2))];
+const FIRST_PRICES: Date = date(2015, 12, 31);
+
+#[tokio::test]
+#[ignore = "needs the published files"]
+async fn every_report_has_a_market_value_and_no_split_changes_it() {
+    let device = Device::new("market");
+    let index = Index::open(device.folder.join("index.sqlite"), device.library.clone())
+        .await
+        .expect("an index");
+    for id in device.library.companies().expect("companies") {
+        let market = index.market(&device.rules, &id).await.expect("a market");
+        let mut days: Vec<Date> = device
+            .library
+            .read(&id, |company| {
+                let filings = company.filings();
+                filings.iter().map(|filing| filing.filed).collect()
+            })
+            .expect("a company");
+        days.sort_unstable();
+
+        let last = market.last_quote().expect("a price").day();
+        let mut reports = 0;
+        for day in days
+            .iter()
+            .filter(|day| (FIRST_PRICES..=last).contains(*day))
+        {
+            let Some(quote) = market.quote_since(*day) else {
+                assert!(WITHOUT_PRICE.contains(&(id.as_str(), *day)), "{id}: {day}");
+                continue;
+            };
+            reports += 1;
+            let value = market.value(quote);
+            assert!(
+                matches!(value, Figure::Calculated { .. }),
+                "{id}: {day} has {value:?}"
+            );
+        }
+
+        let mut largest = (Decimal::ZERO, last);
+        let mut before: Option<Decimal> = None;
+        let mut count = 0;
+        for quote in market.quotes().filter(|quote| quote.day() >= days[0]) {
+            let Figure::Calculated { value, .. } = market.value(quote) else {
+                panic!("{id}: no value on {}", quote.day());
+            };
+            if let Some(before) = before {
+                let change = (value / before - Decimal::ONE).abs();
+                largest = largest.max((change, quote.day()));
+            }
+            before = Some(value);
+            count += 1;
+        }
+        println!(
+            "{id}: {reports} reports, {count} days, largest change {:.3} on {}",
+            largest.0, largest.1
+        );
+        assert!(largest.0 < LARGEST_CHANGE, "{id}: {largest:?}");
+    }
+    index.close().await;
 }
