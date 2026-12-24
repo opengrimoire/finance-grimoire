@@ -237,12 +237,7 @@
     {/if}
     {#if place}
       <div class={["min-h-0 flex-1 px-4", dragged !== undefined && "pointer-events-none"]}>
-        <FilingPage
-          address={backend.pageAddress(checked.company, place)}
-          title={place.document}
-          {zoom}
-          check={() => backend.checkPage(checked.company, place)}
-        />
+        <FilingPage {backend} company={checked.company} {place} {zoom} />
       </div>
     {/if}
     {#if original !== undefined}

@@ -1,6 +1,7 @@
 //! Checks the published files of all companies as the app uses them. The files are not in the repository,
 //! so `pnpm run check:data` starts these tests.
 
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -13,7 +14,9 @@ use fg_core::standard::{Periods, Standardized, Standardizer};
 use fg_data::company::Company;
 use fg_data::index::Index;
 use fg_data::library::Library;
+use fg_data::parts::Parts;
 use fg_data::rules::Rules;
+use fg_data::user::Language;
 use fg_publish::pack::Published;
 
 /// Names the folder with the published files.
@@ -186,4 +189,71 @@ async fn the_index_opens_every_company_quickly_and_with_the_same_numbers() {
         }
         index.close().await;
     }
+}
+
+/// Every place of a number must be in the part that the app opens for it.
+#[test]
+#[ignore = "needs the published files"]
+fn every_page_is_cut_without_a_loss() {
+    let device = Device::new("parts");
+    let mut sizes = Vec::new();
+    let mut slowest = (Duration::ZERO, String::new());
+    let mut places = 0;
+    for id in device.library.companies().expect("companies") {
+        let read = |company: &Company| {
+            let facts = company.facts().expect("facts");
+            let mut anchors: HashMap<(String, String), BTreeSet<String>> = HashMap::new();
+            for place in facts.into_iter().map(|fact| fact.place) {
+                if let Some(anchor) = place.anchor {
+                    let page = (place.accession, place.document);
+                    anchors.entry(page).or_default().insert(anchor);
+                }
+            }
+            for filing in company.filings() {
+                for document in &filing.documents {
+                    let name = format!("{id}/{}/{}", filing.accession, document.name);
+                    let start = Instant::now();
+                    let page = company
+                        .read_page(&filing.accession, &document.name)
+                        .expect("a page");
+                    let parts = Parts::new(page.clone());
+                    let time = start.elapsed();
+                    if time > slowest.0 {
+                        slowest = (time, name.clone());
+                    }
+                    let whole: String = (0..parts.count())
+                        .map(|number| parts.content(number).expect("a part"))
+                        .collect();
+                    let (_, body) = page.split_once("<body>").expect("a body");
+                    let (body, _) = body.rsplit_once("</body>").expect("an end");
+                    assert!(whole == body, "{name} lost something");
+                    let shown: Vec<String> = (0..parts.count())
+                        .map(|number| parts.render(number, Language::En, "").expect("a part"))
+                        .collect();
+                    sizes.extend(shown.iter().map(|part| (part.len(), name.clone())));
+                    let page = (filing.accession.clone(), document.name.clone());
+                    for anchor in anchors.get(&page).into_iter().flatten() {
+                        let part = parts.part_of(anchor).expect("a known place");
+                        let mark = format!(" id=\"{anchor}\"");
+                        assert!(shown[part].contains(&mark), "{name} {anchor}");
+                        places += 1;
+                    }
+                }
+            }
+        };
+        device.library.read(&id, read).expect("a company");
+    }
+    sizes.sort();
+    let at = |share: usize| sizes[(sizes.len() - 1) * share / 100].0 / 1024;
+    println!(
+        "{} parts, {places} places. KB: middle {}, 90% {}, 99% {}. Slowest to cut: {slowest:?}",
+        sizes.len(),
+        at(50),
+        at(90),
+        at(99)
+    );
+    for (size, name) in sizes.iter().rev().take(12) {
+        println!("{} KB in {name}", size / 1024);
+    }
+    assert!(places > 100_000, "{places}");
 }

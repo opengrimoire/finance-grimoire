@@ -36,7 +36,6 @@ fn every_place_can_be_opened() {
         let page = company
             .read_page(&fact.place.accession, &fact.place.document)
             .expect("a page");
-        let page = String::from_utf8(page).expect("text");
         if let Some(anchor) = fact.place.anchor {
             assert_eq!(
                 page.matches(&format!("id=\"{anchor}\"")).count(),

@@ -9,7 +9,6 @@ use thiserror::Error;
 
 /// Largest page that the app opens. A compressed file can claim any size, so it needs a limit.
 const MAX_PAGE_BYTES: u64 = 128 * 1024 * 1024;
-const VIEWER_STYLE: &str = include_str!("viewer_style.css");
 
 /// Why the page of a filing could not be opened.
 #[derive(Debug, Error)]
@@ -28,17 +27,23 @@ pub enum PageError {
     Other(String),
 }
 
-/// Reads a page and adds the style of the marker.
+/// The style that the app adds to every page of a filing.
+pub const VIEWER_STYLE: &str = include_str!("viewer_style.css");
+
+/// Reads a clean page, as the pipeline wrote it.
 ///
 /// # Errors
 ///
 /// Fails if the file has no such page, is damaged, or the page is too large.
-pub fn read_page(archive: &Path, name: &str) -> Result<Vec<u8>, PageError> {
+pub fn read_page(archive: &Path, name: &str) -> Result<String, PageError> {
     let mut archive = tar::Archive::new(BufReader::new(File::open(archive)?));
     for entry in archive.entries_with_seek()? {
         let entry = entry?;
         if entry.header().entry_type().is_file() && *entry.path_bytes() == *name.as_bytes() {
-            return Ok(with_viewer_style(decompress(entry, MAX_PAGE_BYTES)?));
+            let page = decompress(entry, MAX_PAGE_BYTES)?;
+            return String::from_utf8(page).map_err(|error| {
+                PageError::Read(io::Error::new(io::ErrorKind::InvalidData, error))
+            });
         }
     }
     Err(PageError::Missing)
@@ -79,20 +84,6 @@ fn decompress(content: impl Read, limit: u64) -> Result<Vec<u8>, PageError> {
         return Err(PageError::TooLarge);
     }
     Ok(page)
-}
-
-/// Adds our style at the end of the head. A clean page has exactly one, and it comes first.
-fn with_viewer_style(page: Vec<u8>) -> Vec<u8> {
-    const END: &[u8] = b"</head>";
-    let Some(position) = page.windows(END.len()).position(|part| part == END) else {
-        return page;
-    };
-    let style = format!("<style>{VIEWER_STYLE}</style>");
-    let mut styled = Vec::with_capacity(page.len() + style.len());
-    styled.extend_from_slice(&page[..position]);
-    styled.extend_from_slice(style.as_bytes());
-    styled.extend_from_slice(&page[position..]);
-    styled
 }
 
 #[cfg(test)]
@@ -156,16 +147,5 @@ mod tests {
             assert_eq!(result.is_ok(), good, "{size}");
             assert!(good || matches!(result, Err(PageError::TooLarge)));
         }
-    }
-
-    #[test]
-    fn the_style_goes_into_the_head() {
-        let page = with_viewer_style(b"<html><head></head><body>&lt;/head></body></html>".to_vec());
-        let page = String::from_utf8(page).expect("text");
-        assert!(page.starts_with("<html><head><style>/* Added"), "{page}");
-        assert!(
-            page.ends_with("</style></head><body>&lt;/head></body></html>"),
-            "{page}"
-        );
     }
 }

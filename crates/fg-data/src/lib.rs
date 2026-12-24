@@ -7,6 +7,7 @@ pub mod hash;
 pub mod index;
 pub mod library;
 pub mod pages;
+pub mod parts;
 pub mod rows;
 pub mod rules;
 pub mod user;

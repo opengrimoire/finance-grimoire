@@ -228,7 +228,20 @@ impl Company {
     /// # Errors
     ///
     /// Fails if the company has no such document, or if its page is damaged or too large.
-    pub fn read_page(&self, accession: &str, document: &str) -> Result<Vec<u8>, PageError> {
+    pub fn read_page(&self, accession: &str, document: &str) -> Result<String, PageError> {
+        read_page(
+            &self.page_file(accession, document)?,
+            &page_name(accession, document),
+        )
+    }
+
+    /// Returns the file that has the page of a document. A published file never changes, so the path also
+    /// tells whether a page that was read before is still the right one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company has no such document.
+    pub fn page_file(&self, accession: &str, document: &str) -> Result<PathBuf, PageError> {
         let pages = self
             .batches
             .iter()
@@ -240,7 +253,7 @@ impl Company {
             })
             .and_then(|batch| batch.file(FileKind::Pages))
             .ok_or(PageError::Missing)?;
-        read_page(&self.path(pages), &page_name(accession, document))
+        Ok(self.path(pages))
     }
 }
 

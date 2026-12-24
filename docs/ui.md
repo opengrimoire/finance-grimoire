@@ -106,6 +106,8 @@ One family, Source Sans 3, included in the app. Weight and space make the hierar
 
 The page of a filing is white in both themes, because it is a document and not part of the app.
 
+A filing appears in parts, because a whole one would stop the window for seconds. "Previous part", "Part 3 of 40" and "Next part" are at both ends of each part, in the language of the app.
+
 **Known limit:** the page of a filing is isolated from the app. After a click inside it, the keys go to the page until the user clicks outside it.
 
 ## Explaining a term

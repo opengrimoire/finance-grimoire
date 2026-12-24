@@ -43,12 +43,14 @@ export const tauriBackend: Backend = {
   filings: (company) => ask("filings", ANSWERS.filings, { company }),
   reportedStatements: (company, statement) =>
     ask("reported_statements", ANSWERS.reported_statements, { company, statement }),
-  checkPage: (company, { accession, document }) =>
-    ask("check_page", nothing, { company, accession, document }),
   preferences: () => ask("preferences", ANSWERS.preferences),
   saveSetting: (setting) => ask("save_setting", nothing, { setting }),
   showWindow: () => ask("show_window", nothing),
   openAddress: (address) => ask("open_address", nothing, { address }),
   // Linux uses `filing://localhost/` and Windows `http://filing.localhost/`.
-  pageAddress: (company, place) => pageAddress(convertFileSrc("", PROTOCOL), company, place),
+  pageAddress: async (company, place, language) => {
+    const { accession, document, anchor } = place;
+    const part = await ask("page_part", ANSWERS.page_part, { company, accession, document, anchor });
+    return pageAddress(convertFileSrc("", PROTOCOL), company, place, { part, language });
+  },
 };

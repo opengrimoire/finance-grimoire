@@ -1,22 +1,45 @@
 <script lang="ts">
+  import type { Backend, Place } from "$lib/backend";
+  import { words } from "$lib/texts/index.svelte";
   import PageFrame from "./PageFrame.svelte";
 
   interface Props {
-    /** Address of the page. It ends with `#` and the place of the number, if that is known. */
-    address: string;
-    title: string;
+    backend: Backend;
+    company: string;
+    place: Place;
     /** Size of a `rem` compared with the usual 16 px. */
     zoom: number;
-    /** Fails if the page cannot be read. */
-    check: () => Promise<void>;
   }
 
-  const { address, title, zoom, check }: Props = $props();
+  const { backend, company, place, zoom }: Props = $props();
 
-  const page = $derived(address.split("#", 1)[0] ?? address);
+  /** What the frame shows. The one before stays until the address of the next one is known. */
+  let shown = $state.raw<{ readonly address: string; readonly title: string }>();
+  let isUnreadable = $state(false);
+
+  $effect(() => {
+    const { document } = place;
+    let isCurrent = true;
+    backend.pageAddress(company, place, words.language).then(
+      (address) => {
+        if (!isCurrent) return;
+        isUnreadable = false;
+        shown = { address, title: document };
+      },
+      (error: unknown) => {
+        if (!isCurrent) return;
+        isUnreadable = true;
+        console.error(error);
+      },
+    );
+    return () => {
+      isCurrent = false;
+    };
+  });
 </script>
 
-<!-- Each page gets a new frame, because what is known about the paint of one page is not true for another. -->
-{#key page}
-  <PageFrame {page} {address} {title} {zoom} {check} />
-{/key}
+{#if isUnreadable}
+  <p role="status" class="max-w-prose">{words.t.problems.page}</p>
+{:else if shown}
+  <PageFrame address={shown.address} title={shown.title} {zoom} />
+{/if}

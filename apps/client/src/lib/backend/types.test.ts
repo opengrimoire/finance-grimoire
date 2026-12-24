@@ -141,16 +141,20 @@ describe("answers of the core", () => {
 });
 
 describe("the address of a page", () => {
+  const first = { part: 1, language: "en" } as const;
+
   it("ends at the number when its place is known", () => {
-    expect(pageAddress("filing://localhost/", "aapl", place)).toBe(
-      "filing://localhost/aapl/0000320193-26-000026/a.htm#f-1",
+    expect(pageAddress("filing://localhost/", "aapl", place, { part: 12, language: "es" })).toBe(
+      "filing://localhost/aapl/0000320193-26-000026/a.htm?part=12&language=es#f-1",
     );
-    expect(pageAddress("/", "aapl", { ...place, anchor: null })).toBe("/aapl/0000320193-26-000026/a.htm");
+    expect(pageAddress("/", "aapl", { ...place, anchor: null }, first)).toBe(
+      "/aapl/0000320193-26-000026/a.htm?part=1&language=en",
+    );
   });
 
   it("cannot leave its folder", () => {
-    expect(pageAddress("/", "..", { ...place, document: "../b.htm" })).toBe(
-      "/../0000320193-26-000026/..%2Fb.htm#f-1",
+    expect(pageAddress("/", "..", { ...place, document: "../b.htm" }, first)).toBe(
+      "/../0000320193-26-000026/..%2Fb.htm?part=1&language=en#f-1",
     );
   });
 });

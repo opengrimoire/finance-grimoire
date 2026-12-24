@@ -3,6 +3,7 @@ import type {
   Figure,
   FigureKey,
   Filing,
+  Language,
   ListState,
   PeriodsName,
   Place,
@@ -40,10 +41,11 @@ export interface Backend {
   filings(company: string): Promise<readonly Filing[]>;
   /** Returns a statement of each filing as the company wrote it, with the newest first. */
   reportedStatements(company: string, statement: StatementName): Promise<readonly ReportedStatement[]>;
-  /** Returns the address of the page that shows a number, at the number if its place is known. */
-  pageAddress(company: string, place: Place): string;
-  /** Fails if the page that shows a number cannot be read. A frame does not tell this. */
-  checkPage(company: string, place: Place): Promise<void>;
+  /**
+   * Finds the part of a page that shows a number, and returns its address. The address ends at the number if
+   * its place is known. This fails if the page cannot be read, because a frame does not tell it.
+   */
+  pageAddress(company: string, place: Place, language: Language): Promise<string>;
   preferences(): Promise<Preferences>;
   saveSetting(setting: Setting): Promise<void>;
   /** Shows the window. It is hidden until the interface has the right colors and texts. */
@@ -52,8 +54,22 @@ export interface Backend {
   openAddress(address: string): Promise<void>;
 }
 
-/** Joins the path of a page to the root of the protocol. */
-export function pageAddress(root: string, company: string, place: Place): string {
+/** The part of a page that the frame shows. */
+export interface PagePart {
+  /** Number of the part, from 1. */
+  readonly part: number;
+  /** Language of the links to the other parts. */
+  readonly language: Language;
+}
+
+/** Joins the path of a part of a page to the root of the protocol. */
+export function pageAddress(
+  root: string,
+  company: string,
+  place: Place,
+  { part, language }: PagePart,
+): string {
   const path = [company, place.accession, place.document].map(encodeURIComponent).join("/");
-  return root + path + (place.anchor === null ? "" : `#${encodeURIComponent(place.anchor)}`);
+  const anchor = place.anchor === null ? "" : `#${encodeURIComponent(place.anchor)}`;
+  return `${root}${path}?part=${String(part)}&language=${language}${anchor}`;
 }

@@ -303,6 +303,7 @@ export const ANSWERS = {
   filings: array(filing),
   reported_statements: array(reportedStatement),
   recent_companies: array(id),
+  page_part: integer,
   summary: nullable(summary),
   statement: standardStatement,
   figure: nullable(figure),

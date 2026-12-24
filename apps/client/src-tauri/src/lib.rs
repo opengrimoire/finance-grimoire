@@ -15,6 +15,7 @@ use fg_data::user::{Settings, UserData, UserDataError};
 use fg_updates::downloads::{DownloadSettings, Downloads};
 use fg_updates::updates::Updates;
 use fg_updates::web::WebSettings;
+use filing_pages::Pages;
 use folders::Folders;
 use tauri::Manager;
 
@@ -52,6 +53,7 @@ pub fn run() -> tauri::Result<()> {
                 DownloadSettings::default(),
             );
             app.manage(library);
+            app.manage(Pages::default());
             app.manage(downloads.clone());
             app.manage(Arc::clone(&index));
             tauri::async_runtime::spawn(numbers::follow(index, downloads.clone()));
@@ -64,9 +66,17 @@ pub fn run() -> tauri::Result<()> {
         .register_asynchronous_uri_scheme_protocol(
             filing_pages::PROTOCOL,
             |context, request, responder| {
-                let library = context.app_handle().state::<Library>().inner().clone();
+                let app = context.app_handle();
+                let library = app.state::<Library>().inner().clone();
+                let pages = app.state::<Pages>().inner().clone();
                 tauri::async_runtime::spawn_blocking(move || {
-                    responder.respond(filing_pages::respond(&library, request.uri().path()));
+                    let uri = request.uri();
+                    responder.respond(filing_pages::respond(
+                        &pages,
+                        &library,
+                        uri.path(),
+                        uri.query(),
+                    ));
                 });
             },
         )
@@ -83,7 +93,7 @@ pub fn run() -> tauri::Result<()> {
             commands::figure,
             commands::filings,
             commands::reported_statements,
-            commands::check_page,
+            commands::page_part,
             commands::preferences,
             commands::save_setting,
             commands::show_window,

@@ -13,8 +13,10 @@ const LIST = "list";
 const COMPANIES = "companies";
 /** Where the companies stay that a test opened. */
 const RECENT = "recent";
-/** Must match the route in `vite.fixtures.ts`. */
+/** These must match the routes in `vite.fixtures.ts`. */
 const NUMBERS = "/numbers/";
+const PAGES = "/filing/";
+const PARTS = "/parts/";
 
 /** Bytes to download again after a company was removed. */
 const REMOVED_SIZE = 5_300_000;
@@ -109,10 +111,12 @@ export const fixtureBackend: Backend = {
   },
   filings: (company) => read(`${company}/filings`, ANSWERS.filings),
   reportedStatements: (company, statement) => read(`${company}/${statement}`, ANSWERS.reported_statements),
-  pageAddress: (company, place) => pageAddress("/filing/", company, place),
-  checkPage: async (company, place) => {
-    const { status } = await fetch(pageAddress("/filing/", company, place));
-    if (status !== 200) throw new Error(`The page has the status ${String(status)}`);
+  pageAddress: async (company, place, language) => {
+    const { accession, document, anchor } = place;
+    const answer = await fetch(`${PARTS}${company}/${accession}/${document}?${anchor ?? ""}`);
+    if (!answer.ok) throw new Error(`The page has the status ${String(answer.status)}`);
+    const part = ANSWERS.page_part(await answer.json(), document);
+    return pageAddress(PAGES, company, place, { part, language });
   },
   preferences: () => Promise.resolve(choices()),
   saveSetting: ({ name, value }) => {

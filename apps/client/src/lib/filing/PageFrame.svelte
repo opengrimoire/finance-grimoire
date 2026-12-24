@@ -1,54 +1,66 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { words } from "$lib/texts/index.svelte";
+  import { untrack } from "svelte";
 
   interface Props {
-    /** Address of the page. */
-    page: string;
-    /** The same address with the place of the number. */
+    /** Address of a part of a page. It ends with `#` and the place of the number, if that is known. */
     address: string;
     title: string;
     /** Size of a `rem` compared with the usual 16 px. The page has its own sizes, so all of it grows. */
     zoom: number;
-    /** Fails if the page cannot be read. The frame would only be blank. */
-    check: () => Promise<void>;
   }
 
-  const { page, address, title, zoom, check }: Props = $props();
+  const { address, title, zoom }: Props = $props();
 
   /** Time without a change of width before the page returns to the number, in milliseconds. */
   const SETTLED = 150;
 
-  // WebKitGTK leaves a large page blank if it moves to the number before the page was painted once. So the
-  // page comes first, and the move is a second step. This also moves between numbers of a page without
-  // loading it again.
-  let painted = $state(false);
-  let isUnreadable = $state(false);
+  /** A new `src` would add an entry to the history for each number, so the frame keeps its first one. */
+  const first = untrack(() => address);
   let frame = $state<HTMLIFrameElement>();
-  /** Address that the frame shows now, or none before its first move. */
-  let shown: string | undefined;
+  /** Address that the frame shows now. */
+  let shown = first;
+  /** Part that the frame has now, or none if the user went to another one with a link of the page. */
+  let part: string | undefined;
+  /** Whether the frame is on its way to a part that this component asked for. */
+  let isArriving = true;
 
-  onMount(() => {
-    check().catch((error: unknown) => {
-      isUnreadable = true;
-      console.error(error);
-    });
-  });
+  /** Address of a place without the place itself. */
+  function partOf(place: string): string {
+    return place.split("#", 1)[0] ?? place;
+  }
 
-  /** Moves the page without a new entry in the history. A new `src` would add one for each number. */
+  /**
+   * Shows another place without a new entry in the history. In the same part, the page only moves. The
+   * frame keeps what it shows until another part is there.
+   */
   function moveTo(place: string): void {
     shown = place;
-    // The same address with a place moves to that place and does not load the page again.
+    isArriving = isArriving || partOf(place) !== part;
     frame?.contentWindow?.location.replace(new URL(place, location.href));
   }
 
   $effect(() => {
-    if (painted && address !== (shown ?? page)) moveTo(address);
+    if (address !== shown) moveTo(address);
   });
 
-  /** Waits until the loaded page was painted. The second frame starts only after the first one is done. */
-  function waitForPaint(): void {
-    requestAnimationFrame(() => requestAnimationFrame(() => (painted = true)));
+  /**
+   * Repeats the move to the number after the first paint of a part. WebKitGTK sometimes leaves a page blank
+   * if it opens far from its start, until the page moves again. If the page is already there, nothing changes.
+   */
+  function arrive(): void {
+    if (!isArriving) {
+      // WebKit also calls this after a move inside a part. A link to the same part only costs one more move.
+      part = undefined;
+      return;
+    }
+    isArriving = false;
+    part = partOf(shown);
+    // The second frame starts only after the first one was painted.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!isArriving && shown.includes("#")) moveTo(shown);
+      }),
+    );
   }
 
   /**
@@ -64,7 +76,7 @@
       if (before === undefined || before === width) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (painted && address !== page) moveTo(address);
+        if (address.includes("#")) moveTo(address);
       }, SETTLED);
     });
     observer.observe(element);
@@ -75,22 +87,18 @@
   }
 </script>
 
-{#if isUnreadable}
-  <p role="status" class="max-w-prose">{words.t.problems.page}</p>
-{:else}
-  <div class="h-full overflow-hidden">
-    <!-- The empty sandbox means that the page cannot run a script, open a window or send a form. -->
-    <iframe
-      bind:this={frame}
-      {@attach keepPlace}
-      class="origin-top-left"
-      style:width="{100 / zoom}%"
-      style:height="{100 / zoom}%"
-      style:transform={zoom === 1 ? undefined : `scale(${String(zoom)})`}
-      {title}
-      src={page}
-      sandbox=""
-      onload={waitForPaint}
-    ></iframe>
-  </div>
-{/if}
+<div class="h-full overflow-hidden">
+  <!-- The empty sandbox means that the page cannot run a script, open a window or send a form. -->
+  <iframe
+    bind:this={frame}
+    {@attach keepPlace}
+    class="origin-top-left"
+    style:width="{100 / zoom}%"
+    style:height="{100 / zoom}%"
+    style:transform={zoom === 1 ? undefined : `scale(${String(zoom)})`}
+    {title}
+    src={first}
+    sandbox=""
+    onload={arrive}
+  ></iframe>
+</div>

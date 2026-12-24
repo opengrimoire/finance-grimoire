@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { chooseFiling, markedNumber, numberCell, openReported } from "./company";
+import { chooseFiling, markedNumber, numberCell, openCompany, openReported } from "./company";
 
 /** Net sales in each annual report. The older one had no marks, so its place was found by a match. */
 const SALES = [
@@ -77,24 +77,79 @@ test("a hostile page can do nothing", async ({ page }) => {
   expect(page.context().pages()).toHaveLength(1);
 });
 
-test("each frame loads its page before it moves to the number", async ({ page }) => {
-  const places: string[] = [];
-  page.on("framenavigated", (frame) => {
-    if (frame.parentFrame()) places.push(new URL(frame.url()).hash);
-  });
-  // The page of 2017 never arrives, so the user leaves it before it was painted.
-  await page.route(`**/${SALES[1].document}`, () => undefined);
+test("a page that never arrives does not hold up the next one", async ({ page }) => {
+  await page.route(`**/filing/**/${SALES[1].document}*`, () => undefined);
   await openReported(page);
   const marked = markedNumber(page);
-  await numberCell(page, SALES[0].shown).click();
-  await expect(marked).toHaveText(SALES[0].shown);
   await chooseFiling(page, SALES[1].period);
   await numberCell(page, SALES[1].shown).click();
   await expect(page.locator("iframe")).toHaveAttribute("title", SALES[1].document);
   await chooseFiling(page, SALES[0].period);
   await numberCell(page, SALES[0].shown).click();
   await expect(marked).toHaveText(SALES[0].shown);
-  expect(places).toEqual(["", "#f-76", "", "#f-76"]);
+  await expect(marked).toBeInViewport();
+});
+
+test("the user reads a filing part by part", async ({ page }) => {
+  await openReported(page);
+  await numberCell(page, SALES[0].shown).click();
+  const filing = page.locator("iframe").contentFrame();
+  const parts = filing.locator(".fg-parts");
+  await expect(parts).toHaveText(["Part 1 of 2Next part", "Part 1 of 2Next part"]);
+
+  // The table of contents leads to another part.
+  await filing.getByRole("link", { name: "Notes to Consolidated Financial Statements" }).click();
+  await expect(parts.first()).toHaveText("Previous partPart 2 of 2");
+  await expect(filing.locator(":target")).toBeInViewport();
+
+  // The way back continues where the first part ended.
+  await parts.first().getByRole("link").click();
+  await expect(parts.last()).toHaveText("Part 1 of 2Next part");
+  await expect(parts.last()).toBeInViewport();
+  await expect(parts.last()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await parts.last().getByRole("link").click();
+  await expect(parts.first()).toHaveText("Previous partPart 2 of 2");
+
+  // Another number brings its own part back.
+  await numberCell(page, SALES[0].shown).press("ArrowDown");
+  const number = page.locator("td[aria-current=true]");
+  await expect(number).not.toHaveText(SALES[0].shown);
+  await expect(markedNumber(page)).toHaveText((await number.textContent())?.trim() ?? "none");
+  await expect(markedNumber(page)).toBeInViewport();
+});
+
+test("the arrow keys go on in another filing", async ({ page }) => {
+  await openCompany(page);
+  const table = page.getByRole("grid");
+  await table
+    .getByRole("row", { name: /^Revenue/u })
+    .getByRole("gridcell")
+    .last()
+    .click();
+  const frame = page.locator("iframe");
+  const documents = new Set<string | null>();
+  for (let step = 0; step < 3; step += 1) {
+    const number = page.locator("td[aria-current=true]");
+    const shown = (await number.textContent())?.trim() ?? "none";
+    await expect(markedNumber(page)).toHaveText(shown);
+    await expect(markedNumber(page)).toBeInViewport();
+    documents.add(await frame.getAttribute("title"));
+    await page.keyboard.press("ArrowLeft");
+    await expect(number).not.toHaveText(shown);
+  }
+  expect(documents.size).toBeGreaterThan(1);
+});
+
+test.describe("in Spanish", () => {
+  test.use({ locale: "es-MX" });
+
+  test("the links between the parts have the language of the app", async ({ page }) => {
+    await openReported(page);
+    await numberCell(page, SALES[0].shown).click();
+    const parts = page.locator("iframe").contentFrame().locator(".fg-parts");
+    await parts.first().getByRole("link", { name: "Parte siguiente" }).click();
+    await expect(parts.first()).toHaveText("Parte anteriorParte 2 de 2");
+  });
 });
 
 test("a move to another number adds nothing to the history", async ({ page }) => {
@@ -113,7 +168,7 @@ test("a move to another number adds nothing to the history", async ({ page }) =>
 });
 
 test("a page that cannot be read has a sentence and still a link", async ({ page }) => {
-  await page.route(`**/${SALES[0].document}`, (route) => route.fulfill({ status: 404 }));
+  await page.route(`**/parts/**/${SALES[0].document}*`, (route) => route.fulfill({ status: 404 }));
   await openReported(page);
   await numberCell(page, SALES[0].shown).click();
   const source = page.getByRole("complementary", { name: "Source" });

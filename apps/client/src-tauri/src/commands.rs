@@ -18,6 +18,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, State, Url};
 use thiserror::Error;
 
+use crate::filing_pages::{FindError, Pages};
 use crate::numbers::repair;
 use crate::window;
 
@@ -65,6 +66,15 @@ impl From<CompanyError> for CommandError {
         match error {
             CompanyError::Missing(company) => Self::UnknownCompany(company),
             other => Self::Unreadable(other.to_string()),
+        }
+    }
+}
+
+impl From<FindError> for CommandError {
+    fn from(error: FindError) -> Self {
+        match error {
+            FindError::Company(error) => error.into(),
+            FindError::Page(error) => Self::Unreadable(error.to_string()),
         }
     }
 }
@@ -287,19 +297,35 @@ pub fn reported_statements(
     read_statements(&library, &company, statement)
 }
 
-/// Tells whether the page of a filing can be read. The frame that shows it cannot tell.
+/// Returns the part of a page that has a number, counted from 1. A frame cannot tell that a page is
+/// unreadable, so this also fails if it is.
 ///
 /// A damaged file is removed, so that the row of the company offers its download again.
 #[tauri::command]
-pub async fn check_page(
+pub async fn page_part(
     library: State<'_, Library>,
+    pages: State<'_, Pages>,
     downloads: State<'_, Downloads>,
     company: String,
     accession: String,
     document: String,
-) -> Result<(), CommandError> {
-    let (library, id) = (library.inner().clone(), company.clone());
-    let job = move || find_page(&library, &id, &accession, &document);
+    anchor: Option<String>,
+) -> Result<usize, CommandError> {
+    let (library, pages, id) = (
+        library.inner().clone(),
+        pages.inner().clone(),
+        company.clone(),
+    );
+    let job = move || {
+        find_part(
+            &pages,
+            &library,
+            &id,
+            &accession,
+            &document,
+            anchor.as_deref(),
+        )
+    };
     let found = tauri::async_runtime::spawn_blocking(job)
         .await
         .map_err(|error| CommandError::Unreadable(error.to_string()))?;
@@ -309,16 +335,21 @@ pub async fn check_page(
     found
 }
 
-fn find_page(
+fn find_part(
+    pages: &Pages,
     library: &Library,
     company: &str,
     accession: &str,
     document: &str,
-) -> Result<(), CommandError> {
-    library
-        .read(company, |company| company.read_page(accession, document))?
-        .map(|_| ())
-        .map_err(|error| CommandError::Unreadable(error.to_string()))
+    anchor: Option<&str>,
+) -> Result<usize, CommandError> {
+    let page = pages.find(library, company, accession, document)?;
+    let part = anchor.map_or(Some(0), |anchor| page.part_of(anchor));
+    if part.is_none() {
+        // The page can be read, so it still helps the user.
+        eprintln!("the page {document} of {accession} does not have the place {anchor:?}");
+    }
+    Ok(part.unwrap_or_default() + 1)
 }
 
 fn read_filings(library: &Library, company: &str) -> Result<Vec<Filing>, CommandError> {
@@ -360,7 +391,7 @@ mod tests {
 
     /// Set it to write the answers again after a wanted change.
     const UPDATE_VARIABLE: &str = "UPDATE_FIXTURES";
-    /// Compression level of the recorded numbers. It is slow, and only a wanted change needs it.
+    /// Compression level of the large answers. It is slow, and only a wanted change needs it.
     const LEVEL: i32 = 19;
 
     fn fixtures() -> std::path::PathBuf {
@@ -509,7 +540,6 @@ mod tests {
         std::env::var_os(UPDATE_VARIABLE).is_some()
     }
 
-    /// These answers are large and say the same words many times, so they are compressed.
     #[test]
     fn the_recorded_numbers_are_current() {
         let library = library();
@@ -517,18 +547,51 @@ mod tests {
         for company in library.companies().expect("companies") {
             let answer = standard(&library, &rules, &company);
             let answer = tauri::async_runtime::block_on(answer);
-            let answer = serde_json::to_vec(&answer).expect("JSON");
-            let path = fixtures().join(format!("answers/{company}/standard.json.zst"));
-            if is_updating() {
-                let small = zstd::encode_all(answer.as_slice(), LEVEL).expect("compressed");
-                fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
-                fs::write(&path, small).expect("the answer is written");
+            check_large(&format!("{company}/standard"), &answer);
+        }
+    }
+
+    /// Compares an answer with the recorded one. Large answers say the same words many times, so they are
+    /// compressed.
+    fn check_large(name: &str, answer: &impl Serialize) {
+        let answer = serde_json::to_vec(answer).expect("JSON");
+        let path = fixtures().join(format!("answers/{name}.json.zst"));
+        if is_updating() {
+            let small = zstd::encode_all(answer.as_slice(), LEVEL).expect("compressed");
+            fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+            fs::write(&path, small).expect("the answer is written");
+        }
+        let recorded = fs::File::open(&path).expect("a recorded answer");
+        assert!(
+            zstd::decode_all(recorded).expect("a compressed answer") == answer,
+            "{name} changed. Set {UPDATE_VARIABLE}=1 to record it again."
+        );
+    }
+
+    /// The parts of the pages by document. `vite.fixtures.ts` adds the style, so a change of the style does
+    /// not change these files.
+    #[test]
+    fn the_recorded_pages_are_current() {
+        let library = library();
+        for company in library.companies().expect("companies") {
+            let mut pages: BTreeMap<String, BTreeMap<&str, Vec<String>>> = BTreeMap::new();
+            for filing in read_filings(&library, &company).expect("filings") {
+                for document in filing.documents {
+                    let parts = Pages::default()
+                        .find(&library, &company, &filing.accession, &document.name)
+                        .expect("a page");
+                    let render = |language| {
+                        (0..parts.count())
+                            .filter_map(|part| parts.render(part, language, ""))
+                            .collect()
+                    };
+                    pages.insert(
+                        format!("{}/{}", filing.accession, document.name),
+                        [("en", render(Language::En)), ("es", render(Language::Es))].into(),
+                    );
+                }
             }
-            let recorded = fs::File::open(&path).expect("a recorded answer");
-            assert!(
-                zstd::decode_all(recorded).expect("a compressed answer") == answer,
-                "The numbers of {company} changed. Set {UPDATE_VARIABLE}=1 to record them again."
-            );
+            check_large(&format!("{company}/pages"), &pages);
         }
     }
 
@@ -575,6 +638,7 @@ mod tests {
     #[test]
     fn a_number_that_can_be_marked_exists_in_its_page() {
         let library = library();
+        let pages = Pages::default();
         let mut marked = 0;
         for statement in Statement::ALL {
             let shown = read_statements(&library, "aapl", statement).expect("a statement");
@@ -587,18 +651,19 @@ mod tests {
                     continue;
                 };
                 let place = source.place;
-                let page = library
-                    .read("aapl", |company| {
-                        company.read_page(&place.accession, &place.document)
-                    })
-                    .expect("a company")
+                let page = pages
+                    .find(&library, "aapl", &place.accession, &place.document)
                     .expect("a page");
                 let Some(anchor) = place.anchor else {
                     assert_eq!(place.kind, PlaceKind::Statement);
                     continue;
                 };
                 let mark = format!("id=\"{anchor}\"");
-                assert!(String::from_utf8_lossy(&page).contains(&mark), "{anchor}");
+                let part = page.part_of(&anchor).expect("a part");
+                assert!(
+                    page.content(part).expect("a part").contains(&mark),
+                    "{anchor}"
+                );
                 marked += 1;
             }
         }
@@ -610,9 +675,21 @@ mod tests {
         let library = library();
         let filing = &read_filings(&library, "aapl").expect("filings")[0];
         let main = &filing.documents[0].name;
-        assert!(find_page(&library, "aapl", &filing.accession, main).is_ok());
+        let find = |document, anchor| {
+            let pages = Pages::default();
+            find_part(
+                &pages,
+                &library,
+                "aapl",
+                &filing.accession,
+                document,
+                anchor,
+            )
+        };
+        assert_eq!(find(main, None).expect("a page"), 1);
+        assert_eq!(find(main, Some("none")).expect("a page"), 1);
         for document in ["none.htm", "../facts.parquet"] {
-            let error = find_page(&library, "aapl", &filing.accession, document);
+            let error = find(document, None);
             assert!(matches!(error, Err(CommandError::Unreadable(_))));
         }
     }

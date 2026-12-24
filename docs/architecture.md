@@ -150,7 +150,15 @@ The answers of the commands for a few small companies are in `apps/client/fixtur
 
 The page of a filing is untrusted, even when it is signed. The maintainer tool converts the marked numbers to plain elements and then cleans the page with an allow list. The app serves the page through its own protocol, in a frame with an empty `sandbox` attribute and a policy without scripts or network.
 
-The address of the page ends with the identifier of the number, and a style marks that element. The viewer loads the page first and moves to the number after the page was painted. WebKitGTK leaves a large page blank if both happen at once.
+The address of the page ends with the identifier of the number, and a style marks that element. The page is a small part of the filing, so the viewer opens it directly at the number. WebKitGTK sometimes leaves a page blank if it opens far from its start, so the viewer repeats the move after the first paint.
+
+A filing can have 9 MB, and an engine needs seconds to lay it out. The window does not answer during that time. So the app reads the whole page, cuts it into parts of 60 to 120 KB (`crates/fg-data/src/parts.rs`), and shows the part that has the number:
+
+- A cut is after a line of the document, or before a block. A table or a list is never cut, so a part with a long table is larger.
+- Nothing is lost. The parts together are the whole page, and `pnpm run check:data` proves it for every filing.
+- Links to the parts before and after are at both ends of a part. A link inside the filing, for example in its table of contents, also leads to the right part.
+- The published files have whole pages. The cuts are not stored, so a later version can cut in another way.
+- The two documents that were read last stay in memory.
 
 ## Data between devices
 
