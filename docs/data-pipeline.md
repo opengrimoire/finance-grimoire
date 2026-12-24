@@ -87,4 +87,4 @@ Each exception, split and reason has a link to a filing that proves it.
 
 ## Tests
 
-`pnpm run validate` needs only small files that are in the repository. `pnpm run check:data` also reads original filings. `pipeline/cut_fixtures.py` makes the small files of the period tests again from the local data.
+`pnpm run validate` needs only small files that are in the repository. `pnpm run check:data` also reads original filings, and it opens every published company as the app does. `pipeline/cut_fixtures.py` makes the small files of the period tests again from the local data.

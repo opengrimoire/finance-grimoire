@@ -1,12 +1,16 @@
 //! Files that were published together for one company. The catalog and the device describe them alike.
 
 use std::collections::BTreeSet;
+use std::fs::File;
+use std::io;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::Url;
 
 use crate::company::{Filing, is_accession, is_file_name};
+use crate::hash::sha256_of;
 
 /// Form of the files of a batch. An app does not read files with a higher number.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -62,6 +66,21 @@ pub struct DataFile {
     pub size: u64,
     /// SHA-256 as lowercase hexadecimal digits.
     pub sha256: String,
+}
+
+impl DataFile {
+    /// Tells whether a file on the device is the one that was signed. A file that is not there is not.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be read.
+    pub fn is_at(&self, path: &Path) -> io::Result<bool> {
+        let content = match File::open(path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            content => content?,
+        };
+        Ok(content.metadata()?.len() == self.size && sha256_of(content)? == self.sha256)
+    }
 }
 
 /// Files that were published together for one company.

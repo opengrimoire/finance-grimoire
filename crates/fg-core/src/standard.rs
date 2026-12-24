@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use rust_decimal::Decimal;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::basis::{Basis, Observation, Path};
 use crate::calendar::{Calendar, Slot, has_length};
@@ -29,7 +29,7 @@ const LATEST_REPORT_DAYS: i32 = 150;
 const SHARED_NUMBERS: usize = 3;
 
 /// The time that a column covers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "quarter", rename_all = "snake_case")]
 pub enum Span {
     /// One quarter, from 1 to 4.

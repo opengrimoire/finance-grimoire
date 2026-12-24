@@ -11,6 +11,8 @@ use fg_core::measures::Measures;
 use fg_core::period::Period;
 use fg_core::split::Split;
 use fg_core::standard::{Column, Span, Standardized, Standardizer};
+use fg_data::hash::sha256;
+use fg_data::index::INDEX_VERSION;
 use fg_data::rows::{read_facts, read_lines};
 use fg_data::rules::{read_companies, read_measures, read_splits};
 use jiff::civil::{Date, date};
@@ -335,5 +337,26 @@ fn ups_restated_one_quarter_that_twelve_months_need() {
     assert_eq!(
         after.missing(id, 2017, twelve_months),
         Some(Missing::BasisChanged)
+    );
+}
+
+/// An index of another version of the app can have other numbers for the same files, so a change of the
+/// numbers needs a new [`INDEX_VERSION`]. A change of the rules does not.
+#[test]
+fn other_numbers_need_another_version_of_the_index() {
+    const NUMBERS: (u32, &str) = (
+        1,
+        "d5c3a257f55e1c2044b192c2bd62c6c59e0169d53cc9943c789d8b09581197a4",
+    );
+    let numbers: Vec<String> = ["aapl", "dis", "jnj", "msft", "nke"]
+        .map(|id| {
+            let result = Real::read(id).known_at(None).result;
+            sha256(&serde_json::to_vec(&result.columns).expect("JSON"))
+        })
+        .to_vec();
+    assert_eq!(
+        NUMBERS,
+        (INDEX_VERSION, sha256(numbers.concat().as_bytes()).as_str()),
+        "The numbers changed. Write the new hash here, and raise INDEX_VERSION if the code changed."
     );
 }

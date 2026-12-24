@@ -4,6 +4,7 @@ pub mod batch;
 pub mod company;
 pub mod files;
 pub mod hash;
+pub mod index;
 pub mod library;
 pub mod pages;
 pub mod rows;

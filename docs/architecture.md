@@ -78,12 +78,14 @@ Never highlight a guess.
 - **A batch of a company** has three files: `facts` and `lines` (Parquet), and `pages` (a `tar` with one compressed HTML file per document). The numbers are small and the pages are large, so the app can get the numbers without the pages.
 - **The catalog** lists each file with its size, hash and schema version, and each filing with its SEC link. A new filing adds a batch to the catalog. When the pipeline improves, the maintainer can renew a company: the catalog then lists one new batch with all its filings, and the old files stay where they are.
 - **The same input gives the same bytes.** The files have no date of creation, so anyone can repeat the build and compare the hashes.
-- **The local index** is a SQLite database with standardized measures. It stores each number as an integer plus a scale. It can always be rebuilt from the files, and it never syncs.
+- **The local index** is a SQLite database with standardized measures. It stores each number as an integer plus a scale, and next to it the inputs of the number. It can always be rebuilt from the files, and it never syncs.
 - **User data** is in its own SQLite database with migrations, because it will sync later. Never mix the two databases.
 - **Market-wide screens** will use one shared file with only standardized measures, so that nobody needs the files of every company.
 - **No DuckDB in the first version.** Queries stay behind one interface, so that it can be added on the desktop later.
 
 **On the device,** each company has one folder with the published files, unchanged and under the same names. The file `installed.json` lists them and is written last, so a company is there completely or not at all. The app reads a page directly from the `tar` and never unpacks it.
+
+The app calculates a company once, when it arrives, and keeps the result in the index. The index remembers which files, which rules and which version of the app gave its rows. When one of them changes, the app calculates that company again. Before it does, it checks the hash of each file. A file that changed on the device is removed, and the company offers its download again. A damaged index is deleted and made again, and if the disk refuses it, the index stays in memory until the app closes. `INDEX_VERSION` in `fg-data` must grow with every change of the tables or of the calculation, and a test asks for it.
 
 **Open:** when to merge old batches.
 

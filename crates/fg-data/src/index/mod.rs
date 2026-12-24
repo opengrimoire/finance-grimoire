@@ -1,0 +1,384 @@
+//! The local index: the standardized statements of the companies, ready to be shown.
+//!
+//! Reading a company from its files takes up to a second, and reading it from here takes milliseconds.
+//! Everything in the index comes from the files, so it is never repaired: a damaged one, or one of another
+//! version, is deleted, and the rows come back when somebody asks for them.
+
+mod cell;
+mod content;
+mod read;
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use fg_core::fact::Statement;
+use fg_core::figure::Figure;
+use fg_core::standard::Span;
+use sqlx::sqlite::{
+    SqliteAutoVacuum, SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions,
+    SqliteSynchronous,
+};
+use thiserror::Error;
+use tokio::sync::{Mutex, RwLock};
+
+use crate::company::CompanyError;
+use crate::library::Library;
+use crate::rows::RowError;
+use crate::rules::Rules;
+use content::{Content, origin};
+use read::{Figures, Presence, Question, Rows};
+
+pub use read::{AssumedBasis, Heading, MeasureRow, StandardStatement};
+
+/// Changes with the tables and with every change of the code that gives other numbers for the same files.
+/// `tests/periods.rs` compares it with a hash of the numbers.
+pub const INDEX_VERSION: u32 = 1;
+const SCHEMA: &str = include_str!("schema.sql");
+/// Files that SQLite keeps next to a database.
+const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];
+const CONNECTIONS: u32 = 4;
+
+/// Why the index has no answer.
+#[derive(Debug, Error)]
+pub enum IndexError {
+    /// The company cannot be opened.
+    #[error(transparent)]
+    Company(#[from] CompanyError),
+    /// A file of the company is not the one that was installed.
+    #[error("a file of {0} is damaged")]
+    Damaged(String),
+    /// The files are right, and still cannot be read.
+    #[error(transparent)]
+    Rows(#[from] RowError),
+    /// The rules do not know the company.
+    #[error("{0} is not in the list of companies")]
+    Unlisted(String),
+    /// The database does not work.
+    #[error("the index cannot be used: {0}")]
+    Database(#[from] sqlx::Error),
+    /// The calculation ended early.
+    #[error("the index cannot be made: {0}")]
+    Broken(#[from] tokio::task::JoinError),
+}
+
+#[derive(Debug)]
+struct Store {
+    pool: SqlitePool,
+    /// Grows with every new database, so that two jobs that fail do not replace it twice.
+    turn: u32,
+    /// The database is in memory, because a file does not work.
+    temporary: bool,
+}
+
+/// The local index of a library.
+#[derive(Debug)]
+pub struct Index {
+    path: PathBuf,
+    library: Library,
+    store: RwLock<Store>,
+    /// Only one company at a time is calculated, because it needs much memory.
+    building: Mutex<()>,
+}
+
+impl Index {
+    /// Opens the index of a library. A file that cannot be used is replaced. If that does not work either,
+    /// the index stays in memory until the app closes.
+    ///
+    /// # Errors
+    ///
+    /// Fails only if there is no memory.
+    pub async fn open(path: impl Into<PathBuf>, library: Library) -> Result<Self, IndexError> {
+        let path = path.into();
+        let store = match open_file(&path).await {
+            Ok(pool) => Store {
+                pool,
+                turn: 0,
+                temporary: false,
+            },
+            Err(error) => {
+                eprintln!("the index starts again: {error}");
+                fresh(&path, 0).await?
+            }
+        };
+        Ok(Self {
+            path,
+            library,
+            store: RwLock::new(store),
+            building: Mutex::new(()),
+        })
+    }
+
+    /// Returns a standardized statement of a company with everything that is public now.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn statement(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        statement: Statement,
+    ) -> Result<StandardStatement, IndexError> {
+        let measures = rules
+            .measures
+            .measures
+            .iter()
+            .filter(|measure| measure.statement == statement)
+            .map(|measure| measure.id.clone())
+            .collect();
+        self.ask(rules, company, &Rows(measures)).await
+    }
+
+    /// Returns one number of a statement with everything that it was calculated from, or nothing if there is
+    /// no such period or measure.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn figure(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        year: i16,
+        span: Span,
+        measure: &str,
+    ) -> Result<Option<Figure>, IndexError> {
+        let Some(place) = rules
+            .measures
+            .measures
+            .iter()
+            .position(|one| one.id == measure)
+        else {
+            return Ok(None);
+        };
+        let figures = self.ask(rules, company, &Figures(year, span)).await?;
+        Ok(figures.and_then(|figures| figures.into_iter().nth(place)))
+    }
+
+    /// Calculates every company that is new or out of date, and forgets the ones that are gone. A company
+    /// that does not work does not stop the others.
+    ///
+    /// Returns the companies with a damaged file.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the companies on the device cannot be listed or the index does not work.
+    pub async fn follow(&self, rules: &Arc<Rules>) -> Result<Vec<String>, IndexError> {
+        let library = self.library.clone();
+        let there = tokio::task::spawn_blocking(move || library.companies())
+            .await?
+            .map_err(CompanyError::File)?;
+        self.keep_only(&there).await?;
+        let mut damaged = Vec::new();
+        for company in there {
+            match self.ask(rules, &company, &Presence).await {
+                Ok(()) => {}
+                Err(IndexError::Damaged(company)) => damaged.push(company),
+                Err(error) => eprintln!("{company} is not in the index: {error}"),
+            }
+        }
+        Ok(damaged)
+    }
+
+    /// Removes the rows of all companies that are not on the device.
+    async fn keep_only(&self, there: &[String]) -> Result<(), IndexError> {
+        let store = self.store.read().await;
+        // A company that is calculated now can be gone, so its rows must not come after this.
+        let _building = self.building.lock().await;
+        sqlx::query("DELETE FROM companies WHERE id NOT IN (SELECT value FROM json_each(?1))")
+            .bind(serde_json::json!(there).to_string())
+            .execute(&store.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Asks for rows of a company, and calculates them before when they are not there or out of date.
+    async fn ask<Q: Question>(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        question: &Q,
+    ) -> Result<Q::Answer, IndexError> {
+        loop {
+            let store = self.store.read().await;
+            let (turn, temporary) = (store.turn, store.temporary);
+            let result = self.try_to_ask(&store.pool, rules, company, question).await;
+            drop(store);
+            match result {
+                Err(IndexError::Database(error)) if !temporary => {
+                    eprintln!("the index starts again: {error}");
+                    self.replace(turn).await?;
+                }
+                result => return result,
+            }
+        }
+    }
+
+    async fn try_to_ask<Q: Question>(
+        &self,
+        pool: &SqlitePool,
+        rules: &Arc<Rules>,
+        company: &str,
+        question: &Q,
+    ) -> Result<Q::Answer, IndexError> {
+        let mut wanted = self.origin(rules, company).await?;
+        if let Some(answer) = answer(pool, company, &wanted, question).await? {
+            return Ok(answer);
+        }
+        let _building = self.building.lock().await;
+        loop {
+            // Another job can have done the same while this one waited.
+            if let Some(answer) = answer(pool, company, &wanted, question).await? {
+                return Ok(answer);
+            }
+            let (library, rules, id) =
+                (self.library.clone(), Arc::clone(rules), company.to_owned());
+            let content =
+                tokio::task::spawn_blocking(move || Content::calculate(&library, &rules, &id))
+                    .await??;
+            content.store(pool, company).await?;
+            wanted = content.origin;
+        }
+    }
+
+    async fn origin(&self, rules: &Arc<Rules>, company: &str) -> Result<String, IndexError> {
+        let (library, rules, id) = (self.library.clone(), Arc::clone(rules), company.to_owned());
+        let found = tokio::task::spawn_blocking(move || {
+            library.read(&id, |company| origin(company, &rules))
+        });
+        Ok(found.await??)
+    }
+
+    /// Starts with a new database, unless another job already did.
+    async fn replace(&self, turn: u32) -> Result<(), IndexError> {
+        let mut store = self.store.write().await;
+        if store.turn == turn {
+            store.pool.close().await;
+            *store = fresh(&self.path, turn + 1).await?;
+        }
+        Ok(())
+    }
+
+    /// Closes the database, so that everything is in one file.
+    pub async fn close(&self) {
+        self.store.read().await.pool.close().await;
+    }
+}
+
+/// Makes an empty database. The first time is a file, and after that memory: a new file that fails again has
+/// a reason that another one does not solve, for example a full disk.
+async fn fresh(path: &Path, turn: u32) -> Result<Store, IndexError> {
+    if turn <= 1 {
+        match delete(path) {
+            Err(error) => eprintln!("the index cannot be deleted: {error}"),
+            Ok(()) => match open_file(path).await {
+                Err(error) => eprintln!("the index cannot be made: {error}"),
+                Ok(pool) => {
+                    return Ok(Store {
+                        pool,
+                        turn,
+                        temporary: false,
+                    });
+                }
+            },
+        }
+    }
+    // Each connection would have its own database, so there is only one, and it never closes.
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .idle_timeout(None)
+        .max_lifetime(None)
+        .connect_with(SqliteConnectOptions::new().in_memory(true))
+        .await?;
+    prepare(&pool).await?;
+    Ok(Store {
+        pool,
+        turn,
+        temporary: true,
+    })
+}
+
+fn delete(path: &Path) -> io::Result<()> {
+    for companion in ["", COMPANIONS[0], COMPANIONS[1], COMPANIONS[2]] {
+        let mut name = path.as_os_str().to_owned();
+        name.push(companion);
+        match fs::remove_file(PathBuf::from(name)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+async fn open_file(path: &Path) -> Result<SqlitePool, sqlx::Error> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(true)
+        .auto_vacuum(SqliteAutoVacuum::Full)
+        .journal_mode(SqliteJournalMode::Wal)
+        // A power cut can lose the last rows, and they come back from the files.
+        .synchronous(SqliteSynchronous::Normal);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(CONNECTIONS)
+        .connect_with(options)
+        .await?;
+    match prepare(&pool).await {
+        Ok(()) => Ok(pool),
+        Err(error) => {
+            pool.close().await;
+            Err(error)
+        }
+    }
+}
+
+/// Makes the tables of an empty database, and refuses one of another version.
+async fn prepare(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let version: u32 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut *transaction)
+        .await?;
+    match version {
+        INDEX_VERSION => return Ok(()),
+        0 => {}
+        other => {
+            let message = format!("the index has version {other}");
+            return Err(sqlx::Error::Configuration(message.into()));
+        }
+    }
+    sqlx::raw_sql(SCHEMA).execute(&mut *transaction).await?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "PRAGMA user_version = {INDEX_VERSION}"
+    )))
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await
+}
+
+/// Answers a question if the rows of the company come from the wanted files and rules.
+async fn answer<Q: Question>(
+    pool: &SqlitePool,
+    company: &str,
+    wanted: &str,
+    question: &Q,
+) -> Result<Option<Q::Answer>, sqlx::Error> {
+    // The transaction sees one state, also when another job replaces the rows.
+    let mut transaction = pool.begin().await?;
+    let found: Option<String> = sqlx::query_scalar("SELECT origin FROM companies WHERE id = ?1")
+        .bind(company)
+        .fetch_optional(&mut *transaction)
+        .await?;
+    if found.as_deref() != Some(wanted) {
+        return Ok(None);
+    }
+    question.read(&mut transaction, company).await.map(Some)
+}
+
+/// Reports rows that this code cannot have written. They are handled like a damaged database.
+fn damaged(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> sqlx::Error {
+    sqlx::Error::Decode(error.into())
+}

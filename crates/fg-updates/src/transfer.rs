@@ -10,7 +10,7 @@ use reqwest::header::CONTENT_RANGE;
 use reqwest::{Response, StatusCode};
 use url::Url;
 
-use crate::shelf::{is_right, partial, remove};
+use crate::shelf::{partial, remove};
 use crate::updates::Problem;
 use crate::web::{Web, WebError, failure};
 
@@ -150,7 +150,7 @@ fn continues(response: &Response, address: &Url, have: u64) -> Result<bool, Brea
 /// belong on a thread that answers others.
 pub fn finish(folder: &Path, batch: &Batch, file: &DataFile) -> Result<Verdict, Break> {
     let path = partial(folder, file);
-    if !is_right(&path, file)? {
+    if !file.is_at(&path)? {
         eprintln!("{} is not the signed file", file.name);
         remove(&path)?;
         return Ok(Verdict::Wrong);

@@ -1,13 +1,13 @@
 //! A value that the interface can show. It always says where it comes from, or why it is missing.
 
 use rust_decimal::Decimal;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::fact::{Fact, FilingKey, Place};
 use crate::period::Period;
 
 /// Where a reported number can be checked.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Source {
     /// Filing that reported the number.
     pub filing: FilingKey,
@@ -20,7 +20,7 @@ pub struct Source {
 }
 
 /// Why a number is missing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Missing {
     /// The filing has no number for this line and period.
@@ -34,7 +34,7 @@ pub enum Missing {
 }
 
 /// Why a result has no meaning, although its inputs exist.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Meaningless {
     /// The divisor is negative or almost zero.
@@ -42,7 +42,7 @@ pub enum Meaningless {
 }
 
 /// Why a number does not apply to a company.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NotApplicable {
     /// The company has no such item, for example no inventory.
@@ -50,7 +50,7 @@ pub enum NotApplicable {
 }
 
 /// How a number was calculated from its inputs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Formula {
     /// The first input minus the others.
@@ -64,7 +64,7 @@ pub enum Formula {
 }
 
 /// Where a number comes from that no line of a statement has.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Given {
     /// New shares for each old share.
@@ -74,7 +74,7 @@ pub enum Given {
 }
 
 /// A number that can be shown and checked.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Figure {
     /// The company reported this number.
@@ -187,6 +187,70 @@ impl Figure {
                 place: fact.place.clone(),
             }),
         })
+    }
+}
+
+/// What a table shows of a [`Figure`]: the number or the reason, without the way to it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Shown {
+    /// The company reported this number.
+    Reported {
+        /// The exact number.
+        value: Decimal,
+        /// For example `USD` or `USD/shares`.
+        unit: String,
+    },
+    /// The number was calculated.
+    Calculated {
+        /// The exact result.
+        value: Decimal,
+        /// For example `USD` or `percent`.
+        unit: String,
+    },
+    /// The number is known from outside the statements.
+    Given {
+        /// The exact number.
+        value: Decimal,
+        /// For example `ratio`.
+        unit: String,
+    },
+    /// The result has no meaning.
+    Meaningless {
+        /// Why it has no meaning.
+        reason: Meaningless,
+    },
+    /// The number does not exist for this company.
+    NotApplicable {
+        /// Why it does not apply.
+        reason: NotApplicable,
+    },
+    /// There is no number.
+    Missing {
+        /// Why it is missing.
+        reason: Missing,
+    },
+}
+
+impl From<&Figure> for Shown {
+    fn from(figure: &Figure) -> Self {
+        match figure {
+            Figure::Reported { value, unit, .. } => Self::Reported {
+                value: *value,
+                unit: unit.clone(),
+            },
+            Figure::Calculated { value, unit, .. } => Self::Calculated {
+                value: *value,
+                unit: unit.clone(),
+            },
+            Figure::Given { value, unit, .. } => Self::Given {
+                value: *value,
+                unit: unit.clone(),
+            },
+            Figure::Meaningless { reason, .. } => Self::Meaningless { reason: *reason },
+            Figure::NotApplicable { reason, .. } => Self::NotApplicable { reason: *reason },
+            Figure::Missing { reason, .. } => Self::Missing { reason: *reason },
+        }
     }
 }
 

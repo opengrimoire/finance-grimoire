@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use fg_data::batch::Batch;
 use fg_data::library::Library;
+use fg_data::rules::Rules;
 use jiff::Timestamp;
 use serde::Serialize;
 use tokio::sync::{Notify, watch};
@@ -169,6 +170,12 @@ impl Downloads {
         self.0.state.subscribe()
     }
 
+    /// Returns the rules that belong to the companies: the ones of the last good list, or of this build.
+    #[must_use]
+    pub fn rules(&self) -> Arc<Rules> {
+        self.0.updates.rules()
+    }
+
     /// Does the work, one company after the other. It never ends, and the app calls it once.
     pub async fn run(&self) {
         loop {
@@ -270,6 +277,26 @@ impl Downloads {
                 .and_then(|()| this.change(&id, |shelf| shelf.remove()));
             this.look();
             removed
+        })
+        .await
+        .unwrap_or(Err(Problem::Disk))
+    }
+
+    /// Removes the damaged files of a company, so that it can be downloaded again. The other ones stay.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this app may not change the data, or if a file cannot be read or removed.
+    pub async fn repair(&self, company: &str) -> Result<(), Problem> {
+        let id = company.to_owned();
+        self.away(move |this| {
+            let repaired = this
+                .0
+                .updates
+                .may_change()
+                .and_then(|()| this.change(&id, |shelf| shelf.repair()));
+            this.look();
+            repaired
         })
         .await
         .unwrap_or(Err(Problem::Disk))

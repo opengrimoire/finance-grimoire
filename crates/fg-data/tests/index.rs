@@ -1,0 +1,312 @@
+//! Checks the local index with the company of the interface tests.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use fg_core::calendar::Calendar;
+use fg_core::fact::Statement;
+use fg_core::figure::Shown;
+use fg_core::standard::{Span, Standardized, Standardizer};
+use fg_data::company::CompanyError;
+use fg_data::index::{INDEX_VERSION, Index, IndexError};
+use fg_data::library::Library;
+use fg_data::rules::Rules;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
+
+const COMPANY: &str = "aapl";
+/// One of this many figures is also read with its inputs.
+const SAMPLE: usize = 7;
+const TABLES: [&str; 5] = ["companies", "columns", "cells", "figures", "assumptions"];
+
+/// A device with one company. Its folder disappears with the test.
+struct Device {
+    folder: PathBuf,
+    library: Library,
+    rules: Arc<Rules>,
+}
+
+impl Device {
+    fn new(name: &str) -> Self {
+        let folder = std::env::temp_dir().join(format!("fg-index-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        let companies = folder.join("companies");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../apps/client/fixtures/companies")
+            .join(COMPANY);
+        fs::create_dir_all(companies.join(COMPANY)).expect("a folder");
+        for entry in fs::read_dir(source).expect("the fixture") {
+            let entry = entry.expect("a file");
+            let copy = companies.join(COMPANY).join(entry.file_name());
+            fs::copy(entry.path(), copy).expect("a copy");
+        }
+        Self {
+            folder,
+            library: Library::new(companies),
+            rules: Arc::new(Rules::built_in().expect("valid rules")),
+        }
+    }
+
+    fn path(&self) -> PathBuf {
+        self.folder.join("index.sqlite")
+    }
+
+    async fn index(&self) -> Index {
+        Index::open(self.path(), self.library.clone())
+            .await
+            .expect("an index")
+    }
+
+    async fn database(&self) -> SqlitePool {
+        SqlitePool::connect_with(SqliteConnectOptions::new().filename(self.path()))
+            .await
+            .expect("the database")
+    }
+
+    /// Calculates the numbers from the files.
+    fn expected(&self) -> Standardized {
+        let read = |company: &fg_data::company::Company| {
+            (
+                company.facts().expect("facts"),
+                company.lines().expect("lines"),
+            )
+        };
+        let (facts, lines) = self.library.read(COMPANY, read).expect("the company");
+        let company = &self.rules.companies.companies[0];
+        assert_eq!(company.id, COMPANY);
+        let calendar = Calendar {
+            year_end_month: company.fiscal_year_end_month,
+        };
+        Standardizer::new(
+            &self.rules.measures,
+            &self.rules.splits,
+            COMPANY,
+            calendar,
+            &facts,
+            &lines,
+        )
+        .known_at(None)
+    }
+
+    fn facts(&self) -> PathBuf {
+        self.library
+            .path()
+            .join(COMPANY)
+            .join(format!("{COMPANY}-1-facts.parquet"))
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        // A folder that stays does not change the result of a test.
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
+async fn expect_revenue(index: &Index, rules: &Arc<Rules>) {
+    let shown = index
+        .statement(rules, COMPANY, Statement::Income)
+        .await
+        .expect("a statement");
+    let revenue = shown.rows.first().expect("a first line");
+    assert_eq!(revenue.measure, "revenue");
+    let numbers = revenue
+        .cells
+        .iter()
+        .filter(|cell| matches!(cell, Shown::Reported { .. } | Shown::Calculated { .. }));
+    assert!(numbers.count() > 1);
+}
+
+#[tokio::test]
+async fn the_index_has_the_numbers_of_the_files() {
+    let device = Device::new("numbers");
+    let index = device.index().await;
+    let expected = device.expected();
+    let measures = &device.rules.measures.measures;
+    let mut seen = 0;
+    for statement in Statement::ALL {
+        let shown = index
+            .statement(&device.rules, COMPANY, statement)
+            .await
+            .expect("a statement");
+        assert_eq!(shown.columns.len(), expected.columns.len());
+        for (position, column) in expected.columns.iter().enumerate() {
+            let heading = &shown.columns[position];
+            assert_eq!(
+                (
+                    heading.year,
+                    heading.span,
+                    heading.period,
+                    heading.published
+                ),
+                (column.year, column.span, column.period, column.published)
+            );
+            let mut rows = shown.rows.iter();
+            for (measure, figure) in measures.iter().zip(&column.figures) {
+                if measure.statement != statement {
+                    continue;
+                }
+                let row = rows.next().expect("a row for each measure");
+                assert_eq!(row.measure, measure.id);
+                assert_eq!(row.cells[position], Shown::from(figure));
+                seen += 1;
+                if seen % SAMPLE != 0 {
+                    continue;
+                }
+                let full = index
+                    .figure(
+                        &device.rules,
+                        COMPANY,
+                        column.year,
+                        column.span,
+                        &measure.id,
+                    )
+                    .await
+                    .expect("a figure");
+                assert_eq!(full.as_ref(), Some(figure));
+            }
+            assert!(rows.next().is_none());
+        }
+        let assumed = expected
+            .assumptions
+            .iter()
+            .filter(|one| measures[one.measure].statement == statement);
+        assert_eq!(shown.assumptions.len(), assumed.count());
+    }
+    assert_eq!(seen, measures.len() * expected.columns.len());
+
+    for (year, measure) in [(1900, "revenue"), (expected.columns[0].year, "luck")] {
+        let none = index
+            .figure(&device.rules, COMPANY, year, Span::Year, measure)
+            .await;
+        assert!(none.expect("an answer").is_none());
+    }
+}
+
+#[tokio::test]
+async fn the_files_are_read_again_only_for_other_rules_or_data() {
+    let device = Device::new("again");
+    let index = device.index().await;
+    expect_revenue(&index, &device.rules).await;
+    index.close().await;
+
+    // Without this file, only the rows of before can answer.
+    fs::remove_file(device.facts()).expect("the file goes");
+    let index = device.index().await;
+    expect_revenue(&index, &device.rules).await;
+
+    let mut rules = (*device.rules).clone();
+    rules.hash = "other rules".to_owned();
+    let error = index
+        .statement(&Arc::new(rules), COMPANY, Statement::Income)
+        .await
+        .expect_err("the files are needed");
+    assert!(matches!(error, IndexError::Damaged(_)), "{error}");
+    // The rows of before are still there.
+    expect_revenue(&index, &device.rules).await;
+}
+
+#[tokio::test]
+async fn a_changed_file_is_never_used() {
+    let device = Device::new("changed");
+    let mut content = fs::read(device.facts()).expect("the file");
+    let middle = content.len() / 2;
+    content[middle] ^= 1;
+    fs::write(device.facts(), content).expect("another content");
+    let index = device.index().await;
+    let damaged = index.follow(&device.rules).await.expect("no error");
+    assert_eq!(damaged, [COMPANY]);
+}
+
+#[tokio::test]
+async fn a_removed_company_leaves_no_rows() {
+    let device = Device::new("removed");
+    let index = device.index().await;
+    let damaged = index.follow(&device.rules).await.expect("no error");
+    assert!(damaged.is_empty());
+    let database = device.database().await;
+    let count = async || {
+        let mut rows = Vec::new();
+        for table in TABLES {
+            let query = sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}"));
+            let count: i64 = sqlx::query_scalar(query)
+                .fetch_one(&database)
+                .await
+                .expect("a number");
+            rows.push(count);
+        }
+        rows
+    };
+    assert!(count().await[..4].iter().all(|rows| *rows > 0));
+
+    fs::remove_dir_all(device.library.path().join(COMPANY)).expect("the company goes");
+    index.follow(&device.rules).await.expect("no error");
+    assert_eq!(count().await, [0; 5]);
+    let error = index
+        .statement(&device.rules, COMPANY, Statement::Income)
+        .await
+        .expect_err("no company");
+    assert!(matches!(
+        error,
+        IndexError::Company(CompanyError::Missing(_))
+    ));
+}
+
+#[tokio::test]
+async fn an_index_that_does_not_work_starts_again() {
+    let device = Device::new("damaged");
+    fs::write(device.path(), "not a database, but long enough to look at").expect("a file");
+    let index = device.index().await;
+    expect_revenue(&index, &device.rules).await;
+    index.close().await;
+
+    let database = device.database().await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "UPDATE companies SET origin = 'x'; DROP TABLE cells; PRAGMA user_version = {}",
+        INDEX_VERSION + 1
+    )))
+    .execute(&database)
+    .await
+    .expect("another version");
+    database.close().await;
+    let index = device.index().await;
+    expect_revenue(&index, &device.rules).await;
+
+    // The same while the app runs, two times. The second time it goes on in memory.
+    for _ in 0..2 {
+        if let Ok(database) =
+            SqlitePool::connect_with(SqliteConnectOptions::new().filename(device.path())).await
+        {
+            sqlx::raw_sql("DROP TABLE cells")
+                .execute(&database)
+                .await
+                .expect("a damaged database");
+            database.close().await;
+        }
+        expect_revenue(&index, &device.rules).await;
+    }
+}
+
+#[tokio::test]
+async fn without_a_place_for_a_file_the_index_is_in_memory() {
+    let device = Device::new("memory");
+    let index = Index::open(device.facts().join("index.sqlite"), device.library.clone())
+        .await
+        .expect("an index in memory");
+    expect_revenue(&index, &device.rules).await;
+}
+
+#[tokio::test]
+async fn many_questions_at_once_get_their_answers() {
+    let device = Device::new("many");
+    let index = Arc::new(device.index().await);
+    let jobs: Vec<_> = (0..12)
+        .map(|_| {
+            let (index, rules) = (Arc::clone(&index), Arc::clone(&device.rules));
+            tokio::spawn(async move { expect_revenue(&index, &rules).await })
+        })
+        .collect();
+    for job in jobs {
+        job.await.expect("an answer");
+    }
+}

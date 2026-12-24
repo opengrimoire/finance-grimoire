@@ -40,7 +40,7 @@ impl Statement {
 }
 
 /// How precisely the place of a number is known.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlaceKind {
     /// The document itself marks the number.
@@ -76,7 +76,7 @@ impl PlaceKind {
 }
 
 /// Where a document shows a fact.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Place {
     /// How precise the place is.
     pub kind: PlaceKind,
@@ -90,7 +90,7 @@ pub struct Place {
 }
 
 /// The filing that a row comes from.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FilingKey {
     /// Identifier of the filer at the SEC.
     pub cik: i64,

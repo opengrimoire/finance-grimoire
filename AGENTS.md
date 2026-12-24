@@ -118,7 +118,7 @@ You need Node, Rust, `uv`, `cargo-audit` and the [system libraries of Tauri](htt
 | `pnpm run format` | Formats Rust, TypeScript, Svelte and Python |
 | `pnpm run test` | Runs all tests. `test:rust`, `test:web`, `test:browser` and `test:pipeline` run one part. |
 | `pnpm run data:build` | Downloads new filings, checks the numbers and writes the files to publish. See [docs/data-pipeline.md](docs/data-pipeline.md). |
-| `pnpm run check:data` | Runs the tests that need the original filings. It downloads missing ones. It is not part of `validate`. |
+| `pnpm run check:data` | Runs the tests that need the original filings or the published files. It downloads missing filings. It is not part of `validate`. |
 | `pnpm run shots` | Saves screenshots of the interface with fixture data, by screen, width, theme and language, in `~/.cache/finance-grimoire/shots` |
 | `pnpm run shots:app` | Saves one screenshot of the real app on a virtual display |
 | `pnpm run check:rules` | Finds colors outside the token file, native controls, texts outside the catalogs and wrong commit messages |

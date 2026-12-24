@@ -171,6 +171,20 @@ impl Company {
         self.folder.join(&file.name)
     }
 
+    /// Tells whether the files of a kind are the ones that were installed.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a file cannot be read.
+    pub fn is_right(&self, kind: FileKind) -> io::Result<bool> {
+        for file in self.batches.iter().filter_map(|batch| batch.file(kind)) {
+            if !file.is_at(&self.path(file))? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// Lists the filings, with the newest first.
     #[must_use]
     pub fn filings(&self) -> Vec<&Filing> {

@@ -3,11 +3,13 @@
 mod commands;
 mod filing_pages;
 mod folders;
+mod numbers;
 mod window;
 
 use std::path::Path;
 use std::sync::Arc;
 
+use fg_data::index::Index;
 use fg_data::library::Library;
 use fg_data::user::{Settings, UserData, UserDataError};
 use fg_updates::downloads::{DownloadSettings, Downloads};
@@ -18,6 +20,8 @@ use tauri::Manager;
 
 /// Folder with the downloaded companies.
 const COMPANIES: &str = "companies";
+/// Database with the numbers that the app calculates from the companies.
+const INDEX: &str = "index.sqlite";
 /// Database with the choices of the user.
 const USER_DATABASE: &str = "user.sqlite";
 
@@ -32,6 +36,11 @@ pub fn run() -> tauri::Result<()> {
             let source = folders::source()?;
             let folders = Folders::find(app.handle(), source.as_ref())?;
             let library = Library::new(folders.data.join(COMPANIES));
+            let index = tauri::async_runtime::block_on(Index::open(
+                folders.data.join(INDEX),
+                library.clone(),
+            ))?;
+            let index = Arc::new(index);
             let updates = tauri::async_runtime::block_on(Updates::open(
                 folders.data,
                 source,
@@ -44,6 +53,8 @@ pub fn run() -> tauri::Result<()> {
             );
             app.manage(library);
             app.manage(downloads.clone());
+            app.manage(Arc::clone(&index));
+            tauri::async_runtime::spawn(numbers::follow(index, downloads.clone()));
             tauri::async_runtime::spawn(async move { downloads.run().await });
             let (data, settings) = tauri::async_runtime::block_on(open_user_data(&folders.user))?;
             app.manage(data);

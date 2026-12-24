@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 use fg_data::batch::{Batch, DataFile, SCHEMA_VERSION, is_file_of};
 use fg_data::company::{Company, CompanyError};
-use fg_data::hash::sha256_of;
 
 use crate::updates::Problem;
 
@@ -141,7 +140,7 @@ impl<'a> Shelf<'a> {
     pub fn install(&self, batches: &[Batch]) -> Result<(), Problem> {
         for file in batches.iter().flat_map(|batch| &batch.files) {
             let path = self.folder.join(&file.name);
-            if !is_right(&path, file).map_err(|error| self.failed(&error))? {
+            if !file.is_at(&path).map_err(|error| self.failed(&error))? {
                 eprintln!("{} changed on this device", path.display());
                 remove(&path).map_err(|error| self.failed(&error))?;
                 return Err(Problem::Disk);
@@ -172,6 +171,23 @@ impl<'a> Shelf<'a> {
         remove(&self.folder.join(WANTED))?;
         Company::uninstall(self.folder)?;
         self.clean(None)
+    }
+
+    /// Checks the files of the company and removes the ones that are not right, so they come again.
+    pub fn repair(&self) -> io::Result<()> {
+        let installed = Company::open(self.folder).map_err(io::Error::other)?;
+        for file in installed
+            .iter()
+            .flat_map(Company::batches)
+            .flat_map(|batch| &batch.files)
+        {
+            let path = self.folder.join(&file.name);
+            if !file.is_at(&path)? {
+                eprintln!("{} changed on this device", path.display());
+                remove(&path)?;
+            }
+        }
+        Ok(())
     }
 
     /// Removes files that nothing uses, and an empty folder. It leaves every name that the app does not
@@ -229,15 +245,6 @@ pub fn partial(folder: &Path, file: &DataFile) -> PathBuf {
 
 fn partial_name(name: &str) -> String {
     format!("{name}{PARTIAL}")
-}
-
-/// Tells whether a file on the device is the one that was signed.
-pub fn is_right(path: &Path, file: &DataFile) -> io::Result<bool> {
-    let content = match File::open(path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        content => content?,
-    };
-    Ok(content.metadata()?.len() == file.size && sha256_of(content)? == file.sha256)
 }
 
 /// Tells whether this app can read all batches.

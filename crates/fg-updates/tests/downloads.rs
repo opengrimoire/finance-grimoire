@@ -369,6 +369,28 @@ async fn a_damaged_file_comes_again() {
 }
 
 #[tokio::test]
+async fn a_repair_removes_only_what_is_damaged() {
+    let scene = Scene::new("downloads-repair").await;
+    let app = App::with_list(&scene).await;
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    app.downloads.repair(COMPANY).await.expect("no problem");
+    assert_eq!(app.files(), installed(1));
+
+    // The size stays the same, so only the hash can tell.
+    let facts = app.folder.join(file_name(COMPANY, 1, FileKind::Facts));
+    let mut content = fs::read(&facts).expect("a file");
+    content[100] ^= 1;
+    fs::write(&facts, content).expect("another content");
+    app.downloads.repair(COMPANY).await.expect("no problem");
+    let after = app.until(|one| !one.ready).await;
+    assert!(after.done > 0 && after.done < after.size);
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    app.check();
+}
+
+#[tokio::test]
 async fn an_expired_list_brings_nothing_new() {
     let scene = Scene::new("downloads-expired").await;
     scene.pack(COMPANY);
