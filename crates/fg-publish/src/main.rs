@@ -329,9 +329,12 @@ fn pack(
                     .iter()
                     .map(|file| format!("{} {}", megabytes(file.size), file.kind.suffix()))
                     .collect();
+                let content = match batch.filings.len() {
+                    0 => "new prices".to_owned(),
+                    count => format!("{count} filings"),
+                };
                 println!(
-                    "{company}: {} filings in {}, {}",
-                    batch.filings.len(),
+                    "{company}: {content} in {}, {}",
                     batch.folder(),
                     files.join(", ")
                 );

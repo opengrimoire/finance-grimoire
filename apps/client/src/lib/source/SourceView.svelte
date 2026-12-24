@@ -14,7 +14,7 @@
   import About from "./About.svelte";
   import BackButton from "./BackButton.svelte";
   import Formula from "./Formula.svelte";
-  import { labelOf, sentenceOf, writtenAs } from "./sentence";
+  import { labelOf, notesOf, originOf, sentenceOf, writtenAs } from "./sentence";
   import OriginalLink from "./OriginalLink.svelte";
   import Trail from "./Trail.svelte";
   import type { Checked, SourcePanel } from "./panel.svelte";
@@ -76,10 +76,13 @@
   /** Address of the document at the regulator. */
   const original = $derived.by(() => {
     if (figure?.state === "given") return figure.address;
+    if (figure?.state === "price") return "address" in figure.origin ? figure.origin.address : undefined;
     return source && originalAddress(source, source.place);
   });
   const hasMore = $derived(
-    figure !== undefined && "versions" in figure && (figure.versions.length > 0 || figure.notes.length > 0),
+    figure !== undefined &&
+      "versions" in figure &&
+      (figure.versions.length > 0 || notesOf(figure, words).length > 0),
   );
 
   function layer(element: HTMLElement): () => void {
@@ -226,6 +229,8 @@
           <Formula {figure} {label} onenter={enter} />
         {:else if figure.state === "given"}
           <p class="max-w-prose">{t.givenWhy[figure.origin]}</p>
+        {:else if figure.state === "price"}
+          <p class="max-w-prose">{originOf(figure.origin, words)}</p>
         {/if}
         <About {figure} {label} onenter={enter} />
       </div>

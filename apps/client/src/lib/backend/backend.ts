@@ -15,6 +15,7 @@ import type {
   StandardStatement,
   StatementName,
   Summary,
+  Worth,
 } from "./types";
 
 /** Everything that the interface can ask the core. */
@@ -39,6 +40,12 @@ export interface Backend {
   statement(company: string, statement: StatementName, periods: PeriodsName): Promise<StandardStatement>;
   /** Returns a number of a statement with everything that it was calculated from. */
   figure(company: string, key: FigureKey): Promise<Figure | null>;
+  /** Returns what a company is worth now, with the newest prices of the SEC or the ones that the user typed. */
+  worth(company: string): Promise<Worth>;
+  /** Stores the prices of a day that the user typed, one for each symbol. They stay on this device. */
+  typePrices(company: string, day: string, values: Readonly<Record<string, string>>): Promise<Worth>;
+  /** Forgets the prices that the user typed for a company. */
+  removeTypedPrices(company: string): Promise<Worth>;
   /** Lists the filings of a company, with the newest first. */
   filings(company: string): Promise<readonly Filing[]>;
   /**

@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use fg_core::fact::Statement;
 use fg_core::figure::Figure;
+use fg_core::market::Market;
 use fg_core::reported::ReportedStatement;
 use fg_core::standard::{Periods, Span};
 use jiff::civil::Date;
@@ -30,13 +31,13 @@ use crate::library::Library;
 use crate::rows::RowError;
 use crate::rules::Rules;
 use content::{Content, origin};
-use read::{AsReported, Figures, InShort, Presence, Question, Rows};
+use read::{AsReported, Figures, InShort, Presence, Prices, Question, Rows};
 
 pub use read::{Heading, MeasureRow, StandardStatement, Summary};
 
 /// Changes with the tables and with every change of the code that gives other numbers for the same files.
 /// `tests/periods.rs` compares it with a hash of the numbers.
-pub const INDEX_VERSION: u32 = 4;
+pub const INDEX_VERSION: u32 = 5;
 const SCHEMA: &str = include_str!("schema.sql");
 /// Files that SQLite keeps next to a database.
 const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];
@@ -194,6 +195,15 @@ impl Index {
         company: &str,
     ) -> Result<Option<Summary>, IndexError> {
         self.ask(rules, company, &InShort).await
+    }
+
+    /// Returns the shares and prices of a company.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn market(&self, rules: &Arc<Rules>, company: &str) -> Result<Market, IndexError> {
+        self.ask(rules, company, &Prices).await
     }
 
     /// Calculates every company that is new or out of date, and forgets the ones that are gone. A company

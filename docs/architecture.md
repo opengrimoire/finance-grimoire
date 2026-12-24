@@ -77,7 +77,7 @@ The data and the page can disagree about a sign. A few companies give a cost wit
 - **Shared numbers** are Parquet files with zstd compression. The Rust `parquet` crate reads them directly.
 - **Filing text** is in separate compressed files. Images are a separate, optional set.
 - **Published files never change.** They are split by company, so that a user can get one without the rest, and by filing date, never by period. A new batch adds new files.
-- **A batch of a company** has three files: `facts` and `lines` (Parquet), and `pages` (a `tar` with one compressed HTML file per document). The numbers are small and the pages are large, so the app can get the numbers without the pages.
+- **A batch of a company** has the files `facts` and `lines` (Parquet), and `pages` (a `tar` with one compressed HTML file per document). A batch also has `prices` (Parquet) when there are new prices. That file has all prices of the company, so only the newest one counts. The numbers are small and the pages are large, so the app can get the numbers without the pages.
 - **The catalog** lists each file with its size, hash and schema version, and each filing with its SEC link. A new filing adds a batch to the catalog. When the pipeline improves, the maintainer can renew a company: the catalog then lists one new batch with all its filings, and the old files stay where they are.
 - **The same input gives the same bytes.** The files have no date of creation, so anyone can repeat the build and compare the hashes.
 - **The local index** is a SQLite database with standardized measures. It stores each number as an integer plus a scale, and next to it the inputs of the number. It can always be rebuilt from the files, and it never syncs.
@@ -92,6 +92,8 @@ The app calculates a company once, when it arrives, and keeps the result in the 
 A table shows light cells: the value, the unit and whether filings gave another number. When the user checks a number, the app asks the index for that one figure. It has its source, or its formula with all inputs, down to the numbers of the filings. It also has the other values that filings gave for the same number, and notes that the user needs to judge it. In TypeScript, the component for numbers accepts only a figure, or a light cell with the key that leads to its figure.
 
 The index also has each statement of each filing as the company wrote it: its title, its lines in their order, its periods, and the number of every cell with its place in the filing. The lines come from the list that the company publishes with its filing (`crates/fg-core/src/reported.rs`). A line that the company divides, for example sales by product and service, has one row for each part. A line that the document does not use is left out. Each number also lists the other values that later or earlier filings give for the same line and period in the same statement.
+
+The index also has what the market value needs: the prices of the SEC, the share counts of the covers and the splits (`crates/fg-core/src/market.rs`). A price and a share count are multiplied only when both are on the same side of every split. A price that the user types is in the database of the user, and the app applies it when it answers. It is of a later day than the newest price of the SEC, and it stops counting when the SEC has a newer one.
 
 The index has the numbers as they are known today. For another day, `fg-data` calculates the company from its files with only the filings that were public on that day.
 

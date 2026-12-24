@@ -189,7 +189,8 @@ impl<'a> Shelf<'a> {
             return Ok(());
         }
         eprintln!("{} loses a batch that was withdrawn", self.company);
-        if !kept.is_empty() {
+        // Prices alone are not a company.
+        if !kept.iter().all(Batch::is_only_prices) {
             return self.install(&kept);
         }
         // The wish comes first, so a stop in the middle does not lose it.

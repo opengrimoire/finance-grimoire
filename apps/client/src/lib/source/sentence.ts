@@ -1,13 +1,43 @@
-import type { Figure, Period, Reported, Showable } from "$lib/backend";
+import type { Figure, Period, PriceOrigin, Reported, Showable } from "$lib/backend";
 import { shift } from "$lib/format/decimal";
 import { measureLabel } from "$lib/statements/standard";
 import type { Words } from "$lib/texts/index.svelte";
 
 type Language = Pick<Words, "format" | "t">;
 
+/** Tag of the count of shares on the cover. It is in no statement, so the company gives no name for it. */
+const COVER_SHARES = "EntityCommonStockSharesOutstanding";
+
 /** Writes the complete value of a number with its unit, or the reason why there is none. */
 export function sentenceOf(figure: Showable, { format, t }: Language): string {
   return "value" in figure ? format.exact(figure.value, figure.unit) : t.reasons[figure.reason];
+}
+
+/** Lists what to know about a number before one trusts it. */
+export function notesOf(figure: Figure, { format, t }: Language): string[] {
+  const { notes: texts } = t.source;
+  if (!("notes" in figure)) return [];
+  return figure.notes.flatMap((note) => {
+    switch (note.name) {
+      case "of_class":
+        // The name of the number already has its class.
+        return note.listed === null ? [] : texts.of_class(note.class, note.listed);
+      case "without_line":
+        return texts.without_line(note.periods.map((period) => format.period(period)).join("; "));
+      case "left_out":
+        return texts.left_out(note.measures.map((measure) => measureLabel(measure, t)).join("; "));
+      default:
+        return texts[note.name];
+    }
+  });
+}
+
+/** Explains where a price comes from. */
+export function originOf(origin: PriceOrigin, { format, t }: Language): string {
+  const { priceWhy } = t.source;
+  if (origin.name === "typed") return priceWhy.typed;
+  const reported = format.date(origin.reported);
+  return origin.name === "fails" ? priceWhy.fails(reported) : priceWhy.holdings(origin.reports, reported);
 }
 
 /** Turns a tag such as `EntityCommonStockSharesOutstanding` into words. Tags are always in English. */
@@ -23,10 +53,16 @@ export function tagWords(tag: string): string {
 
 /** Names a number that another one was calculated from. A number that is missing has the name of its result. */
 export function labelOf(figure: Figure, result: string, { t }: Language): string {
-  if (figure.state === "reported") return figure.source.label ?? tagWords(figure.source.tag);
+  if (figure.state === "reported") {
+    const { label, tag } = figure.source;
+    return label ?? (tag === COVER_SHARES ? t.source.coverShares : tagWords(tag));
+  }
   if (figure.state === "given") return t.source.given[figure.origin];
+  if (figure.state === "price") return t.source.priceOf(figure.ticker);
   if (figure.state !== "calculated") return result;
-  return figure.measure === null ? t.source.together : measureLabel(figure.measure, t);
+  if (figure.measure !== null) return measureLabel(figure.measure, t);
+  const part = figure.notes.find((note) => note.name === "of_class");
+  return part ? t.source.classOf(part.class) : t.source.together;
 }
 
 /** Returns whether two periods are the same for a reader. A moment is the end of its period. */

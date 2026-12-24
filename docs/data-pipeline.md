@@ -36,7 +36,7 @@ The build does not upload anything. [Publishing](publishing.md) explains how to 
 | `published/` | The files for the users: one folder for each batch, and `list/` with the catalog and the rules |
 | `rehearsal/` | Keys for tests and a signed page, from `pnpm run data:rehearse` |
 
-A batch has three files for each company with new filings: `facts`, `lines` and `pages`. Files of a batch never change. The number of a batch is never used again, not even after the batch is withdrawn, and the build stops before it replaces a file. The same input always gives the same bytes.
+A batch has three files for each company with new filings: `facts`, `lines` and `pages`. It also has a file `prices` with all prices of the company, when there are new ones. A batch with only prices replaces an older one of the same kind, so the app downloads few files. Files of a batch never change. The number of a batch is never used again, not even after the batch is withdrawn, and the build stops before it replaces a file. The same input always gives the same bytes.
 
 ## When a new filing arrives
 

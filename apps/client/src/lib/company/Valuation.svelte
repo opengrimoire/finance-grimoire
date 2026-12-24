@@ -1,0 +1,236 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import type { Backend, Figure, Worth } from "$lib/backend";
+  import CheckButton from "$lib/figure/CheckButton.svelte";
+  import Button from "$lib/parts/Button.svelte";
+  import Notice from "$lib/parts/Notice.svelte";
+  import Select from "$lib/parts/Select.svelte";
+  import TableShape from "$lib/parts/TableShape.svelte";
+  import TextField from "$lib/parts/TextField.svelte";
+  import type { SourcePanel } from "$lib/source/panel.svelte";
+  import { measureLabel } from "$lib/statements/standard";
+  import { words } from "$lib/texts/index.svelte";
+  import { Latest } from "./latest.svelte";
+  import { dayOf, daysToType, readPrice } from "./price";
+
+  interface Props {
+    backend: Backend;
+    panel: SourcePanel;
+    company: string;
+    /** Bytes of the company on this device. New files change it. */
+    used: number;
+  }
+
+  const { backend, panel, company, used }: Props = $props();
+
+  /** Name of the line of prices for the source panel. */
+  const TABLE = "worth";
+  /** The market value is in millions, as the statements of large companies. */
+  const SCALE = 6;
+  /** Most days in the list. An older price has little to do with the newest reports. */
+  const MOST_DAYS = 60;
+
+  let content = $state<HTMLElement>();
+  /** The core stores or removes a price. */
+  let isSaving = $state(false);
+  let isNotStored = $state(false);
+  /** The user tried to use the texts as they are, so the wrong ones say it. */
+  let isChecked = $state(false);
+
+  const t = $derived(words.t.valuation);
+  const latest = new Latest(
+    () => ({ company, used }),
+    (asked) => backend.worth(asked.company),
+    () => {
+      panel.renew(TABLE);
+    },
+  );
+  const answer = $derived(latest.answer);
+  const typedDay = $derived(answer?.prices.find(isTyped)?.period.end);
+  const days = $derived(answer ? daysToType(answer.sec_day, dayOf(new Date()), MOST_DAYS) : []);
+  /** The day of the form. It starts at the typed price, or at the last day. */
+  let day = $derived(typedDay !== undefined && days.includes(typedDay) ? typedDay : days[0]);
+  /** What the fields have, by symbol. */
+  let texts = $derived<Readonly<Record<string, string>>>(
+    Object.fromEntries(
+      (answer?.prices ?? []).flatMap((price) =>
+        price.state === "price" && isTyped(price) ? [[price.ticker, price.value]] : [],
+      ),
+    ),
+  );
+
+  function isTyped(figure: Figure): boolean {
+    return figure.state === "price" && figure.origin.name === "typed";
+  }
+
+  function check(row: string, label: string, figure: Figure, button: HTMLElement): void {
+    panel.toggle({
+      company,
+      table: TABLE,
+      cell: { row, column: TABLE },
+      label,
+      period: figure.period,
+      shown: figure,
+      figure,
+      focus: () => {
+        // A new price replaces the number.
+        (button.isConnected ? button : content)?.focus({ preventScroll: true });
+      },
+    });
+  }
+
+  /** The unit comes after a number, and not alone above a table. */
+  const inSentence = (unit: string): string => unit.charAt(0).toLowerCase() + unit.slice(1);
+
+  const isMarked = (row: string): boolean => panel.cellIn(TABLE)?.row === row;
+
+  /** Changes the typed price and shows what the core answers. */
+  async function save(change: () => Promise<Worth>): Promise<boolean> {
+    if (isSaving) return false;
+    isSaving = true;
+    isNotStored = false;
+    try {
+      const next = await change();
+      panel.renew(TABLE);
+      latest.answer = next;
+      return true;
+    } catch (error) {
+      console.error(error);
+      isNotStored = true;
+      return false;
+    } finally {
+      isSaving = false;
+    }
+  }
+
+  async function use(tickers: readonly string[]): Promise<void> {
+    const values: Record<string, string> = {};
+    for (const ticker of tickers) {
+      const value = readPrice(texts[ticker] ?? "");
+      if (value !== undefined) values[ticker] = value;
+    }
+    isChecked = true;
+    if (day === undefined) return;
+    if (Object.keys(values).length < tickers.length) {
+      await tick();
+      content?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+      return;
+    }
+    const chosen = day;
+    if (await save(() => backend.typePrices(company, chosen, values))) isChecked = false;
+  }
+
+  async function remove(): Promise<void> {
+    if (!(await save(() => backend.removeTypedPrices(company)))) return;
+    isChecked = false;
+    // The button is gone.
+    await tick();
+    content?.focus({ preventScroll: true });
+  }
+</script>
+
+{#snippet amount(row: string, label: string, figure: Figure, scale: number, unit: string)}
+  <div class="flex items-baseline gap-1">
+    <span aria-hidden="true" class="text-text-2">{label}</span>
+    <CheckButton
+      {label}
+      {figure}
+      style={{ scale }}
+      marked={isMarked(row)}
+      oncheck={(button: HTMLButtonElement) => {
+        check(row, label, figure, button);
+      }}
+    />
+    <span class="text-note text-text-2">{unit}</span>
+  </div>
+{/snippet}
+
+<div bind:this={content} tabindex="-1" class="flex flex-col gap-4 pb-6 outline-none">
+  {#if latest.isBroken}
+    <Notice>
+      {words.t.problems.data}
+      {#snippet action()}
+        <Button
+          onclick={() => {
+            content?.focus();
+            latest.retry();
+          }}
+        >
+          {words.t.problems.retry}
+        </Button>
+      {/snippet}
+    </Notice>
+  {:else if !answer}
+    <TableShape label={words.t.preparing} />
+  {:else}
+    {const first = $derived(answer.prices[0])}
+    <div>
+      {#if first}
+        <div class="flex flex-wrap items-baseline gap-x-6">
+          {#each answer.prices as price (price.state === "price" ? price.ticker : "")}
+            {#if price.state === "price"}
+              {@render amount(
+                price.ticker,
+                words.t.source.priceOf(price.ticker),
+                price,
+                0,
+                words.format.unit(price.unit),
+              )}
+            {/if}
+          {/each}
+          {#if answer.value}
+            {@render amount(
+              "market_value",
+              measureLabel("market_value", words.t),
+              answer.value,
+              SCALE,
+              inSentence(words.format.tableUnit([answer.value], SCALE)),
+            )}
+          {/if}
+        </div>
+        <div class="flex min-h-control flex-wrap items-center gap-x-2">
+          <p class="text-note text-text-2">
+            {(isTyped(first) ? t.typed : t.closing)(words.format.date(first.period.end))}
+          </p>
+          {#if typedDay !== undefined}
+            <Button kind="quiet" pending={isSaving} onclick={() => void remove()}>{t.remove}</Button>
+          {/if}
+        </div>
+      {:else}
+        <p>{t.none}</p>
+      {/if}
+    </div>
+    {#if day !== undefined}
+      <div role="group" aria-label={t.another} class="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <Select
+          label={t.day}
+          options={days.map((value) => ({ value, label: words.format.date(value) }))}
+          value={day}
+          onselect={(value) => (day = value)}
+        />
+        {#each answer.tickers as ticker (ticker)}
+          {const text = $derived(texts[ticker] ?? "")}
+          <div class="w-48">
+            <TextField
+              label={answer.sec_day === null ? words.t.source.priceOf(ticker) : t.newer(ticker)}
+              bind:value={() => text, (value) => (texts = { ...texts, [ticker]: value })}
+              unit="USD"
+              inputmode="decimal"
+              error={isChecked && readPrice(text) === undefined ? t.wrong : undefined}
+              onkeydown={(event) => {
+                if (event.key === "Enter" && !event.isComposing) void use(answer.tickers);
+              }}
+            />
+          </div>
+        {/each}
+        <!-- The button stands beside the fields, below the line of their labels. -->
+        <div class="mt-[calc(1lh+var(--spacing))]">
+          <Button pending={isSaving} onclick={() => void use(answer.tickers)}>{t.use}</Button>
+        </div>
+      </div>
+      {#if isNotStored}
+        <Notice>{t.notStored}</Notice>
+      {/if}
+    {/if}
+  {/if}
+</div>

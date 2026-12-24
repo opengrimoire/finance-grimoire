@@ -5,6 +5,7 @@ const KINDS = [
   "damaged",
   "not_removed",
   "user_data",
+  "wrong_price",
   "window",
   "address_not_allowed",
   "no_browser",

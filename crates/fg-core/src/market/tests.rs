@@ -1,9 +1,11 @@
 //! The prices, shares and splits are the real ones of the files and first pages of the SEC.
 
+use std::collections::BTreeMap;
+
 use jiff::civil::{Date, date};
 use rust_decimal::Decimal;
 
-use super::{MARKET_VALUE, Market, Price, PriceOrigin, Quote, ShareClass};
+use super::{MARKET_VALUE, Market, Price, PriceOrigin, Quote, ShareClass, TypedPriceError};
 use crate::fact::{Fact, FilingKey, Place, PlaceKind};
 use crate::figure::{Figure, Given, Missing, Note};
 use crate::split::Split;
@@ -107,7 +109,7 @@ impl Simple {
         }
     }
 
-    fn market(&self) -> Market<'_> {
+    fn market(&self) -> Market {
         Market::new(
             &self.splits,
             COMPANY,
@@ -251,7 +253,7 @@ fn alphabet_adds_three_classes_with_two_prices() {
     };
     assert_eq!(measure.as_deref(), Some(MARKET_VALUE));
     let notes: Vec<usize> = inputs.iter().map(|input| input.notes().len()).collect();
-    assert_eq!(notes, [0, 1, 0]);
+    assert_eq!(notes, [1, 1, 1]);
 }
 
 #[test]
@@ -287,12 +289,12 @@ fn a_class_that_is_not_listed_uses_the_listed_price_and_says_so() {
         let Figure::Calculated { inputs, .. } = &whole else {
             panic!("not calculated: {whole:?}");
         };
-        let note = Note::PriceOfClass {
-            class: "A".to_owned(),
-            listed: "B".to_owned(),
+        let note = |class: &str, listed: Option<&str>| Note::OfClass {
+            class: class.to_owned(),
+            listed: listed.map(str::to_owned),
         };
-        assert_eq!(inputs[0].notes(), [note]);
-        assert!(inputs[1].notes().is_empty());
+        assert_eq!(inputs[0].notes(), [note("A", Some("B"))]);
+        assert_eq!(inputs[1].notes(), [note("B", None)]);
     }
 }
 
@@ -354,4 +356,94 @@ fn prices_of_two_days_are_not_one_quote() {
     ];
     assert_eq!(Quote::new(prices.to_vec()), None);
     assert_eq!(Quote::new(Vec::new()), None);
+}
+
+#[test]
+fn a_typed_price_counts_only_after_the_last_known_day() {
+    let company = Simple::new(
+        &[(date(2020, 2, 1), date(2020, 1, 20), "100")],
+        &[(date(2020, 4, 30), "10")],
+        vec![split(date(2020, 5, 10), 2)],
+    );
+    let market = company.market();
+    let typed = |ticker: &str, day| {
+        Quote::new(vec![Price {
+            origin: PriceOrigin::Typed,
+            ..price(ticker, day, "6")
+        }])
+    };
+    let current = |typed| market.current(typed).expect("a price");
+    assert_eq!(current(None).day(), date(2020, 4, 30));
+    assert_eq!(
+        amount(&market.value(&current(typed("ACME", date(2020, 5, 9))))),
+        number("600")
+    );
+    // A split between the filing and the typed price counts like for any other price.
+    assert_eq!(
+        amount(&market.value(&current(typed("ACME", date(2020, 5, 10))))),
+        number("1200")
+    );
+    for ignored in [
+        typed("ACME", date(2020, 4, 30)),
+        typed("ACME", date(2020, 4, 1)),
+        typed("OTHER", date(2020, 5, 9)),
+    ] {
+        assert_eq!(current(ignored).day(), date(2020, 4, 30));
+    }
+}
+
+#[test]
+fn a_stored_market_gives_the_same_value() {
+    let company = Simple::new(
+        &[(date(2020, 7, 31), date(2020, 7, 17), "4275634000")],
+        &[(date(2020, 8, 28), "499.23"), (date(2020, 9, 1), "134.18")],
+        vec![split(date(2020, 8, 31), 4)],
+    );
+    let market = company.market();
+    let text = serde_json::to_string(&market).expect("a text");
+    let stored: Market = serde_json::from_str(&text).expect("a market");
+    assert_eq!(stored, market);
+}
+
+#[test]
+fn a_typed_price_is_checked() {
+    let company = Simple::new(
+        &[(date(2020, 2, 1), date(2020, 1, 20), "100")],
+        &[(date(2020, 4, 30), "10")],
+        Vec::new(),
+    );
+    let market = company.market();
+    let today = date(2020, 5, 20);
+    let typed = |ticker: &str, value: &str, day| {
+        let values = BTreeMap::from([(ticker.to_owned(), number(value))]);
+        market.typed(day, &values, today)
+    };
+    let quote = typed("ACME", "12.50", today).expect("a price of today");
+    let worth = market.worth(Some(quote));
+    assert_eq!(worth.sec_day, Some(date(2020, 4, 30)));
+    assert_eq!(worth.tickers, ["ACME"]);
+    assert_eq!(amount(&worth.value.expect("a value")), number("1250"));
+    assert!(matches!(
+        &worth.prices[..],
+        [Figure::Price {
+            origin: PriceOrigin::Typed,
+            ..
+        }]
+    ));
+    let wrong = [
+        ("OTHER", "12", today, TypedPriceError::Shares),
+        ("ACME", "0", today, TypedPriceError::Value),
+        ("ACME", "-1", today, TypedPriceError::Value),
+        ("ACME", "0.000000001", today, TypedPriceError::Value),
+        ("ACME", "100000001", today, TypedPriceError::Value),
+        ("ACME", "12", date(2020, 4, 30), TypedPriceError::Old),
+        ("ACME", "12", date(2020, 5, 21), TypedPriceError::Future),
+    ];
+    for (ticker, value, day, reason) in wrong {
+        assert_eq!(typed(ticker, value, day), Err(reason));
+    }
+    assert_eq!(
+        market.typed(today, &BTreeMap::new(), today),
+        Err(TypedPriceError::Shares)
+    );
 }

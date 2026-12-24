@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "batches": [
     {
       "number": 1,
@@ -22,6 +22,12 @@
           "name": "nflx-1-pages.tar",
           "size": 133120,
           "sha256": "52f18d8171a969dc62895db99fa69c79520341f9212494538b6bdff7bace3f3d"
+        },
+        {
+          "kind": "prices",
+          "name": "nflx-1-prices.parquet",
+          "size": 7185,
+          "sha256": "86d92045757aba7a99111d573d7c246b6642fbee23d85f6dc49a23d4effab0a7"
         }
       ],
       "filings": [

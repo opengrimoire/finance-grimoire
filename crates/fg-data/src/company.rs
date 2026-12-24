@@ -7,16 +7,17 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use fg_core::fact::{Fact, Line};
+use fg_core::market::Price;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::batch::{Batch, BatchError, DataFile, FileKind, SCHEMA_VERSION, page_name};
 use crate::files::{is_device, write_atomically};
 use crate::pages::{PageError, read_page};
-use crate::rows::{RowError, read_facts, read_lines};
+use crate::rows::{RowError, read_facts, read_lines, read_prices};
 
 /// Form of `installed.json`. An app does not read a file with a higher number.
-const INSTALLED_VERSION: u32 = 1;
+const INSTALLED_VERSION: u32 = 2;
 const INSTALLED: &str = "installed.json";
 
 /// Why a company cannot be opened.
@@ -211,6 +212,20 @@ impl Company {
         self.rows(FileKind::Lines, read_lines)
     }
 
+    /// Reads the closing prices. Only the newest file counts, because it has all days. A company from before
+    /// the prices has none.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file is missing or damaged.
+    pub fn prices(&self) -> Result<Vec<Price>, RowError> {
+        let newest = self.batches.iter().rev();
+        let mut files = newest.filter_map(|batch| batch.file(FileKind::Prices));
+        files
+            .next()
+            .map_or_else(|| Ok(Vec::new()), |file| read_prices(&self.path(file)))
+    }
+
     fn rows<T>(
         &self,
         kind: FileKind,
@@ -311,7 +326,7 @@ mod tests {
         fs::create_dir_all(&folder).expect("a folder");
         fs::write(folder.join("acme-1-facts.parquet"), "half").expect("a file");
         assert!(Company::open(&folder).expect("no error").is_none());
-        for (text, newer) in [("{", false), (r#"{"version": 2}"#, true)] {
+        for (text, newer) in [("{", false), (r#"{"version": 3}"#, true)] {
             fs::write(folder.join(INSTALLED), text).expect("a file");
             let error = Company::open(&folder).expect_err("another form");
             assert_eq!(matches!(error, CompanyError::Newer), newer, "{error}");

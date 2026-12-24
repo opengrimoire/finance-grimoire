@@ -1,9 +1,11 @@
 //! Commands that the interface can call. Each one only reads its input and calls a crate.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use fg_core::fact::Statement;
 use fg_core::figure::Figure;
+use fg_core::market::{Market, Worth};
 use fg_core::reported::ReportedStatement;
 use fg_core::standard::{Periods, Span};
 use fg_data::company::{CompanyError, Filing};
@@ -14,6 +16,9 @@ use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
 use fg_updates::downloads::{CompanyStatus, Downloads};
 use fg_updates::source::Source;
 use fg_updates::updates::{ListState, Problem};
+use jiff::civil::Date;
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
+use rust_decimal::Decimal;
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State, Url};
@@ -45,6 +50,9 @@ pub enum CommandError {
     /// The choices of the user cannot be read or written.
     #[error("the choices cannot be read or stored: {0}")]
     UserData(String),
+    /// A typed price is not accepted.
+    #[error("the price is not accepted: {0}")]
+    WrongPrice(String),
     /// The window did not follow a request.
     #[error("the window cannot be changed: {0}")]
     Window(String),
@@ -299,6 +307,68 @@ pub async fn figure(
     answered(&downloads, answer).await
 }
 
+/// Returns what a company is worth now, with the newest prices of the SEC or the ones that the user typed.
+#[tauri::command]
+pub async fn worth(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    data: State<'_, UserData>,
+    company: String,
+) -> Result<Worth, CommandError> {
+    let market = market(&index, &downloads, &company).await?;
+    Ok(market.worth(data.typed_quote(&company).await?))
+}
+
+/// Stores the prices that the user typed for one day, one for each listed share, and returns what the company
+/// is worth with them.
+#[tauri::command]
+pub async fn type_prices(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    data: State<'_, UserData>,
+    company: String,
+    day: Date,
+    values: BTreeMap<String, Decimal>,
+) -> Result<Worth, CommandError> {
+    let market = market(&index, &downloads, &company).await?;
+    let quote = market
+        .typed(day, &values, latest_day())
+        .map_err(|error| CommandError::WrongPrice(error.to_string()))?;
+    data.save_quote(&company, Some(&quote)).await?;
+    Ok(market.worth(Some(quote)))
+}
+
+/// Returns the day that it is now in the first time zone of the world. The interface knows the day of the user,
+/// and only offers days until then.
+fn latest_day() -> Date {
+    const FIRST_ZONE: SignedDuration = SignedDuration::from_hours(14);
+    TimeZone::UTC
+        .to_datetime(Timestamp::now() + FIRST_ZONE)
+        .date()
+}
+
+/// Forgets the prices that the user typed for a company, and returns what it is worth without them.
+#[tauri::command]
+pub async fn remove_typed_prices(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    data: State<'_, UserData>,
+    company: String,
+) -> Result<Worth, CommandError> {
+    let market = market(&index, &downloads, &company).await?;
+    data.save_quote(&company, None).await?;
+    Ok(market.worth(None))
+}
+
+async fn market(
+    index: &Index,
+    downloads: &Downloads,
+    company: &str,
+) -> Result<Market, CommandError> {
+    let answer = index.market(&downloads.rules(), company).await;
+    answered(downloads, answer).await
+}
+
 /// Gives an answer of the index to the interface. A damaged file is removed before, so that the row of the
 /// company offers its download again.
 async fn answered<T>(
@@ -440,7 +510,7 @@ fn read_filings(library: &Library, company: &str) -> Result<Vec<Filing>, Command
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use jiff::civil::date;
     use std::fs;
     use std::path::Path;
 
@@ -533,10 +603,29 @@ mod tests {
     #[derive(Serialize)]
     struct Numbers {
         summary: Option<Summary>,
+        worth: Worth,
+        /// The same with the prices of [`typed_values`], as the interface asks for them in its tests.
+        typed: Typed,
         statements: BTreeMap<String, StandardStatement>,
         figures: BTreeMap<String, BTreeMap<String, Figure>>,
         /// The statements in the words of the company, by filing and name.
         reported: BTreeMap<String, BTreeMap<&'static str, ReportedStatement>>,
+    }
+
+    /// Prices that a user types, and the answer to them.
+    #[derive(Serialize)]
+    struct Typed {
+        day: Date,
+        values: BTreeMap<String, Decimal>,
+        worth: Worth,
+    }
+
+    /// Makes a price for each listed share of a company, for a day after all prices of the fixtures.
+    fn typed_values(market: &Market) -> (Date, BTreeMap<String, Decimal>) {
+        let values = market
+            .listed()
+            .map(|(_, ticker)| (ticker.to_owned(), Decimal::new(12345, 2)));
+        (date(2026, 12, 23), values.collect())
     }
 
     /// Reads the statements from the index. The figures come from the files, because asking for thousands of
@@ -557,6 +646,9 @@ mod tests {
             }
         }
         let summary = index.summary(rules, company).await.expect("a summary");
+        let market = index.market(rules, company).await.expect("a market");
+        let (day, values) = typed_values(&market);
+        let quote = market.typed(day, &values, day).expect("prices");
         index.close().await;
         fs::remove_dir_all(&folder).expect("the folder is removed");
         let mut by_filing: BTreeMap<String, BTreeMap<_, _>> = BTreeMap::new();
@@ -567,6 +659,12 @@ mod tests {
         Numbers {
             reported: by_filing,
             summary,
+            worth: market.worth(None),
+            typed: Typed {
+                day,
+                values,
+                worth: market.worth(Some(quote)),
+            },
             statements,
             figures: figures(library, rules, company),
         }

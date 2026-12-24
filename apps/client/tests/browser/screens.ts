@@ -9,6 +9,7 @@ import {
   openReported,
 } from "./company";
 import { putList } from "./list";
+import { openValuation, typePrice } from "./valuation";
 
 /** A state of the interface that is worth looking at. */
 export interface Screen {
@@ -151,6 +152,38 @@ export const SCREENS: readonly Screen[] = [
       await check(page, "229,234");
     },
   },
+  { name: "valuation", open: (page) => openValuation(page, "Netflix") },
+  {
+    name: "valuation-price",
+    open: async (page: Page): Promise<void> => {
+      await openValuation(page, "Netflix");
+      await page.getByRole("button", { name: /60\.93/u }).click();
+      await page.getByRole("link", { name: /SEC/u }).waitFor();
+    },
+  },
+  {
+    name: "valuation-value",
+    open: async (page: Page): Promise<void> => {
+      await openValuation(page, "Netflix");
+      await page.getByRole("button", { name: /250,198/u }).click();
+      await page.locator('[data-step="input-1"]').waitFor();
+    },
+  },
+  {
+    name: "valuation-typed",
+    open: async (page: Page): Promise<void> => {
+      await openValuation(page, "Netflix");
+      await typePrice(page);
+    },
+  },
+  {
+    name: "valuation-none",
+    open: async (page: Page): Promise<void> => {
+      await openValuation(page, "Apple");
+      await page.getByRole("textbox").fill("1,5");
+      await page.getByRole("button", { name: /^(Use|Usar)/u }).click();
+    },
+  },
   {
     name: "filings",
     open: async (page: Page): Promise<void> => {
@@ -178,6 +211,14 @@ export const SCREENS: readonly Screen[] = [
       await enlargeText(page);
       await openReported(page);
       await check(page, "478,834");
+    },
+  },
+  {
+    name: "large-text-valuation",
+    open: async (page: Page): Promise<void> => {
+      await enlargeText(page);
+      await openValuation(page, "Netflix");
+      await typePrice(page);
     },
   },
   { name: "settings", open: openSettings },

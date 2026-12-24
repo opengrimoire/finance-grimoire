@@ -93,12 +93,12 @@ pub enum Note {
     },
     /// The four quarters of the year do not add up to this number. They come from other filings.
     QuartersDiffer,
-    /// The class of shares is not listed, so the price is the one of a listed class.
-    PriceOfClass {
+    /// The number is only about one class of shares.
+    OfClass {
         /// Name of the class.
         class: String,
-        /// Name of the listed class.
-        listed: String,
+        /// The class is not listed, so the price is the one of this class.
+        listed: Option<String>,
     },
 }
 
@@ -382,6 +382,7 @@ mod tests {
     use serde_json::json;
 
     use super::{Figure, Formula, Given, Meaningless, Missing, NotApplicable, Note};
+    use crate::market::PriceOrigin;
     use crate::period::Period;
 
     /// The interface reads exactly this shape. Its own test has the same example.
@@ -390,6 +391,14 @@ mod tests {
         let period = Period {
             end: "2026-09-26".parse().expect("a date"),
             start: None,
+        };
+        let day = period.end;
+        let price = |origin| Figure::Price {
+            value: Decimal::new(125, 1),
+            unit: "USD/shares".to_owned(),
+            period,
+            ticker: "ACME".to_owned(),
+            origin,
         };
         let shown = Figure::Calculated {
             value: Decimal::new(-125, 1),
@@ -417,6 +426,16 @@ mod tests {
                     period,
                     reason: NotApplicable::NoSuchItem,
                 },
+                price(PriceOrigin::Fails {
+                    address: "https://www.sec.gov/a.zip".to_owned(),
+                    reported: day,
+                }),
+                price(PriceOrigin::Holdings {
+                    address: "https://www.sec.gov/b.zip".to_owned(),
+                    reported: day,
+                    reports: 3,
+                }),
+                price(PriceOrigin::Typed),
             ],
             notes: vec![
                 Note::Unproven {
@@ -429,6 +448,10 @@ mod tests {
                     measures: vec!["leases".to_owned()],
                 },
                 Note::QuartersDiffer,
+                Note::OfClass {
+                    class: "B".to_owned(),
+                    listed: Some("A".to_owned()),
+                },
             ],
             versions: vec![Figure::Missing {
                 period,
@@ -436,6 +459,16 @@ mod tests {
             }],
         };
         let period = json!({ "end": "2026-09-26", "start": null });
+        let price = |origin| {
+            json!({
+                "state": "price",
+                "value": "12.5",
+                "unit": "USD/shares",
+                "period": period,
+                "ticker": "ACME",
+                "origin": origin,
+            })
+        };
         assert_eq!(
             serde_json::to_value(shown).expect("a figure is always valid JSON"),
             json!({
@@ -457,12 +490,25 @@ mod tests {
                     { "state": "missing", "period": period, "reason": "not_reported" },
                     { "state": "meaningless", "period": period, "reason": "negative_base" },
                     { "state": "not_applicable", "period": period, "reason": "no_such_item" },
+                    price(json!({
+                        "name": "fails",
+                        "address": "https://www.sec.gov/a.zip",
+                        "reported": "2026-09-26",
+                    })),
+                    price(json!({
+                        "name": "holdings",
+                        "address": "https://www.sec.gov/b.zip",
+                        "reported": "2026-09-26",
+                        "reports": 3,
+                    })),
+                    price(json!({ "name": "typed" })),
                 ],
                 "notes": [
                     { "name": "unproven", "filings": ["b", "a"] },
                     { "name": "without_line", "periods": [period] },
                     { "name": "left_out", "measures": ["leases"] },
                     { "name": "quarters_differ" },
+                    { "name": "of_class", "class": "B", "listed": "A" },
                 ],
                 "versions": [
                     { "state": "missing", "period": period, "reason": "incomplete" },

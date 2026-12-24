@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { Figure } from "$lib/backend";
 import { calculatedExample, reportedExample, sourceAt, YEAR } from "$lib/backend/examples";
 import { words } from "$lib/texts/index.svelte";
-import { isSamePeriod, labelOf, sentenceOf, tagWords, writtenAs } from "./sentence";
+import { isSamePeriod, labelOf, notesOf, originOf, sentenceOf, tagWords, writtenAs } from "./sentence";
 
 const source = sourceAt("f-1");
 
@@ -13,20 +13,53 @@ it("a tag becomes words", () => {
 
 it("a part of a result has the words of the company, or the best name that exists", () => {
   const missing: Figure = { state: "missing", period: YEAR, reason: "not_reported" };
+  const price: Figure = {
+    state: "price",
+    value: "1",
+    unit: "USD/shares",
+    period: YEAR,
+    ticker: "ACME",
+    origin: { name: "typed" },
+  };
   const names = [
     reportedExample("1"),
     reportedExample("1", "USD", { source: { ...source, label: null, tag: "NetIncomeLoss" } }),
+    reportedExample("1", "shares", {
+      source: { ...source, label: null, tag: "EntityCommonStockSharesOutstanding" },
+    }),
     calculatedExample("1", "USD", { measure: "gross_profit" }),
     calculatedExample("1"),
     missing,
+    price,
+    calculatedExample("1", "USD", { notes: [{ name: "of_class", class: "B", listed: "A" }] }),
   ].map((figure) => labelOf(figure, "Revenue", words));
   expect(names).toEqual([
     "Net sales",
     "Net income loss",
+    "Shares on the cover of the filing",
     "Gross profit",
     "Several lines together",
     "Revenue",
+    "Price of ACME",
+    "Class B shares",
   ]);
+});
+
+it("a class of shares says when it uses the price of another one", () => {
+  const notes = (listed: string | null): string[] =>
+    notesOf(calculatedExample("1", "USD", { notes: [{ name: "of_class", class: "B", listed }] }), words);
+  expect(notes(null)).toEqual([]);
+  expect(notes("A")).toEqual([
+    "The class B shares have no price, because they are not listed. This uses the price of the class A shares.",
+  ]);
+});
+
+it("a price says which row of which file it comes from", () => {
+  const address = "https://www.sec.gov/a.zip";
+  const reported = "2026-09-30";
+  expect(originOf({ name: "fails", address, reported }, words)).toContain("this one is of 30 Sep 2026");
+  expect(originOf({ name: "holdings", address, reported, reports: 1 }, words)).toContain("one fund");
+  expect(originOf({ name: "holdings", address, reported, reports: 3 }, words)).toContain("the middle one");
 });
 
 it("the panel says how the document writes the number", () => {

@@ -13,6 +13,8 @@ const LIST = "list";
 const COMPANIES = "companies";
 /** Where the companies stay that a test opened. */
 const RECENT = "recent";
+/** Where the companies stay that have typed prices. */
+const TYPED = "typed";
 /** These must match the routes in `vite.fixtures.ts`. */
 const NUMBERS = "/numbers/";
 const PAGES = "/filing/";
@@ -116,6 +118,25 @@ export const fixtureBackend: Backend = {
   figure: async (company, { year, span, measure }) => {
     const found = await find(company, "figures", `${String(year)}-${nameOf(span)}`, measure);
     return ANSWERS.figure(found ?? null, measure);
+  },
+  worth: async (company) =>
+    ANSWERS.worth(
+      localStorage.getItem(TYPED) === company
+        ? await find(company, "typed", "worth")
+        : await find(company, "worth"),
+      "worth",
+    ),
+  typePrices: async (company, day, values) => {
+    // There is an answer only for the prices of the test.
+    const known = [await find(company, "typed", "day"), await find(company, "typed", "values")];
+    if (JSON.stringify(known) !== JSON.stringify([day, values]))
+      throw new CoreError("wrong_price", JSON.stringify({ day, values }));
+    localStorage.setItem(TYPED, company);
+    return ANSWERS.worth(await find(company, "typed", "worth"), "worth");
+  },
+  removeTypedPrices: async (company) => {
+    localStorage.removeItem(TYPED);
+    return ANSWERS.worth(await find(company, "worth"), "worth");
   },
   filings: (company) => read(`${company}/filings`, ANSWERS.filings),
   reportedStatement: async (company, statement, accession) => {

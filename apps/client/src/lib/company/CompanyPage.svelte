@@ -10,6 +10,7 @@
   import MissingFiles from "./MissingFiles.svelte";
   import { nameOf } from "./search";
   import Statements from "./Statements.svelte";
+  import Valuation from "./Valuation.svelte";
 
   interface Props {
     backend: Backend;
@@ -26,7 +27,7 @@
   const { backend, companies, panel, choices, company, status, zoom }: Props = $props();
 
   /** Tabs that have something to show. The others keep their place. */
-  const READY: ReadonlySet<TabName> = new Set<TabName>(["statements", "filings"]);
+  const READY: ReadonlySet<TabName> = new Set<TabName>(["statements", "valuation", "filings"]);
   const CONTENT = "company-content";
 
   let content = $state<HTMLElement>();
@@ -101,6 +102,8 @@
         <MissingFiles company={status} {companies} onaction={() => content?.focus({ preventScroll: true })} />
       {:else if choices.tab === "filings"}
         <Filings bind:this={filings} bind:place={read} {backend} {company} {zoom} used={status?.used ?? 0} />
+      {:else if choices.tab === "valuation"}
+        <Valuation {backend} {panel} {company} used={status?.used ?? 0} />
       {:else}
         <Statements {backend} {panel} {choices} {company} used={status?.used ?? 0} />
       {/if}

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use fg_core::fact::Statement;
 use fg_core::figure::{Figure, Shown};
+use fg_core::market::Market;
 use fg_core::period::Period;
 use fg_core::reported::ReportedStatement;
 use fg_core::standard::{Column, Periods, Span};
@@ -207,6 +208,25 @@ impl Question for InShort {
 
     fn pick(&self, content: &Content) -> Option<Summary> {
         content.summary()
+    }
+}
+
+/// Asks for the shares and prices of the company.
+pub(super) struct Prices;
+
+impl Question for Prices {
+    type Answer = Market;
+
+    async fn read(&self, connection: &mut SqliteConnection, company: &str) -> sqlx::Result<Market> {
+        let content: Vec<u8> = sqlx::query_scalar("SELECT market FROM companies WHERE id = ?1")
+            .bind(company)
+            .fetch_one(connection)
+            .await?;
+        unpack(&content).map_err(damaged)
+    }
+
+    fn pick(&self, content: &Content) -> Market {
+        content.market.clone()
     }
 }
 

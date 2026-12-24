@@ -62,7 +62,9 @@ test("shares from before a split say how they were changed", async ({ page }) =>
   await formula(page)
     .getByRole("button", { name: /New shares for each old share/u })
     .click();
-  await expect(panel(page)).toContainText("The company split its shares later");
+  await expect(panel(page)).toContainText(
+    "The company split its shares after the filing with the other number",
+  );
   await expect(panel(page).getByRole("link", { name: "Open at the SEC" })).toHaveAttribute(
     "href",
     /^https:\/\/www\.sec\.gov\//u,

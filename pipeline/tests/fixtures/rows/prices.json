@@ -1,0 +1,92 @@
+[
+  {
+    "ticker": "AAPL",
+    "day": "2015-12-31",
+    "value": "105.26000000",
+    "source": "fails",
+    "address": "https://www.sec.gov/files/data/frequently-requested-foia-document-fails-deliver-data/cnsfails201601a.zip",
+    "reported": "2016-01-04",
+    "reports": null
+  },
+  {
+    "ticker": "AAPL",
+    "day": "2016-01-04",
+    "value": "105.35000000",
+    "source": "fails",
+    "address": "https://www.sec.gov/files/data/frequently-requested-foia-document-fails-deliver-data/cnsfails201601a.zip",
+    "reported": "2016-01-05",
+    "reports": null
+  },
+  {
+    "ticker": "AAPL",
+    "day": "2025-12-31",
+    "value": "271.86000000",
+    "source": "holdings",
+    "address": "https://www.sec.gov/files/structureddata/data/form-13f-data-sets/01dec2025-28feb2026_form13f.zip",
+    "reported": "2025-12-31",
+    "reports": 6168
+  },
+  {
+    "ticker": "GOOGL",
+    "day": "2015-12-31",
+    "value": "778.01000000",
+    "source": "fails",
+    "address": "https://www.sec.gov/files/data/frequently-requested-foia-document-fails-deliver-data/cnsfails201601a.zip",
+    "reported": "2016-01-04",
+    "reports": null
+  },
+  {
+    "ticker": "GOOGL",
+    "day": "2016-01-05",
+    "value": "761.53000000",
+    "source": "fails",
+    "address": "https://www.sec.gov/files/data/frequently-requested-foia-document-fails-deliver-data/cnsfails201601a.zip",
+    "reported": "2016-01-06",
+    "reports": null
+  },
+  {
+    "ticker": "GOOGL",
+    "day": "2019-09-30",
+    "value": "1221.14000000",
+    "source": "holdings",
+    "address": "https://www.sec.gov/files/structureddata/data/form-13f-data-sets/2019q4_form13f.zip",
+    "reported": "2019-09-30",
+    "reports": 2471
+  },
+  {
+    "ticker": "GOOG",
+    "day": "2015-12-31",
+    "value": "758.88000000",
+    "source": "fails",
+    "address": "https://www.sec.gov/files/data/frequently-requested-foia-document-fails-deliver-data/cnsfails201601a.zip",
+    "reported": "2016-01-04",
+    "reports": null
+  },
+  {
+    "ticker": "GOOG",
+    "day": "2016-01-05",
+    "value": "742.58000000",
+    "source": "fails",
+    "address": "https://www.sec.gov/files/data/frequently-requested-foia-document-fails-deliver-data/cnsfails201601a.zip",
+    "reported": "2016-01-06",
+    "reports": null
+  },
+  {
+    "ticker": "GOOG",
+    "day": "2021-09-30",
+    "value": "2665.31000000",
+    "source": "holdings",
+    "address": "https://www.sec.gov/files/structureddata/data/form-13f-data-sets/2021q4_form13f.zip",
+    "reported": "2021-09-30",
+    "reports": 2831
+  },
+  {
+    "ticker": "NKE",
+    "day": "2023-09-29",
+    "value": "95.62000000",
+    "source": "holdings",
+    "address": "https://www.sec.gov/files/structureddata/data/form-13f-data-sets/2023q4_form13f.zip",
+    "reported": "2023-09-30",
+    "reports": 1501
+  }
+]

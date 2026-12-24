@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "batches": [
     {
       "number": 1,
@@ -22,6 +22,12 @@
           "name": "ba-1-pages.tar",
           "size": 286720,
           "sha256": "84c94b30fc8d721921026a6413f6fd874691f6be6382f1e13cd2c9fd2264aa76"
+        },
+        {
+          "kind": "prices",
+          "name": "ba-1-prices.parquet",
+          "size": 5334,
+          "sha256": "f9ad21e24c825453264da7ef039272d3a5c8666af8c5e7e9a239783b511b149c"
         }
       ],
       "filings": [

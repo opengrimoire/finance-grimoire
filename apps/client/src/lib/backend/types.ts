@@ -55,6 +55,8 @@ const note = variant("name", {
   without_line: object({ name: oneOf("without_line"), periods: array(period) }),
   left_out: object({ name: oneOf("left_out"), measures: array(string) }),
   quarters_differ: object({ name: oneOf("quarters_differ") }),
+  /** The number is about one class of shares. `listed` is the class whose price it uses, if it has none. */
+  of_class: object({ name: oneOf("of_class"), class: string, listed: nullable(string) }),
 });
 export type Note = Infer<typeof note>;
 
@@ -86,7 +88,25 @@ export interface Calculated extends FromStatements {
 
 const MISSING = ["not_reported", "incomplete", "basis_changed", "not_derivable"] as const;
 
+/** Where the closing price of a day comes from. */
+const priceOrigin = variant("name", {
+  /** A file about shares that were not delivered, with the price of the day before each row. */
+  fails: object({ name: oneOf("fails"), address: string, reported: date }),
+  /** Reports of funds about what they own at the end of a quarter. The price is the middle one. */
+  holdings: object({ name: oneOf("holdings"), address: string, reported: date, reports: integer }),
+  typed: object({ name: oneOf("typed") }),
+});
+export type PriceOrigin = Infer<typeof priceOrigin>;
+
 const simpleFigure = variant("state", {
+  price: object({
+    state: oneOf("price"),
+    value: decimal,
+    unit: string,
+    period,
+    ticker: string,
+    origin: priceOrigin,
+  }),
   given: object({
     state: oneOf("given"),
     value: decimal,
@@ -185,6 +205,17 @@ const summary = object({
   revenue: figure,
   /** The part by which it changed in a year. */
   change: nullable(figure),
+});
+
+const worth = object({
+  /** Symbols of the listed shares, in their usual order. */
+  tickers: array(string),
+  /** Day of the newest prices of the SEC. A typed price must be of a later one. */
+  sec_day: nullable(date),
+  /** One for each symbol, or none without any price. */
+  prices: array(figure),
+  /** Value of all shares, if there is a price. */
+  value: nullable(figure),
 });
 
 /** Leads from a number in a table to its source. */
@@ -335,6 +366,7 @@ export const ANSWERS = {
   summary: nullable(summary),
   statement: standardStatement,
   figure: nullable(figure),
+  worth,
   preferences,
   about,
 };
@@ -349,6 +381,7 @@ export type Source = Infer<typeof source>;
 export type StandardStatement = Infer<typeof standardStatement>;
 export type Heading = Infer<typeof heading>;
 export type Summary = Infer<typeof summary>;
+export type Worth = Infer<typeof worth>;
 export type ReportedStatement = Infer<typeof reportedStatement>;
 export type Section = Infer<typeof section>;
 export type Filing = Infer<typeof filing>;

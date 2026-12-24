@@ -39,9 +39,11 @@ describe("the rules and the interface", () => {
   });
 
   it("have a label for each measure in both languages", () => {
+    // The core calculates this one from prices, so it is not a line of a statement.
+    const named = [...ids, "market_value"].sort();
     for (const texts of [en, es]) {
-      expect(Object.keys(texts.measures).sort()).toEqual([...ids].sort());
-      expect(new Set(Object.values(texts.measures)).size).toBe(ids.length);
+      expect(Object.keys(texts.measures).sort()).toEqual(named);
+      expect(new Set(Object.values(texts.measures)).size).toBe(named.length);
     }
   });
 });

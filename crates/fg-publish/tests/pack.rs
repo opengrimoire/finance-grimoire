@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use common::{company, empty_folder};
 use fg_data::batch::{Batch, FileKind};
 use fg_data::hash::sha256;
-use fg_data::rows::{read_facts, read_lines};
+use fg_data::rows::{read_facts, read_lines, read_prices};
 use fg_publish::columns::copy_rows;
 use fg_publish::pack::{PackError, Published};
 use fg_updates::catalog::Catalog;
@@ -32,6 +32,7 @@ fn before_the_last_filing(folder: &Path) -> PathBuf {
     let rows = copy_rows(&source.join("facts.parquet"), &keep).expect("fewer rows");
     fs::write(target.join("facts.parquet"), rows).expect("the facts");
     fs::copy(source.join("lines.parquet"), target.join("lines.parquet")).expect("the lines");
+    fs::copy(source.join("prices.parquet"), target.join("prices.parquet")).expect("the prices");
     let mut filings = filings(&source);
     filings.retain(|filing| filing["accession"] == OLDER);
     write_filings(&target, filings);
@@ -126,7 +127,11 @@ fn a_new_filing_makes_a_new_batch_and_leaves_the_old_files() {
         .expect("a new filing");
     assert_eq!(accessions(&second), [NEWER]);
     let all_files = content(&folder.join("published"));
-    assert_eq!(all_files.len(), 2 * FileKind::ALL.len());
+    assert_eq!(
+        all_files.len(),
+        old_files.len() + FileKind::OF_FILINGS.len(),
+        "the same prices are not published again"
+    );
     for (path, old) in &old_files {
         assert_eq!(all_files.get(path), Some(old), "{}", path.display());
     }
@@ -142,6 +147,7 @@ fn a_new_filing_makes_a_new_batch_and_leaves_the_old_files() {
                     .iter()
                     .all(|fact| fact.filing.accession == NEWER)
             ),
+            FileKind::Prices => panic!("the prices did not change"),
             FileKind::Lines => assert!(read_lines(&path).expect("lines").is_empty()),
             FileKind::Pages => {
                 let mut archive = tar::Archive::new(bytes.as_slice());
@@ -157,6 +163,49 @@ fn a_new_filing_makes_a_new_batch_and_leaves_the_old_files() {
             }
         }
     }
+}
+
+/// Leaves out the last price of the company, as if it were a week earlier.
+fn forget_the_last_price(source: &Path) {
+    let path = source.join("prices.parquet");
+    let mut keep = vec![true; read_prices(&path).expect("prices").len()];
+    *keep.last_mut().expect("a price") = false;
+    let rows = copy_rows(&path, &keep).expect("fewer rows");
+    fs::write(path, rows).expect("the prices");
+}
+
+#[test]
+fn new_prices_do_not_need_a_new_filing() {
+    let folder = empty_folder("prices");
+    company(&folder, |page| page);
+    let before = before_the_last_filing(&folder);
+    forget_the_last_price(&before.join(COMPANY));
+    let published = Published::new(folder.join("published"));
+    let mut catalog = Catalog::default();
+    let add = |from: &Path, catalog: &mut Catalog| {
+        let known = catalog.companies.get(COMPANY).cloned().unwrap_or_default();
+        let number = catalog.next_number();
+        let batch = published
+            .add(from, COMPANY, &known, number)
+            .expect("no error")?;
+        catalog.add(COMPANY, batch.clone());
+        Some(batch)
+    };
+    add(&before, &mut catalog).expect("a first batch");
+    fs::copy(
+        folder.join(COMPANY).join("prices.parquet"),
+        before.join(COMPANY).join("prices.parquet"),
+    )
+    .expect("the newer prices");
+    let batch = add(&before, &mut catalog).expect("new prices");
+    assert!(batch.is_only_prices());
+    assert_eq!(batch.files.len(), 1);
+    let prices = published.file(2, &batch.files[0].name);
+    assert_eq!(
+        read_prices(&prices).expect("prices"),
+        read_prices(&folder.join(COMPANY).join("prices.parquet")).expect("prices")
+    );
+    assert_eq!(add(&before, &mut catalog), None);
 }
 
 #[test]

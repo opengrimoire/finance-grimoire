@@ -4,6 +4,7 @@ use std::fs::File;
 use std::path::Path;
 
 use fg_core::fact::{Fact, FilingKey, Line, Place, PlaceKind, Statement};
+use fg_core::market::{Price, PriceOrigin};
 use jiff::Span;
 use jiff::civil::Date;
 use parquet::file::reader::{FileReader, SerializedFileReader};
@@ -34,7 +35,11 @@ pub enum RowError {
 }
 
 const FILING: [&str; 4] = ["cik", "accession", "form", "filed"];
-const FACT: [&str; 16] = [
+const FACT: [&str; 20] = [
+    FILING[0],
+    FILING[1],
+    FILING[2],
+    FILING[3],
     "standard",
     "namespace",
     "tag",
@@ -52,7 +57,11 @@ const FACT: [&str; 16] = [
     "place_document",
     "place_anchor",
 ];
-const LINE: [&str; 11] = [
+const LINE: [&str; 15] = [
+    FILING[0],
+    FILING[1],
+    FILING[2],
+    FILING[3],
     "role",
     "title",
     "statement",
@@ -64,6 +73,9 @@ const LINE: [&str; 11] = [
     "heading",
     "negated",
     "total",
+];
+const PRICE: [&str; 7] = [
+    "ticker", "day", "value", "source", "address", "reported", "reports",
 ];
 
 /// Reads the facts of a company, in the order of the file.
@@ -121,6 +133,42 @@ pub fn read_lines(path: &Path) -> Result<Vec<Line>, RowError> {
     })
 }
 
+/// Reads the closing prices of a company, in the order of the file.
+///
+/// # Errors
+///
+/// Fails if the file is not a complete file of prices. It never skips a row.
+pub fn read_prices(path: &Path) -> Result<Vec<Price>, RowError> {
+    read(path, &PRICE, |row| {
+        let address = row.text("address")?;
+        let origin = match row.text("source")?.as_str() {
+            "fails" => PriceOrigin::Fails {
+                address,
+                reported: row.date("reported")?,
+            },
+            "holdings" => PriceOrigin::Holdings {
+                address,
+                reported: row.date("reported")?,
+                reports: row.required("reports", |field| {
+                    as_int(field).and_then(|count| count.try_into().ok())
+                })?,
+            },
+            other => {
+                return Err(RowError::Value {
+                    column: "source",
+                    value: other.to_owned(),
+                });
+            }
+        };
+        Ok(Price {
+            ticker: row.text("ticker")?,
+            day: row.date("day")?,
+            value: row.required("value", as_decimal)?,
+            origin,
+        })
+    })
+}
+
 fn read<T>(
     path: &Path,
     names: &[&'static str],
@@ -129,7 +177,7 @@ fn read<T>(
     let reader = SerializedFileReader::new(File::open(path)?)?;
     let schema = reader.metadata().file_metadata().schema_descr();
     let mut columns = Vec::new();
-    for name in FILING.iter().chain(names) {
+    for name in names {
         let position = schema
             .columns()
             .iter()

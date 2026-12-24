@@ -13,6 +13,7 @@ from conftest import FIXTURES
 from fg_pipeline.config import Config
 from fg_pipeline.edgar import Archive, Filing
 from fg_pipeline.extract import VERSION, join_company
+from fg_pipeline.prices import PRICE_SCHEMA
 from fg_pipeline.rows import (
     FACT_SCHEMA,
     LINE_SCHEMA,
@@ -88,15 +89,17 @@ def test_an_older_number_gets_the_place_of_a_later_report(config: Config) -> Non
     assert [filing["documents"][0]["name"] for filing in filings] == ["old.htm", "new.htm"]
 
 
-@pytest.mark.parametrize(("name", "schema"), [("facts", FACT_SCHEMA), ("lines", LINE_SCHEMA)])
+@pytest.mark.parametrize(
+    ("name", "schema"), [("facts", FACT_SCHEMA), ("lines", LINE_SCHEMA), ("prices", PRICE_SCHEMA)]
+)
 def test_the_app_reads_the_same_rows(name: str, schema: pa.Schema) -> None:
-    """The Rust reader compares the same two files, so both languages agree on each value.
+    """The Rust reader compares the same files, so both languages agree on each value.
 
     After a change of the columns, set `UPDATE_FIXTURES=1` once to write the Parquet file again.
     """
     rows = json.loads((ROWS / f"{name}.json").read_text())
     for row in rows:
-        for column in {"filed", "period_start", "period_end"} & row.keys():
+        for column in {"filed", "period_start", "period_end", "day", "reported"} & row.keys():
             row[column] = row[column] and date.fromisoformat(row[column])
         if row.get("value") is not None:
             row["value"] = exact_decimal(row["value"])

@@ -188,6 +188,7 @@ export const es: Texts = {
     other_change_in_cash: "Otros cambios en el efectivo",
     change_in_cash: "Cambio en el efectivo",
     free_cash_flow: "Flujo libre de efectivo",
+    market_value: "Valor de mercado",
   },
   quarters: {
     name: (quarter, year) => `${String(quarter)}T ${String(year)}`,
@@ -210,6 +211,18 @@ export const es: Texts = {
     formLabel: "Partidas",
     forms: { standard: "Estándar", reported: "Como se reportó" },
     noPeriods: "Los reportes de este dispositivo no tienen estos periodos para esta empresa.",
+  },
+  valuation: {
+    closing: (day) => `Precio de cierre del ${day}, de la SEC`,
+    typed: (day) => `Precio que escribiste para el ${day}`,
+    none: "La aplicación no tiene un precio de esta empresa.",
+    another: "Escribir un precio más reciente",
+    newer: (ticker) => `Precio más reciente de ${ticker}`,
+    day: "Día",
+    use: "Usar este precio",
+    remove: "Quitar el precio escrito",
+    wrong: "Escribe un número como 123.45.",
+    notStored: "La aplicación no pudo guardar este precio.",
   },
   statements: {
     label: "Estado financiero",
@@ -259,8 +272,18 @@ export const es: Texts = {
     },
     givenWhy: {
       split:
-        "La empresa dividió sus acciones después, así que los números anteriores se muestran para las acciones de hoy.",
+        "La empresa dividió sus acciones después del reporte con el otro número. Este paso hace que ese número cuente las acciones nuevas.",
       mistaken_unit: "El reporte da este número en una unidad distinta de la que dice, y esto lo corrige.",
+    },
+    priceOf: (ticker) => `Precio de ${ticker}`,
+    coverShares: "Acciones en la portada del reporte",
+    classOf: (name) => `Acciones clase ${name}`,
+    priceWhy: {
+      fails: (reported) =>
+        `Es el precio de cierre del día, como era entonces. Viene del archivo de la SEC sobre acciones que no se entregaron. Cada fila del archivo tiene el precio del día de operación anterior, y esta es del ${reported}.`,
+      holdings: (reports, reported) =>
+        `Es el precio de cierre del día, como era entonces. Viene ${reports === 1 ? "del reporte de un fondo" : `de los reportes de ${String(reports)} fondos`} a la SEC sobre las acciones que tenían el ${reported}. El precio es el valor de las acciones entre su número${reports === 1 ? "" : ", y la aplicación toma el de en medio"}.`,
+      typed: "Tú escribiste este precio. Solo está en este dispositivo.",
     },
     versions: "Otros reportes dan otro número:",
     calculatedFrom: "Calculado con otros reportes",
@@ -273,6 +296,8 @@ export const es: Texts = {
         `La empresa no reporta estas líneas, así que sus montos son parte de esta: ${measures}.`,
       quarters_differ:
         "Los cuatro trimestres no suman este número, porque vienen de reportes con otros números.",
+      of_class: (name, listed) =>
+        `Las acciones clase ${name} no tienen precio, porque no cotizan. Aquí se usa el precio de las acciones clase ${listed}.`,
     },
     places: {
       matched:

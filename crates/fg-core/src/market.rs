@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use jiff::civil::Date;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::calculate::calculate;
 use crate::fact::Fact;
@@ -23,9 +24,13 @@ const COVER_TAG: &str = "EntityCommonStockSharesOutstanding";
 const CLASS_AXIS: &str = "us-gaap:StatementClassOfStockAxis";
 /// Unit of a price.
 const PRICE_UNIT: &str = "USD/shares";
+/// Decimals of a price, as in the files of the SEC and in every calculation.
+const PRICE_DECIMALS: u32 = 8;
+/// A typed price above this is a mistake. It also keeps every product small enough to be exact.
+const HIGHEST_PRICE: Decimal = Decimal::from_parts(100_000_000, 0, 0, false, 0);
 
 /// A class of common stock.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShareClass {
     /// For example `A`, or `common` if there is only one.
@@ -61,6 +66,8 @@ pub enum PriceOrigin {
     Holdings {
         /// Address of the file.
         address: String,
+        /// Last day of the quarter. It can be after the trading day.
+        reported: Date,
         /// Number of reports. The price is the one in the middle.
         reports: u32,
     },
@@ -69,7 +76,7 @@ pub enum PriceOrigin {
 }
 
 /// A closing price, as it was on its day.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Price {
     /// Symbol at the exchange.
     pub ticker: String,
@@ -96,7 +103,7 @@ impl Price {
 }
 
 /// The prices of all listed classes of a company on one day.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Quote {
     day: Date,
     prices: Vec<Price>,
@@ -126,42 +133,67 @@ impl Quote {
     }
 }
 
-/// The shares and prices of one company.
-#[derive(Debug)]
-pub struct Market<'a> {
-    classes: &'a [ShareClass],
-    /// Numbers of shares on first pages, for each class.
-    counts: Vec<Vec<&'a Fact>>,
-    splits: Vec<&'a Split>,
+/// Why a typed price is not accepted. The interface checks the same before it asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+pub enum TypedPriceError {
+    /// Each listed share needs one price, and no other share.
+    #[error("each listed share needs one price")]
+    Shares,
+    /// The value is not a positive number that can be stored exactly.
+    #[error("a price is a positive number with at most {PRICE_DECIMALS} decimals")]
+    Value,
+    /// The SEC has a price of that day or of a later one.
+    #[error("the day must be after the newest price of the SEC")]
+    Old,
+    /// The day did not come yet.
+    #[error("the day is in the future")]
+    Future,
+}
+
+/// What a company is worth now, with the prices that it uses.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Worth {
+    /// Symbols of the listed classes, in the order of the rules.
+    pub tickers: Vec<String>,
+    /// Day of the newest prices of the SEC. A typed price must be of a later one.
+    pub sec_day: Option<Date>,
+    /// The prices, one for each symbol. Without any price it is empty.
+    pub prices: Vec<Figure>,
+    /// Value of all shares, if there is a price.
+    pub value: Option<Figure>,
+}
+
+/// The numbers of shares on the first page of a filing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Cover {
+    filed: Date,
+    /// Day of the count.
+    day: Date,
+    /// One for each class, in the order of the classes. The page can leave one out.
+    counts: Vec<Option<Figure>>,
+}
+
+/// The shares and prices of one company. It has everything that a value needs, so it can be stored.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Market {
+    classes: Vec<ShareClass>,
+    covers: Vec<Cover>,
+    splits: Vec<Split>,
     /// Days on which each listed class has a price.
     quotes: BTreeMap<Date, Quote>,
 }
 
-impl<'a> Market<'a> {
+impl Market {
     /// Gathers the shares and prices of a company.
     #[must_use]
     pub fn new(
-        splits: &'a [Split],
+        splits: &[Split],
         company: &str,
-        classes: &'a [ShareClass],
-        facts: &'a [Fact],
+        classes: &[ShareClass],
+        facts: &[Fact],
         prices: &[Price],
     ) -> Self {
-        let counts = classes
-            .iter()
-            .map(|class| {
-                let dimensions = class.dimensions();
-                facts
-                    .iter()
-                    .filter(|fact| fact.tag == COVER_TAG && fact.dimensions == dimensions)
-                    .filter(|fact| fact.value.is_some())
-                    .collect()
-            })
-            .collect();
-        let tickers: BTreeSet<&str> = classes
-            .iter()
-            .filter_map(|class| class.ticker.as_deref())
-            .collect();
+        let tickers = tickers(classes);
         let mut days: BTreeMap<Date, BTreeMap<&str, &Price>> = BTreeMap::new();
         for price in prices {
             if tickers.contains(price.ticker.as_str()) {
@@ -178,13 +210,93 @@ impl<'a> Market<'a> {
             })
             .collect();
         Self {
-            classes,
-            counts,
+            covers: covers(classes, facts),
             splits: splits
                 .iter()
                 .filter(|split| split.company == company)
+                .cloned()
                 .collect(),
+            classes: classes.to_vec(),
             quotes,
+        }
+    }
+
+    /// Names the listed classes with their symbols, in the order of the rules.
+    pub fn listed(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.classes
+            .iter()
+            .filter_map(|one| Some((one.class.as_str(), one.ticker.as_deref()?)))
+    }
+
+    /// Makes the prices of one day from what the user typed for each symbol.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a share, a value or the day is not right.
+    pub fn typed(
+        &self,
+        day: Date,
+        values: &BTreeMap<String, Decimal>,
+        today: Date,
+    ) -> Result<Quote, TypedPriceError> {
+        let given: BTreeSet<&str> = values.keys().map(String::as_str).collect();
+        if given != tickers(&self.classes) {
+            return Err(TypedPriceError::Shares);
+        }
+        let is_price = |value: &Decimal| {
+            *value > Decimal::ZERO
+                && *value <= HIGHEST_PRICE
+                && value.normalize().scale() <= PRICE_DECIMALS
+        };
+        if !values.values().all(is_price) {
+            return Err(TypedPriceError::Value);
+        }
+        if self.last_quote().is_some_and(|last| day <= last.day) {
+            return Err(TypedPriceError::Old);
+        }
+        if day > today {
+            return Err(TypedPriceError::Future);
+        }
+        let prices = values.iter().map(|(ticker, value)| Price {
+            ticker: ticker.clone(),
+            day,
+            value: value.normalize(),
+            origin: PriceOrigin::Typed,
+        });
+        Quote::new(prices.collect()).ok_or(TypedPriceError::Shares)
+    }
+
+    /// Returns the prices that count now: the ones that the user typed if they are of a later day than the
+    /// newest ones of the SEC, and those otherwise.
+    ///
+    /// Typed prices only count if every listed class has one.
+    #[must_use]
+    pub fn current(&self, typed: Option<Quote>) -> Option<Quote> {
+        let last = self.last_quote();
+        typed
+            .filter(|typed| last.is_none_or(|last| typed.day > last.day))
+            .filter(|typed| {
+                let priced: BTreeSet<&str> =
+                    typed.prices.iter().map(|one| one.ticker.as_str()).collect();
+                priced == tickers(&self.classes)
+            })
+            .or_else(|| last.cloned())
+    }
+
+    /// Returns what the company is worth now. See [`Self::current`] for the typed prices.
+    #[must_use]
+    pub fn worth(&self, typed: Option<Quote>) -> Worth {
+        let quote = self.current(typed);
+        let tickers: Vec<String> = self.listed().map(|(_, ticker)| ticker.to_owned()).collect();
+        let prices = tickers.iter().filter_map(|ticker| {
+            let prices = &quote.as_ref()?.prices;
+            prices.iter().find(|price| price.ticker == *ticker)
+        });
+        Worth {
+            sec_day: self.last_quote().map(Quote::day),
+            prices: prices.map(Price::figure).collect(),
+            value: quote.as_ref().map(|quote| self.value(quote)),
+            tickers,
         }
     }
 
@@ -207,45 +319,40 @@ impl<'a> Market<'a> {
         let missing = |reason| Figure::Missing { period, reason };
         // An amended report can repeat an old first page, so the day of the count goes before the filing.
         let newest = self
-            .counts
+            .covers
             .iter()
-            .flatten()
-            .filter(|fact| fact.filing.filed <= quote.day)
-            .max_by_key(|fact| (fact.period_end, fact.filing.filed));
+            .filter(|cover| cover.filed <= quote.day)
+            .max_by_key(|cover| (cover.day, cover.filed));
         let Some(newest) = newest else {
             return missing(Missing::NotReported);
         };
         let mut values = Vec::new();
-        for (class, counts) in self.classes.iter().zip(&self.counts) {
-            let count = counts
-                .iter()
-                .find(|fact| fact.filing.accession == newest.filing.accession);
+        for (class, count) in self.classes.iter().zip(&newest.counts) {
             let price = self.price(class, quote);
             let (Some(count), Some(price)) = (count, price) else {
-                return missing(Missing::Incomplete);
-            };
-            let Some(count) = Figure::reported(count, false, None) else {
                 return missing(Missing::Incomplete);
             };
             let splits = self
                 .splits
                 .iter()
-                .filter(|split| split.date > newest.filing.filed && split.date <= quote.day)
+                .filter(|split| split.date > newest.filed && split.date <= quote.day)
                 .map(|split| split.figure());
-            let inputs = [price.figure(), count].into_iter().chain(splits).collect();
-            // The whole is the value of the company. A part of it is only the value of a class.
-            let measure = (self.classes.len() == 1).then_some(MARKET_VALUE);
-            let value = calculate(Formula::Product, inputs, period, measure);
-            values.push(match &class.price_of {
-                Some(listed) => value.with_note(Note::PriceOfClass {
-                    class: class.class.clone(),
-                    listed: listed.clone(),
-                }),
-                None => value,
-            });
+            let inputs = [price.figure(), count.clone()]
+                .into_iter()
+                .chain(splits)
+                .collect();
+            if self.classes.len() == 1 {
+                return calculate(Formula::Product, inputs, period, Some(MARKET_VALUE));
+            }
+            // The part of a class is not the value of the company, so it only has the name of the class.
+            let part = calculate(Formula::Product, inputs, period, None);
+            values.push(part.with_note(Note::OfClass {
+                class: class.class.clone(),
+                listed: class.price_of.clone(),
+            }));
         }
-        if values.len() == 1 {
-            values.remove(0)
+        if values.is_empty() {
+            missing(Missing::NotReported)
         } else {
             calculate(Formula::Sum, values, period, Some(MARKET_VALUE))
         }
@@ -260,6 +367,40 @@ impl<'a> Market<'a> {
         let ticker = listed.ticker.as_ref()?;
         quote.prices.iter().find(|price| price.ticker == *ticker)
     }
+}
+
+/// Returns the symbols of the listed classes.
+fn tickers(classes: &[ShareClass]) -> BTreeSet<&str> {
+    classes
+        .iter()
+        .filter_map(|class| class.ticker.as_deref())
+        .collect()
+}
+
+/// Reads the numbers of shares on the first pages of all filings.
+fn covers(classes: &[ShareClass], facts: &[Fact]) -> Vec<Cover> {
+    let mut covers: BTreeMap<&str, Cover> = BTreeMap::new();
+    for (place, class) in classes.iter().enumerate() {
+        let dimensions = class.dimensions();
+        for fact in facts {
+            if fact.tag != COVER_TAG || fact.dimensions != dimensions {
+                continue;
+            }
+            let Some(count) = Figure::reported(fact, false, None) else {
+                continue;
+            };
+            let cover = covers
+                .entry(&fact.filing.accession)
+                .or_insert_with(|| Cover {
+                    filed: fact.filing.filed,
+                    day: fact.period_end,
+                    counts: vec![None; classes.len()],
+                });
+            cover.day = cover.day.max(fact.period_end);
+            cover.counts[place].get_or_insert(count);
+        }
+    }
+    covers.into_values().collect()
 }
 
 /// Returns the end of a day as a period.

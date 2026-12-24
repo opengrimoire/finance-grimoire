@@ -34,7 +34,7 @@ pub fn company(folder: &Path, change: impl Fn(String) -> String) -> PathBuf {
     let rows = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pipeline/tests/fixtures/rows");
     let source = folder.join("source");
     fs::create_dir_all(&source).expect("a folder");
-    for name in ["facts.parquet", "lines.parquet"] {
+    for name in ["facts.parquet", "lines.parquet", "prices.parquet"] {
         fs::copy(rows.join(name), source.join(name)).expect("the fixture exists");
     }
     let facts = read_facts(&source.join("facts.parquet")).expect("facts");

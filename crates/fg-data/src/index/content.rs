@@ -6,6 +6,7 @@ use fg_core::calculate::change;
 use fg_core::calendar::Calendar;
 use fg_core::fact::Statement;
 use fg_core::figure::Shown;
+use fg_core::market::Market;
 use fg_core::reported::{ReportedStatement, reported_statements};
 use fg_core::standard::{Column, Periods, Standardized, Standardizer};
 use jiff::civil::Date;
@@ -51,6 +52,8 @@ pub struct Content {
     pub columns: Vec<Column>,
     /// The statements of each filing in the words of the company, with the newest filing first.
     pub reported: Vec<(Statement, ReportedStatement)>,
+    /// Its shares and prices.
+    pub market: Market,
 }
 
 /// The compressed parts of a content.
@@ -60,6 +63,7 @@ pub struct Packed {
     figures: Vec<Vec<u8>>,
     /// Each statement of each filing.
     reported: Vec<Vec<u8>>,
+    market: Vec<u8>,
 }
 
 impl Content {
@@ -71,22 +75,27 @@ impl Content {
         id: &str,
         day: Option<Date>,
     ) -> Result<Self, IndexError> {
-        let calendar = rules
+        let known = rules
             .companies
             .companies
             .iter()
             .find(|company| company.id == id)
-            .map(|company| Calendar {
-                year_end_month: company.fiscal_year_end_month,
-            })
             .ok_or_else(|| IndexError::Unlisted(id.to_owned()))?;
-        let (origin, facts, lines) = library.read(id, |company| {
-            for kind in [FileKind::Facts, FileKind::Lines] {
+        let calendar = Calendar {
+            year_end_month: known.fiscal_year_end_month,
+        };
+        let (origin, facts, lines, prices) = library.read(id, |company| {
+            for kind in [FileKind::Facts, FileKind::Lines, FileKind::Prices] {
                 if !company.is_right(kind).map_err(CompanyError::File)? {
                     return Err(IndexError::Damaged(id.to_owned()));
                 }
             }
-            Ok((origin(company, rules), company.facts()?, company.lines()?))
+            Ok((
+                origin(company, rules),
+                company.facts()?,
+                company.lines()?,
+                company.prices()?,
+            ))
         })??;
         let Standardized { columns } =
             Standardizer::new(&rules.measures, &rules.splits, id, calendar, &facts, &lines)
@@ -97,6 +106,7 @@ impl Content {
             measures: measures.map(|measure| measure.id.clone()).collect(),
             columns,
             reported: reported_statements(&rules.splits, id, &facts, &lines),
+            market: Market::new(&rules.splits, id, &known.shares, &facts, &prices),
         })
     }
 
@@ -130,6 +140,7 @@ impl Content {
         Ok(Packed {
             figures: figures.collect::<io::Result<_>>()?,
             reported: reported.collect::<io::Result<_>>()?,
+            market: pack(&self.market)?,
         })
     }
 
@@ -149,10 +160,11 @@ impl Content {
             .bind(company)
             .execute(&mut *transaction)
             .await?;
-        sqlx::query("INSERT INTO companies (id, origin, summary) VALUES (?1, ?2, ?3)")
+        sqlx::query("INSERT INTO companies (id, origin, summary, market) VALUES (?1, ?2, ?3, ?4)")
             .bind(company)
             .bind(&self.origin)
             .bind(summary)
+            .bind(&packed.market)
             .execute(&mut *transaction)
             .await?;
         for mut insert in self.inserts(company, packed)? {

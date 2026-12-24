@@ -80,6 +80,12 @@ impl SourceFolder {
         self.0.join("lines.parquet")
     }
 
+    /// Returns the file with the closing prices.
+    #[must_use]
+    pub fn prices(&self) -> PathBuf {
+        self.0.join("prices.parquet")
+    }
+
     /// Reads the list of filings, oldest first.
     pub(crate) fn filings(&self) -> Result<Vec<SourceFiling>, PrepareError> {
         let text = read(&self.0.join("filings.json"))?;

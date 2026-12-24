@@ -29,6 +29,7 @@ REPOSITORY = PIPELINE.parent
 sys.path.insert(0, str(PIPELINE / "src"))
 
 from fg_pipeline.config import load_config  # noqa: E402
+from fg_pipeline.prices import PRICE_SCHEMA  # noqa: E402
 from fg_pipeline.rows import FACT_SCHEMA, LINE_SCHEMA  # noqa: E402
 from fg_pipeline.store import write_rows  # noqa: E402
 
@@ -44,7 +45,9 @@ FILED = {
 CONTENTS_LINKS = 5
 """A part of a page with at least this many links to other parts is a table of contents."""
 
-INSTALLED_VERSION = 1
+INSTALLED_VERSION = 2
+BATCH = 1
+"""Number of the batch in the small companies. It stays, so that the names of the files do."""
 FILE_MODE = 0o644
 
 
@@ -145,21 +148,26 @@ def cut(published: Path, company: str, first: date, last: date) -> None:
         Date of the last filing to keep.
     """
     catalog = json.loads((published / "list/catalog.json").read_text())
-    batch = catalog["companies"][company][0]
-    folder = published / f"batch-{batch['number']}"
-    names = {file["kind"]: file["name"] for file in batch["files"]}
+    batches = catalog["companies"][company]
+    batch = batches[0]
+    newest = {
+        file["kind"]: published / f"batch-{one['number']}" / file["name"]
+        for one in batches
+        for file in one["files"]
+        if one is batch or file["kind"] == "prices"
+    }
     filings = [one for one in batch["filings"] if first <= date.fromisoformat(one["filed"]) <= last]
     kept = {filing["accession"] for filing in filings}
 
     lines = [
         row
-        for row in pq.read_table(folder / names["lines"], schema=LINE_SCHEMA).to_pylist()
+        for row in pq.read_table(newest["lines"], schema=LINE_SCHEMA).to_pylist()
         if row["accession"] in kept and row["statement"]
     ]
     ruled = set(named_tags(tomllib.loads(MEASURES.read_text()))) - {row["tag"] for row in lines}
     facts = [
         row
-        for row in pq.read_table(folder / names["facts"], schema=FACT_SCHEMA).to_pylist()
+        for row in pq.read_table(newest["facts"], schema=FACT_SCHEMA).to_pylist()
         if row["accession"] in kept
         and row["value"] is not None
         and (row["statement"] or (row["tag"] in ruled and not row["dimensions"]))
@@ -173,9 +181,12 @@ def cut(published: Path, company: str, first: date, last: date) -> None:
 
     target = TARGET / company
     target.mkdir(parents=True, exist_ok=True)
+    names = {kind: f"{company}-{BATCH}-{path.name.split('-', 2)[2]}" for kind, path in newest.items()}
+    prices = pq.read_table(newest["prices"], schema=PRICE_SCHEMA).to_pylist()
+    write_rows(target / names["prices"], PRICE_SCHEMA, [row for row in prices if first <= row["day"] <= last])
     write_rows(target / names["facts"], FACT_SCHEMA, facts)
     write_rows(target / names["lines"], LINE_SCHEMA, lines)
-    write_pages(folder / names["pages"], target / names["pages"], facts)
+    write_pages(newest["pages"], target / names["pages"], facts)
     files = []
     for kind, name in names.items():
         content = (target / name).read_bytes()
@@ -185,7 +196,7 @@ def cut(published: Path, company: str, first: date, last: date) -> None:
         print(f"{name}: {len(content):,} bytes")
     installed = {
         "version": INSTALLED_VERSION,
-        "batches": [batch | {"files": files, "filings": filings}],
+        "batches": [batch | {"number": BATCH, "files": files, "filings": filings}],
     }
     (target / "installed.json").write_text(json.dumps(installed, indent=2) + "\n")
     print(f"{company}: {len(filings)} filings, {len(facts)} facts, {len(lines)} lines")

@@ -32,16 +32,20 @@ struct Device {
 
 impl Device {
     fn new(name: &str) -> Self {
+        Self::with(name, COMPANY)
+    }
+
+    fn with(name: &str, company: &str) -> Self {
         let folder = std::env::temp_dir().join(format!("fg-index-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         let companies = folder.join("companies");
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../apps/client/fixtures/companies")
-            .join(COMPANY);
-        fs::create_dir_all(companies.join(COMPANY)).expect("a folder");
+            .join(company);
+        fs::create_dir_all(companies.join(company)).expect("a folder");
         for entry in fs::read_dir(source).expect("the fixture") {
             let entry = entry.expect("a file");
-            let copy = companies.join(COMPANY).join(entry.file_name());
+            let copy = companies.join(company).join(entry.file_name());
             fs::copy(entry.path(), copy).expect("a copy");
         }
         Self {
@@ -232,6 +236,33 @@ async fn the_index_has_each_statement_in_the_words_of_the_company() {
         let none = index.reported(rules, COMPANY, Statement::Income, Some("none"));
         assert_eq!(none.await.expect("an answer"), None);
     }
+}
+
+#[tokio::test]
+async fn the_index_has_the_market_value() {
+    let device = Device::with("market", "nflx");
+    let index = device.index().await;
+    let market = index.market(&device.rules, "nflx").await.expect("a market");
+    let worth = market.worth(None);
+    assert_eq!(worth.tickers, ["NFLX"]);
+    assert_eq!(worth.sec_day, Some(date(2026, 11, 27)));
+    // 60.93 dollars for each of the 4,106,325,903 shares on the cover of the newest filing.
+    let Some(Figure::Calculated { value, .. }) = worth.value else {
+        panic!("no market value: {worth:?}");
+    };
+    assert_eq!(value, Decimal::new(25_019_843_726_979, 2));
+
+    // Apple has no price in the test data.
+    let device = Device::new("no-market");
+    let index = device.index().await;
+    let market = index
+        .market(&device.rules, COMPANY)
+        .await
+        .expect("a market");
+    let worth = market.worth(None);
+    assert_eq!(worth.tickers, ["AAPL"]);
+    assert_eq!((worth.sec_day, worth.value), (None, None));
+    assert!(worth.prices.is_empty());
 }
 
 #[tokio::test]

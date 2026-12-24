@@ -78,6 +78,7 @@ One family, Source Sans 3, included in the app. Weight and space make the hierar
 ## Numbers
 
 - Every number on screen is a `Figure`: a reported value with its source, a calculated value with its formula, or a reason why there is no value. A component cannot show a plain number.
+- A price always shows its day and its source. The app never fills the days between two prices. When the user typed the price, the page says so.
 - Digits have equal width and align right.
 - A table shows whole periods only. All its columns have the same width, and a faint edge tells that there is more.
 - A total is bold and has a thin line above it. The filing says which lines are totals.

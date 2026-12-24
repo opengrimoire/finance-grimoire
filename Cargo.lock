@@ -1341,6 +1341,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -1432,6 +1433,8 @@ dependencies = [
  "fg-core",
  "fg-data",
  "fg-updates",
+ "jiff 1.1.1",
+ "rust_decimal",
  "serde",
  "serde_json",
  "tauri",

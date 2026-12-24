@@ -3,6 +3,9 @@
 
 use std::path::Path;
 
+use fg_core::market::{Price, PriceOrigin, Quote};
+use jiff::civil::Date;
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::migrate::{MigrateError, Migrator};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions};
@@ -225,6 +228,64 @@ impl UserData {
         Ok(())
     }
 
+    /// Returns the prices that the user typed for a company. Rows that this version does not understand do not
+    /// count.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn typed_quote(&self, company: &str) -> Result<Option<Quote>, UserDataError> {
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT ticker, day, value FROM typed_prices WHERE company = ?1 ORDER BY ticker",
+        )
+        .bind(company)
+        .fetch_all(&self.pool)
+        .await?;
+        let read = |(ticker, day, value): (String, String, String)| {
+            Some(Price {
+                ticker,
+                day: day.parse::<Date>().ok()?,
+                value: Decimal::from_str_exact(&value).ok()?,
+                origin: PriceOrigin::Typed,
+            })
+        };
+        let prices: Option<Vec<Price>> = rows.into_iter().map(read).collect();
+        if prices.is_none() {
+            eprintln!("the typed prices of {company} have a shape that this version does not know");
+        }
+        Ok(prices.and_then(Quote::new))
+    }
+
+    /// Replaces the prices that the user typed for a company. Without a quote, they are gone.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be written.
+    pub async fn save_quote(
+        &self,
+        company: &str,
+        quote: Option<&Quote>,
+    ) -> Result<(), UserDataError> {
+        let mut transaction = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        sqlx::query("DELETE FROM typed_prices WHERE company = ?1")
+            .bind(company)
+            .execute(&mut *transaction)
+            .await?;
+        for price in quote.map(Quote::prices).unwrap_or_default() {
+            sqlx::query(
+                "INSERT INTO typed_prices (company, ticker, day, value) VALUES (?1, ?2, ?3, ?4)",
+            )
+            .bind(company)
+            .bind(&price.ticker)
+            .bind(price.day.to_string())
+            .bind(price.value.to_string())
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
     /// Closes the database, so that everything is in one file.
     pub async fn close(&self) {
         self.pool.close().await;
@@ -234,6 +295,8 @@ impl UserData {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+
+    use jiff::civil::date;
 
     use super::*;
 
@@ -302,6 +365,39 @@ mod tests {
         }
         let recent = data.recent_companies().await.expect("companies");
         assert_eq!(recent, ["aapl", "msft", "ko"]);
+    }
+
+    #[tokio::test]
+    async fn typed_prices_are_exact_and_belong_to_one_company() {
+        let quote = |prices: &[(&str, &str)]| {
+            let prices = prices.iter().map(|(ticker, value)| Price {
+                ticker: (*ticker).to_owned(),
+                day: date(2026, 12, 23),
+                value: value.parse().expect("a number"),
+                origin: PriceOrigin::Typed,
+            });
+            Quote::new(prices.collect()).expect("prices of one day")
+        };
+        let data = UserData::temporary().await.expect("a database");
+        let two = quote(&[("GOOG", "312.10000001"), ("GOOGL", "311.5")]);
+        let one = quote(&[("GOOG", "313")]);
+        for (company, quote) in [("googl", &two), ("aapl", &one)] {
+            data.save_quote(company, Some(quote)).await.expect("saved");
+        }
+        let typed = async |company| data.typed_quote(company).await.expect("no error");
+        assert_eq!(typed("googl").await.as_ref(), Some(&two));
+        // New prices replace all old ones, also the one of a share that is not typed again.
+        data.save_quote("googl", Some(&one)).await.expect("saved");
+        assert_eq!(typed("googl").await.as_ref(), Some(&one));
+        data.save_quote("googl", None).await.expect("gone");
+        assert_eq!(typed("googl").await, None);
+        assert_eq!(typed("aapl").await.as_ref(), Some(&one));
+
+        sqlx::query("UPDATE typed_prices SET day = 'soon'")
+            .execute(&data.pool)
+            .await
+            .expect("a changed row");
+        assert_eq!(typed("aapl").await, None);
     }
 
     #[tokio::test]

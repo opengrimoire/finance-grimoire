@@ -6,7 +6,9 @@ CREATE TABLE companies (
     id TEXT PRIMARY KEY,
     origin TEXT NOT NULL,
     -- What the list of companies shows, as JSON. A company without any period has none.
-    summary TEXT
+    summary TEXT,
+    -- Its shares and prices, as compressed JSON.
+    market BLOB NOT NULL
 ) STRICT, WITHOUT ROWID;
 
 -- The periods of a company, from the oldest to the newest.

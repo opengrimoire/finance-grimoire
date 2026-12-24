@@ -38,11 +38,15 @@ pub enum FileKind {
     Lines,
     /// Compressed pages of the filings, in a `tar`.
     Pages,
+    /// Closing prices of the shares, in Parquet. The newest file has all days, so older ones do not count.
+    Prices,
 }
 
 impl FileKind {
-    /// Every kind that a batch of filings has.
-    pub const ALL: [Self; 3] = [Self::Facts, Self::Lines, Self::Pages];
+    /// Every kind.
+    pub const ALL: [Self; 4] = [Self::Facts, Self::Lines, Self::Pages, Self::Prices];
+    /// The kinds that every batch with filings has.
+    pub const OF_FILINGS: [Self; 3] = [Self::Facts, Self::Lines, Self::Pages];
 
     /// Returns the end of the file name.
     #[must_use]
@@ -51,6 +55,7 @@ impl FileKind {
             Self::Facts => "facts.parquet",
             Self::Lines => "lines.parquet",
             Self::Pages => "pages.tar",
+            Self::Prices => "prices.parquet",
         }
     }
 }
@@ -92,7 +97,7 @@ pub struct Batch {
     pub schema: u32,
     /// The files.
     pub files: Vec<DataFile>,
-    /// The filings that they have, oldest first.
+    /// The filings that they have, oldest first. A batch can also have only new prices.
     pub filings: Vec<Filing>,
 }
 
@@ -129,18 +134,32 @@ impl Batch {
     }
 
     fn is_complete(&self) -> bool {
+        let needed = if self.filings.is_empty() {
+            vec![FileKind::Prices]
+        } else {
+            FileKind::OF_FILINGS.to_vec()
+        };
         let kinds: BTreeSet<FileKind> = self.files.iter().map(|file| file.kind).collect();
         let pages = self.page_names();
         let distinct: BTreeSet<String> =
             pages.iter().map(|name| name.to_ascii_lowercase()).collect();
+        let mut others = kinds
+            .iter()
+            .filter(|kind| !needed.contains(kind) && **kind != FileKind::Prices);
         self.schema > 0
-            && !self.filings.is_empty()
-            && self.files.len() == FileKind::ALL.len()
+            && needed.iter().all(|kind| kinds.contains(kind))
+            && others.next().is_none()
             && kinds.len() == self.files.len()
             && distinct.len() == pages.len()
     }
 
-    /// Returns the file of one kind. A checked batch has it.
+    /// Tells whether the batch has prices and no filing.
+    #[must_use]
+    pub fn is_only_prices(&self) -> bool {
+        self.filings.is_empty()
+    }
+
+    /// Returns the file of one kind, if the batch has it.
     #[must_use]
     pub fn file(&self, kind: FileKind) -> Option<&DataFile> {
         self.files.iter().find(|file| file.kind == kind)

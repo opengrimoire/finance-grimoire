@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use fg_data::batch::{Batch, BatchError};
+use fg_data::batch::{Batch, BatchError, FileKind};
 use fg_data::library::is_id;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Form of the catalog itself. An app refuses a catalog with a higher number.
-pub const CATALOG_VERSION: u32 = 1;
+pub const CATALOG_VERSION: u32 = 2;
 
 /// Why a catalog cannot be used.
 #[derive(Debug, Error)]
@@ -107,6 +107,10 @@ impl Catalog {
                 }
                 last = batch.number;
             }
+            // Prices alone are not a company that the app can open.
+            if filings.is_empty() {
+                return Err(CatalogError::Batches(company.clone()));
+            }
         }
         Ok(catalog)
     }
@@ -117,23 +121,23 @@ impl Catalog {
         self.last_batch + 1
     }
 
-    /// Adds the newest batch of a company.
+    /// Adds the newest batch of a company. If it has prices, it replaces older batches with only prices, so
+    /// that a device does not get a file for each week.
     pub fn add(&mut self, company: &str, batch: Batch) {
+        self.version = CATALOG_VERSION;
         self.last_batch = self.last_batch.max(batch.number);
-        self.companies
-            .entry(company.to_owned())
-            .or_default()
-            .push(batch);
+        let batches = self.companies.entry(company.to_owned()).or_default();
+        if batch.file(FileKind::Prices).is_some() {
+            let old = batches.extract_if(.., |old| old.is_only_prices());
+            self.replaced.extend(hashes(old));
+        }
+        batches.push(batch);
     }
 
     /// Replaces all batches of a company with a new one that has the same filings.
     pub fn renew(&mut self, company: &str, batch: Batch) {
         let old = self.companies.remove(company).unwrap_or_default();
-        self.replaced.extend(
-            old.into_iter()
-                .flat_map(|batch| batch.files)
-                .map(|file| file.sha256),
-        );
+        self.replaced.extend(hashes(old));
         self.add(company, batch);
     }
 
@@ -151,6 +155,14 @@ impl Catalog {
             .all(|file| self.replaced.contains(&file.sha256));
         !is_listed && !is_replaced
     }
+}
+
+/// Lists the hashes of all files of some batches.
+fn hashes(batches: impl IntoIterator<Item = Batch>) -> impl Iterator<Item = String> {
+    batches
+        .into_iter()
+        .flat_map(|batch| batch.files)
+        .map(|file| file.sha256)
 }
 
 #[cfg(test)]
@@ -221,8 +233,10 @@ mod tests {
 
     #[test]
     fn a_newer_catalog_is_recognized_even_if_its_form_changed() {
-        let result = Catalog::parse(br#"{"version": 2, "companies": "somewhere else"}"#);
-        assert!(matches!(result, Err(CatalogError::Newer(2))));
+        let newer = CATALOG_VERSION + 1;
+        let text = format!(r#"{{"version": {newer}, "companies": "somewhere else"}}"#);
+        let result = Catalog::parse(text.as_bytes());
+        assert!(matches!(result, Err(CatalogError::Newer(version)) if version == newer));
     }
 
     #[test]
@@ -290,6 +304,34 @@ mod tests {
         let text = r#"{"version": 1, "last_batch": 1, "companies": {}}"#;
         let older = Catalog::parse(text.as_bytes()).expect("valid");
         assert!(older.replaced.is_empty());
+    }
+
+    #[test]
+    fn newer_prices_replace_a_batch_with_only_prices() {
+        let mut catalog = catalog();
+        catalog.version = 1;
+        let mut prices = |number: u32| {
+            let mut batch = catalog.companies["acme"][0].clone();
+            batch.number = number;
+            batch.filings.clear();
+            batch.files.retain(|file| file.kind == FileKind::Prices);
+            batch.files[0].name = format!("acme-{number}-prices.parquet");
+            batch.files[0].sha256 = sha256(&number.to_le_bytes());
+            catalog.add("acme", batch.clone());
+            batch
+        };
+        let (old, new) = (prices(5), prices(6));
+        let numbers: Vec<u32> = catalog.companies["acme"]
+            .iter()
+            .map(|batch| batch.number)
+            .collect();
+        assert_eq!(numbers, [1, 3, 6]);
+        assert!(!catalog.is_withdrawn("acme", &old));
+        assert_eq!(catalog.version, CATALOG_VERSION);
+        assert_eq!(parse(&catalog).expect("valid"), catalog);
+
+        catalog.companies.insert("acme".to_owned(), vec![new]);
+        assert!(matches!(parse(&catalog), Err(CatalogError::Batches(_))));
     }
 
     #[test]

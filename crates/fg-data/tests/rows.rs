@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 
 use fg_core::fact::{Fact, FilingKey, Line, Statement};
-use fg_data::rows::{RowError, read_facts, read_lines};
+use fg_core::market::{Price, PriceOrigin};
+use fg_data::rows::{RowError, read_facts, read_lines, read_prices};
 use serde_json::{Value, json};
 
 fn fixture(name: &str) -> PathBuf {
@@ -73,6 +74,27 @@ fn line_row(line: &Line) -> Value {
     )
 }
 
+fn price_row(price: &Price) -> Value {
+    let (source, address, reported, reports) = match &price.origin {
+        PriceOrigin::Fails { address, reported } => ("fails", address, reported, None),
+        PriceOrigin::Holdings {
+            address,
+            reported,
+            reports,
+        } => ("holdings", address, reported, Some(reports)),
+        PriceOrigin::Typed => panic!("nobody typed {price:?}"),
+    };
+    json!({
+        "ticker": price.ticker,
+        "day": price.day.to_string(),
+        "value": format!("{:.8}", price.value),
+        "source": source,
+        "address": address,
+        "reported": reported.to_string(),
+        "reports": reports,
+    })
+}
+
 #[test]
 fn every_fact_keeps_its_value_and_place() {
     let facts = read_facts(&fixture("facts.parquet")).expect("the facts can be read");
@@ -85,6 +107,13 @@ fn every_line_keeps_its_order_and_text() {
     let lines = read_lines(&fixture("lines.parquet")).expect("the lines can be read");
     let rows: Vec<Value> = lines.iter().map(line_row).collect();
     assert_eq!(Value::Array(rows), expected("lines.json"));
+}
+
+#[test]
+fn every_price_keeps_its_day_and_source() {
+    let prices = read_prices(&fixture("prices.parquet")).expect("the prices can be read");
+    let rows: Vec<Value> = prices.iter().map(price_row).collect();
+    assert_eq!(Value::Array(rows), expected("prices.json"));
 }
 
 #[test]

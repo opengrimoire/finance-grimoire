@@ -1,6 +1,7 @@
 //! Writes the files that everybody downloads, and the catalog that lists them.
 //!
-//! A published file never changes. A new filing goes into a new batch with its own files.
+//! A published file never changes. A new filing goes into a new batch with its own files. New prices go there
+//! too, or into a batch of their own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -11,7 +12,7 @@ use fg_data::batch::{
     Batch, DataFile, FileKind, SCHEMA_VERSION, batch_folder, file_name, folder_number, page_name,
 };
 use fg_data::hash::sha256;
-use fg_data::rows::{RowError, read_facts, read_lines};
+use fg_data::rows::{RowError, read_facts, read_lines, read_prices};
 use fg_updates::catalog::{Catalog, CatalogError};
 use fg_updates::layout::{CATALOG, RULES};
 use thiserror::Error;
@@ -155,9 +156,9 @@ impl Published {
         Ok(())
     }
 
-    /// Writes the files of the filings that are not published yet, as the batch `number`.
+    /// Writes the files of the filings and prices that are not published yet, as the batch `number`.
     ///
-    /// Returns nothing when there is no new filing. The catalog does not change here, so that a stop in
+    /// Returns nothing when there is nothing new. The catalog does not change here, so that a stop in
     /// the middle has no effect.
     ///
     /// # Errors
@@ -186,8 +187,16 @@ impl Published {
             .iter()
             .filter(|entry| !known.contains(entry.filing.accession.as_str()))
             .collect();
-        if new.is_empty() {
+        let has_new_prices = self.has_new_prices(&source, published)?;
+        if new.is_empty() && !has_new_prices {
             return Ok(None);
+        }
+        let mut kinds = Vec::new();
+        if !new.is_empty() {
+            kinds.extend(FileKind::OF_FILINGS);
+        }
+        if has_new_prices {
+            kinds.push(FileKind::Prices);
         }
         let is_new = |filing: &FilingKey| !known.contains(filing.accession.as_str());
         let facts = read_facts(&source.facts())?;
@@ -202,11 +211,15 @@ impl Published {
             .collect();
         let pages = make_pages(&new, facts)?;
         let mut files = Vec::new();
-        for kind in FileKind::ALL {
+        for kind in kinds {
             let content = match kind {
                 FileKind::Facts => copy_rows(&source.facts(), &keep_facts)?,
                 FileKind::Lines => copy_rows(&source.lines(), &keep_lines)?,
                 FileKind::Pages => join_pages(&pages).map_err(PackError::Tar)?,
+                FileKind::Prices => {
+                    let all = vec![true; read_prices(&source.prices())?.len()];
+                    copy_rows(&source.prices(), &all)?
+                }
             };
             let name = file_name(company, number, kind);
             self.write_once(number, &name, &content)?;
@@ -223,6 +236,23 @@ impl Published {
             files,
             filings: new.iter().map(|entry| entry.filing.clone()).collect(),
         }))
+    }
+
+    /// Tells whether the pipeline has other prices than the newest published ones.
+    fn has_new_prices(
+        &self,
+        source: &SourceFolder,
+        published: &[Batch],
+    ) -> Result<bool, PackError> {
+        let now = read_prices(&source.prices())?;
+        let newest = published
+            .iter()
+            .rev()
+            .find_map(|batch| Some((batch.number, batch.file(FileKind::Prices)?)));
+        let Some((number, file)) = newest else {
+            return Ok(true);
+        };
+        Ok(read_prices(&self.file(number, &file.name))? != now)
     }
 
     /// Lists the published filings whose numbers or lines the pipeline now writes in another way.
@@ -258,7 +288,7 @@ impl Published {
                         let old = by_filing(&old, |line| &line.filing);
                         outdated.extend(changed(batch, &old, &lines));
                     }
-                    FileKind::Pages => {}
+                    FileKind::Pages | FileKind::Prices => {}
                 }
             }
         }

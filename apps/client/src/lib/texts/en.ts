@@ -197,6 +197,7 @@ export const en = {
     other_change_in_cash: "Other changes in cash",
     change_in_cash: "Change in cash",
     free_cash_flow: "Free cash flow",
+    market_value: "Market value",
   } as Readonly<Record<string, string>>,
   quarters: {
     name: (quarter: number, year: number): string => `Q${String(quarter)} ${String(year)}`,
@@ -219,6 +220,19 @@ export const en = {
     formLabel: "Lines",
     forms: { standard: "Standard", reported: "As reported" },
     noPeriods: "The filings on this device have no such periods for this company.",
+  },
+  valuation: {
+    /** Under the price, with its day. */
+    closing: (day: string): string => `Closing price of ${day}, from the SEC`,
+    typed: (day: string): string => `Price that you typed for ${day}`,
+    none: "The app has no price of this company.",
+    another: "Type a newer price",
+    newer: (ticker: string): string => `Newer price of ${ticker}`,
+    day: "Day",
+    use: "Use this price",
+    remove: "Remove the typed price",
+    wrong: "Write a number such as 123.45.",
+    notStored: "The app could not store this price.",
   },
   statements: {
     label: "Statement",
@@ -272,8 +286,20 @@ export const en = {
       mistaken_unit: "Correction of the unit",
     },
     givenWhy: {
-      split: "The company split its shares later, so older numbers are shown for the shares of today.",
+      split:
+        "The company split its shares after the filing with the other number. This step makes that number count the new shares.",
       mistaken_unit: "The filing gives this number in another unit than it says, and this corrects it.",
+    },
+    priceOf: (ticker: string): string => `Price of ${ticker}`,
+    coverShares: "Shares on the cover of the filing",
+    /** Names the value of one class of shares. */
+    classOf: (name: string): string => `Class ${name} shares`,
+    priceWhy: {
+      fails: (reported: string): string =>
+        `This is the closing price of the day, as it was then. It comes from the file of the SEC about shares that were not delivered. Each row of the file has the price of the trading day before, and this one is of ${reported}.`,
+      holdings: (reports: number, reported: string): string =>
+        `This is the closing price of the day, as it was then. It comes from ${reports === 1 ? "the report of one fund" : `the reports of ${String(reports)} funds`} to the SEC about the shares that they owned on ${reported}. The price is the value of the shares divided by their number${reports === 1 ? "" : ", and the app takes the middle one"}.`,
+      typed: "You typed this price. It is only on this device.",
     },
     versions: "Other filings give another number:",
     calculatedFrom: "Calculated from other filings",
@@ -286,6 +312,8 @@ export const en = {
         `The company does not report these lines, so their amounts are part of this one: ${measures}.`,
       quarters_differ:
         "The four quarters do not add up to this number, because they come from filings with other numbers.",
+      of_class: (name: string, listed: string): string =>
+        `The class ${name} shares have no price, because they are not listed. This uses the price of the class ${listed} shares.`,
     },
     places: {
       matched: "This filing does not mark its numbers. The app found this one by its line, period and value.",

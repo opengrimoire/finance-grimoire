@@ -18,6 +18,8 @@ function recorded(company: string): {
   statements: Record<string, unknown>;
   figures: Record<string, Record<string, unknown>>;
   reported: Record<string, Record<string, unknown>>;
+  worth: unknown;
+  typed: { worth: unknown };
 } {
   const file = readFileSync(`fixtures/answers/${company}/numbers.json.zst`);
   return JSON.parse(zstdDecompressSync(file).toString("utf8")) as ReturnType<typeof recorded>;
@@ -74,7 +76,13 @@ describe("answers of the core", () => {
       if (figure.state === "calculated") figure.inputs.forEach(visit);
     };
     for (const company of ["aapl", "ba", "nflx"]) {
-      const { summary, statements, figures } = recorded(company);
+      const { summary, statements, figures, worth, typed } = recorded(company);
+      const before = ANSWERS.worth(worth, "worth");
+      const after = ANSWERS.worth(typed.worth, "typed");
+      // Apple has no price in the test data.
+      expect(before.prices).toHaveLength(company === "aapl" ? 0 : 1);
+      expect(after.prices).toMatchObject([{ state: "price", origin: { name: "typed" } }]);
+      for (const { value } of [before, after]) if (value) visit(value);
       expect(ANSWERS.summary(summary, "summary")).not.toBeNull();
       const tables = Object.entries(statements).map(([name, table]) => ANSWERS.statement(table, name));
       expect(tables).toHaveLength(STATEMENTS.length * PERIODS.length);
@@ -86,7 +94,14 @@ describe("answers of the core", () => {
           if (read) visit(read);
         }
     }
-    expect([...states].sort()).toEqual(["calculated", "given", "missing", "not_applicable", "reported"]);
+    expect([...states].sort()).toEqual([
+      "calculated",
+      "given",
+      "missing",
+      "not_applicable",
+      "price",
+      "reported",
+    ]);
     expect(notes).toContain("without_line");
     expect(restated).toBeGreaterThan(0);
   });
@@ -110,6 +125,14 @@ describe("answers of the core", () => {
   /** The core writes exactly this shape. Its own test has the same example. */
   it("can have a calculated number with inputs, and every state", () => {
     const period = { end: "2026-09-26", start: null };
+    const price = (origin: unknown): unknown => ({
+      state: "price",
+      value: "12.5",
+      unit: "USD/shares",
+      period,
+      ticker: "ACME",
+      origin,
+    });
     const calculated = {
       state: "calculated",
       value: "-12.5",
@@ -131,12 +154,16 @@ describe("answers of the core", () => {
         { state: "missing", period, reason: "not_derivable" },
         { state: "meaningless", period, reason: "negative_base" },
         { state: "not_applicable", period, reason: "no_such_item" },
+        price({ name: "fails", address: "https://www.sec.gov/a.zip", reported: "2026-09-26" }),
+        price({ name: "holdings", address: "https://www.sec.gov/b.zip", reported: "2026-09-26", reports: 3 }),
+        price({ name: "typed" }),
       ],
       notes: [
         { name: "unproven", filings: ["b", "a"] },
         { name: "without_line", periods: [period] },
         { name: "left_out", measures: ["leases"] },
         { name: "quarters_differ" },
+        { name: "of_class", class: "B", listed: "A" },
       ],
       versions: [{ state: "missing", period, reason: "incomplete" }],
     };
