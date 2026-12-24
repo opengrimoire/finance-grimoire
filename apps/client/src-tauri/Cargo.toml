@@ -1,0 +1,21 @@
+[package]
+name = "finance-grimoire"
+description = "Desktop app that shows public company data with its sources"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "finance_grimoire_lib"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+tauri.workspace = true
+
+[lints]
+workspace = true

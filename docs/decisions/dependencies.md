@@ -1,3 +1,29 @@
 # Dependencies
 
 Each entry says why a direct dependency is here. Check the version, license, maintainers and advisories before you add one. A dependency that ships in the app needs the approval of the maintainer.
+
+Protections that stay on: no install scripts, binary wheels only for Python, lock files with hashes, and a wait of three days before a new version can enter a lock file.
+
+## In the app
+
+| Package | License | Reason |
+| --- | --- | --- |
+| `tauri`, `tauri-build`, `@tauri-apps/api` | MIT or Apache-2.0 | Desktop shell. The version follows Ganbaru, so both apps get the same fixes. |
+| `svelte` | MIT | Interface |
+| `tailwindcss` | MIT | Layout classes over our own tokens. It leaves only CSS in the app. |
+
+## Development only
+
+| Package | License | Reason |
+| --- | --- | --- |
+| `vite`, `@sveltejs/vite-plugin-svelte`, `@tailwindcss/vite`, `@tauri-apps/cli` | MIT, Apache-2.0 | Build tools of the parts above |
+| `typescript`, `svelte-check`, `@types/node` | Apache-2.0, MIT | Type checks |
+
+## Data pipeline, never shipped
+
+| Package | License | Reason |
+| --- | --- | --- |
+| `arelle-release` | Apache-2.0 | Reads XBRL and inline XBRL. It is certified by XBRL International, so we do not write a parser. |
+| `lxml` | BSD-3-Clause | Reads the HTML of older filings |
+| `pyarrow` | Apache-2.0 | Writes Parquet with exact decimals |
+| `pytest`, `ruff`, `mypy`, `lxml-stubs` | MIT, Apache-2.0 | Tests, style and types |
