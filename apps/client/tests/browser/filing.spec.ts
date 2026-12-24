@@ -76,3 +76,34 @@ test("a hostile page can do nothing", async ({ page }) => {
   expect(page.url()).toBe(address);
   expect(page.context().pages()).toHaveLength(1);
 });
+
+test("each frame loads its page before it moves to the number", async ({ page }) => {
+  const addresses: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "debug") addresses.push(message.text());
+  });
+  await page.addInitScript(() => {
+    new MutationObserver((changes) => {
+      for (const { type, target, addedNodes } of changes) {
+        const frames = type === "attributes" ? [target] : [...addedNodes];
+        for (const frame of frames) {
+          if (frame instanceof HTMLIFrameElement) console.debug(new URL(frame.src).hash);
+        }
+      }
+    }).observe(document, { subtree: true, childList: true, attributeFilter: ["src"] });
+  });
+  // The page of 2017 never arrives, so the user leaves it before it was painted.
+  await page.route(`**/${SALES[1].document}`, () => undefined);
+  await page.goto("/");
+  const [first, second] = SALES.map(({ table, value }) =>
+    page.getByRole("table").nth(table).getByRole("button", { name: value, exact: true }),
+  );
+  const marked = page.locator("iframe").contentFrame().locator(":target");
+  await first?.click();
+  await expect(marked).toHaveText(SALES[0].shown);
+  await second?.click();
+  await expect(page.locator("iframe")).toHaveAttribute("title", SALES[1].document);
+  await first?.click();
+  await expect(marked).toHaveText(SALES[0].shown);
+  expect(addresses).toEqual(["", "#f-76", "", "", "#f-76"]);
+});

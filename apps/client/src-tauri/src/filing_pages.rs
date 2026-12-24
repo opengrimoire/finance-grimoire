@@ -14,8 +14,7 @@ pub const PROTOCOL: &str = "filing";
 
 /// The page is not trusted, even after it was cleaned. The policy stops scripts, network and forms, and
 /// the empty `sandbox` also holds if the page is ever opened outside our frame.
-const POLICY: &str =
-    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox";
+const POLICY: &str = include_str!("../filing-policy.txt").trim_ascii();
 
 /// Answers a request for `/<company>/<accession>/<document>`.
 #[must_use]
