@@ -1,4 +1,4 @@
-import type { Figure } from "$lib/backend";
+import type { Showable } from "$lib/backend";
 
 /** A period of a table. */
 export interface Column {
@@ -9,7 +9,7 @@ export interface Column {
 }
 
 /** A line of a table. */
-export interface Row {
+export interface Row<F extends Showable> {
   readonly key: string;
   readonly label: string;
   /** Steps of indent. */
@@ -17,7 +17,7 @@ export interface Row {
   /** A total is heavier and has a thin rule above. */
   readonly total?: boolean | undefined;
   /** One figure per column, or none when the row is only a heading. */
-  readonly figures: readonly Figure[];
+  readonly figures: readonly F[];
 }
 
 /** Names a number by its row and column, so it stays the same number when the table changes. */

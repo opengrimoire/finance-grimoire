@@ -32,33 +32,61 @@ const place = object({
   anchor: nullable(string),
 });
 
-const source = object({ filing: filingKey, namespace: string, tag: string, place });
+const source = object({
+  filing: filingKey,
+  namespace: string,
+  tag: string,
+  place,
+  /** Words of the company for the number, if a line of its statements has it. */
+  label: nullable(string),
+  /** Power of ten that the document leaves out. */
+  scale: integer,
+  /** The filing gives the number with the opposite sign. */
+  negated: boolean,
+});
 
 /** How a number is calculated from its inputs. */
-const FORMULAS = ["difference", "sum", "product", "quotient"] as const;
+const FORMULAS = ["difference", "sum", "product", "quotient", "change"] as const;
 export type FormulaName = (typeof FORMULAS)[number];
 
-/** A number calculated from others. Each input can be checked too. */
-export interface Calculated {
-  readonly state: "calculated";
+/** What a user must know about a number to judge it. */
+const note = variant("name", {
+  unproven: object({ name: oneOf("unproven"), filings: array(string) }),
+  without_line: object({ name: oneOf("without_line"), periods: array(period) }),
+  left_out: object({ name: oneOf("left_out"), measures: array(string) }),
+  quarters_differ: object({ name: oneOf("quarters_differ") }),
+});
+export type Note = Infer<typeof note>;
+
+/** What every number from the statements has. */
+interface FromStatements {
   readonly value: string;
   readonly unit: string;
   readonly period: Period;
+  readonly notes: readonly Note[];
+  /** Other values that filings gave for the same number, with the oldest first. */
+  readonly versions: readonly Figure[];
+}
+
+/** A number that a filing has. */
+export interface Reported extends FromStatements {
+  readonly state: "reported";
+  readonly decimals: number | null;
+  readonly source: Source;
+}
+
+/** A number calculated from others. Each input can be checked too. */
+export interface Calculated extends FromStatements {
+  readonly state: "calculated";
   readonly formula: FormulaName;
   /** Standardized measure that it is, if any. */
   readonly measure: string | null;
   readonly inputs: readonly Figure[];
 }
 
+const MISSING = ["not_reported", "incomplete", "basis_changed", "not_derivable"] as const;
+
 const simpleFigure = variant("state", {
-  reported: object({
-    state: oneOf("reported"),
-    value: decimal,
-    unit: string,
-    period,
-    decimals: nullable(integer),
-    source,
-  }),
   given: object({
     state: oneOf("given"),
     value: decimal,
@@ -67,35 +95,110 @@ const simpleFigure = variant("state", {
     origin: oneOf("split", "mistaken_unit"),
     address: string,
   }),
-  missing: object({
-    state: oneOf("missing"),
-    period,
-    reason: oneOf("not_reported", "incomplete", "basis_changed", "not_derivable"),
-  }),
+  missing: object({ state: oneOf("missing"), period, reason: oneOf(...MISSING) }),
   meaningless: object({ state: oneOf("meaningless"), period, reason: oneOf("negative_base") }),
   not_applicable: object({ state: oneOf("not_applicable"), period, reason: oneOf("no_such_item") }),
 });
 
 /** A number that can be shown, with its source, or the reason why it is missing. */
-export type Figure = Infer<typeof simpleFigure> | Calculated;
+export type Figure = Infer<typeof simpleFigure> | Reported | Calculated;
 
-const calculated: Schema<Calculated> = object({
-  state: oneOf("calculated"),
-  value: decimal,
-  unit: string,
-  period,
-  formula: oneOf(...FORMULAS),
-  measure: nullable(string),
-  // The inputs have the same type, so the reader is found only when it is needed.
-  inputs: (value, path) => array(figure)(value, path),
+/** The inputs have the same type, so the reader is found only when it is needed. */
+const figures: Schema<readonly Figure[]> = (value, path) => array(figure)(value, path);
+
+const nestedFigure: Schema<Reported | Calculated> = variant("state", {
+  reported: object({
+    state: oneOf("reported"),
+    value: decimal,
+    unit: string,
+    period,
+    decimals: nullable(integer),
+    source,
+    notes: array(note),
+    versions: figures,
+  }),
+  calculated: object({
+    state: oneOf("calculated"),
+    value: decimal,
+    unit: string,
+    period,
+    formula: oneOf(...FORMULAS),
+    measure: nullable(string),
+    inputs: figures,
+    notes: array(note),
+    versions: figures,
+  }),
 });
 
 const figure: Schema<Figure> = (value, path) =>
-  isCalculated(value) ? calculated(value, path) : simpleFigure(value, path);
+  isNested(value) ? nestedFigure(value, path) : simpleFigure(value, path);
 
-function isCalculated(value: unknown): boolean {
-  return typeof value === "object" && value !== null && "state" in value && value.state === "calculated";
+function isNested(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "state" in value &&
+    (value.state === "reported" || value.state === "calculated")
+  );
 }
+
+/** What a table shows of a number. Its source is asked for when the user checks it. */
+const shown = variant("state", {
+  reported: object({ state: oneOf("reported"), value: decimal, unit: string, restated: boolean }),
+  calculated: object({ state: oneOf("calculated"), value: decimal, unit: string, restated: boolean }),
+  given: object({ state: oneOf("given"), value: decimal, unit: string }),
+  missing: object({ state: oneOf("missing"), reason: oneOf(...MISSING) }),
+  meaningless: object({ state: oneOf("meaningless"), reason: oneOf("negative_base") }),
+  not_applicable: object({ state: oneOf("not_applicable"), reason: oneOf("no_such_item") }),
+});
+
+/** Which part of a fiscal year a column covers. */
+const span = variant("kind", {
+  quarter: object({ kind: oneOf("quarter"), quarter: integer }),
+  last_twelve_months: object({ kind: oneOf("last_twelve_months"), quarter: integer }),
+  year: object({ kind: oneOf("year") }),
+});
+export type Span = Infer<typeof span>;
+
+/** Kinds of columns that a statement can have. */
+export const PERIODS = ["quarters", "years", "last_twelve_months"] as const;
+export type PeriodsName = (typeof PERIODS)[number];
+
+const heading = object({
+  year: integer,
+  span,
+  period,
+  /** Day on which the first report of the period became public, if that report is here. */
+  published: nullable(date),
+});
+
+const standardStatement = object({
+  /** The oldest period is first. */
+  columns: array(heading),
+  rows: array(object({ measure: string, cells: array(shown) })),
+});
+
+const summary = object({
+  /** The newest quarter. */
+  last: heading,
+  /** Revenue of the newest twelve months. */
+  revenue: figure,
+  /** The part by which it changed in a year. */
+  change: nullable(figure),
+});
+
+/** Leads from a number in a table to its source. */
+export interface FigureKey {
+  readonly year: number;
+  readonly span: Span;
+  readonly measure: string;
+}
+
+/** A number of a table without its source, but with the way to it. */
+export type KeyedNumber = Infer<typeof shown> & { readonly key: FigureKey };
+
+/** Everything that the interface can show as a number. A number alone is not enough. */
+export type Showable = Figure | KeyedNumber;
 
 const reportedStatement = object({
   filing: filingKey,
@@ -145,15 +248,29 @@ const step = variant("name", {
   failed: object({ name: oneOf("failed"), problem: oneOf(...PROBLEMS) }),
 });
 
+/** Names and facts that the rules of the app have for a company. */
+const profile = object({
+  name: string,
+  tickers: array(string),
+  exchange: string,
+  /** Month in which its fiscal year ends, from 1 to 12. */
+  fiscal_year_end_month: integer,
+  industry: object({ en: string, es: string }),
+});
+
 /** A company of the list or of this device. */
 const companyStatus = object({
   id,
+  /** Nothing for a company that this version of the app does not know yet. */
+  profile: nullable(profile),
   /** It can be opened. */
   ready: boolean,
   /** Bytes that a download brings. It is zero when this device has everything. */
   size: integer,
   /** Bytes of them that are already here. */
   done: integer,
+  /** Bytes that its files take on this device. */
+  used: integer,
   step,
 });
 
@@ -184,6 +301,10 @@ export const ANSWERS = {
   companies: array(companyStatus),
   filings: array(filing),
   reported_statements: array(reportedStatement),
+  recent_companies: array(id),
+  summary: nullable(summary),
+  statement: standardStatement,
+  figure: nullable(figure),
   preferences,
 };
 
@@ -193,5 +314,8 @@ export type Preferences = Infer<typeof preferences>;
 export type Period = Infer<typeof period>;
 export type Place = Infer<typeof place>;
 export type Source = Infer<typeof source>;
+export type StandardStatement = Infer<typeof standardStatement>;
+export type Heading = Infer<typeof heading>;
+export type Summary = Infer<typeof summary>;
 export type ReportedStatement = Infer<typeof reportedStatement>;
 export type Filing = Infer<typeof filing>;

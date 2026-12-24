@@ -1,24 +1,10 @@
 import { tick } from "svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Figure } from "$lib/backend";
+import { reportedExample, sourceAt } from "$lib/backend/examples";
 import { type Checked, FOLLOW_DELAY, SourcePanel } from "./panel.svelte";
 
-const period = { start: null, end: "2026-09-26" };
-
 function checked(row: string, focus = vi.fn()): Checked {
-  const figure: Figure = {
-    state: "reported",
-    value: "1",
-    unit: "USD",
-    period,
-    decimals: -6,
-    source: {
-      filing: { cik: 1, accession: "a", form: "10-K", filed: "2026-10-30" },
-      namespace: "us-gaap",
-      tag: "Assets",
-      place: { kind: "inline", accession: "a", document: "a.htm", anchor: row },
-    },
-  };
+  const figure = reportedExample("1", "USD", { source: sourceAt(row) });
   return { company: "aapl", table: "income", cell: { row, column: "2026" }, label: row, figure, focus };
 }
 

@@ -345,8 +345,8 @@ fn ups_restated_one_quarter_that_twelve_months_need() {
 #[test]
 fn other_numbers_need_another_version_of_the_index() {
     const NUMBERS: (u32, &str) = (
-        1,
-        "d5c3a257f55e1c2044b192c2bd62c6c59e0169d53cc9943c789d8b09581197a4",
+        2,
+        "cc2ce473e178889bbd138c59cf81228210544a1e0c59f75b7954b868b8225657",
     );
     let numbers: Vec<String> = ["aapl", "dis", "jnj", "msft", "nke"]
         .map(|id| {

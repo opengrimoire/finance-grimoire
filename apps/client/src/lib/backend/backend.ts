@@ -1,12 +1,17 @@
 import type {
   CompanyStatus,
+  Figure,
+  FigureKey,
   Filing,
   ListState,
+  PeriodsName,
   Place,
   Preferences,
   ReportedStatement,
   Setting,
+  StandardStatement,
   StatementName,
+  Summary,
 } from "./types";
 
 /** Everything that the interface can ask the core. */
@@ -19,6 +24,18 @@ export interface Backend {
   startDownload(company: string): Promise<void>;
   /** Ends a download. The data that was complete before stays. */
   cancelDownload(company: string): Promise<void>;
+  /** Removes the files of a company from this device. It can be downloaded again. */
+  removeCompany(company: string): Promise<void>;
+  /** Names the companies that the user opened, with the last one first. */
+  recentCompanies(): Promise<readonly string[]>;
+  /** Remembers that the user opened a company now. */
+  companyOpened(company: string): Promise<void>;
+  /** Returns the last quarter of a company in short, or nothing if it has no periods. */
+  summary(company: string): Promise<Summary | null>;
+  /** Returns a statement with the same lines for every company. */
+  statement(company: string, statement: StatementName, periods: PeriodsName): Promise<StandardStatement>;
+  /** Returns a number of a statement with everything that it was calculated from. */
+  figure(company: string, key: FigureKey): Promise<Figure | null>;
   /** Lists the filings of a company, with the newest first. */
   filings(company: string): Promise<readonly Filing[]>;
   /** Returns a statement of each filing as the company wrote it, with the newest first. */

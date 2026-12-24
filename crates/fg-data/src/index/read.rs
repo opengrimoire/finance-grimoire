@@ -4,17 +4,17 @@ use std::collections::BTreeMap;
 
 use fg_core::figure::{Figure, Shown};
 use fg_core::period::Period;
-use fg_core::standard::Span;
+use fg_core::standard::{Column, Periods, Span};
 use jiff::civil::Date;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteConnection;
 
 use super::cell::CellRow;
-use super::content::unpack;
+use super::content::{Content, unpack};
 use super::damaged;
 
 /// A period of the standardized statements.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Heading {
     /// Fiscal year, named after the calendar year in which it ends.
     pub year: i16,
@@ -26,6 +26,17 @@ pub struct Heading {
     pub published: Option<Date>,
 }
 
+impl Heading {
+    pub(super) fn of(column: &Column) -> Self {
+        Self {
+            year: column.year,
+            span: column.span,
+            period: column.period,
+            published: column.published,
+        }
+    }
+}
+
 /// One measure in all periods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct MeasureRow {
@@ -35,33 +46,27 @@ pub struct MeasureRow {
     pub cells: Vec<Shown>,
 }
 
-/// A calculation with numbers of two filings, when no period proves that they have the same basis.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct AssumedBasis {
-    /// Identifier of the measure.
-    pub measure: String,
-    /// Fiscal year.
-    pub year: i16,
-    /// Quarter in which the period ends.
-    pub quarter: u8,
-    /// The period covers the 12 months until the end of the quarter, and not only the quarter.
-    pub twelve_months: bool,
-    /// Accession numbers of the two filings.
-    pub filings: [String; 2],
-}
-
-/// A standardized statement of a company in all periods.
+/// A standardized statement of a company in all periods of one kind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct StandardStatement {
     /// The periods, from the oldest to the newest.
     pub columns: Vec<Heading>,
     /// The measures, in the order of the rules.
     pub rows: Vec<MeasureRow>,
-    /// Calculations of these measures that no other number proves.
-    pub assumptions: Vec<AssumedBasis>,
 }
 
-/// Reads something from the rows of one company.
+/// What the list of companies shows of one company.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Summary {
+    /// The newest quarter.
+    pub last: Heading,
+    /// Revenue of the newest 12 months.
+    pub revenue: Figure,
+    /// Its change since the 12 months of a year before, if the company has them.
+    pub change: Option<Figure>,
+}
+
+/// Something to know about one company. The index and a new calculation have the same answer.
 pub(super) trait Question: Sync {
     type Answer: Send;
 
@@ -70,10 +75,13 @@ pub(super) trait Question: Sync {
         connection: &mut SqliteConnection,
         company: &str,
     ) -> impl Future<Output = sqlx::Result<Self::Answer>> + Send;
+
+    /// Answers without the index.
+    fn pick(&self, content: &Content) -> Self::Answer;
 }
 
 /// Asks for the rows of some measures.
-pub(super) struct Rows(pub Vec<String>);
+pub(super) struct Rows(pub Vec<String>, pub Periods);
 
 impl Question for Rows {
     type Answer = StandardStatement;
@@ -83,7 +91,31 @@ impl Question for Rows {
         connection: &mut SqliteConnection,
         company: &str,
     ) -> sqlx::Result<StandardStatement> {
-        read_statement(connection, company, &self.0).await
+        read_statement(connection, company, &self.0, self.1).await
+    }
+
+    fn pick(&self, content: &Content) -> StandardStatement {
+        let columns = || {
+            content
+                .columns
+                .iter()
+                .filter(|column| self.1.has(column.span))
+        };
+        let rows = content
+            .measures
+            .iter()
+            .enumerate()
+            .filter(|(_, id)| self.0.contains(id))
+            .map(|(place, id)| MeasureRow {
+                measure: id.clone(),
+                cells: columns()
+                    .map(|column| Shown::from(&column.figures[place]))
+                    .collect(),
+            });
+        StandardStatement {
+            rows: rows.collect(),
+            columns: columns().map(Heading::of).collect(),
+        }
     }
 }
 
@@ -100,6 +132,39 @@ impl Question for Figures {
     ) -> sqlx::Result<Option<Vec<Figure>>> {
         read_figures(connection, company, self.0, self.1).await
     }
+
+    fn pick(&self, content: &Content) -> Option<Vec<Figure>> {
+        let mut columns = content.columns.iter();
+        columns
+            .find(|column| (column.year, column.span) == (self.0, self.1))
+            .map(|column| column.figures.clone())
+    }
+}
+
+/// Asks for the summary of the company.
+pub(super) struct InShort;
+
+impl Question for InShort {
+    type Answer = Option<Summary>;
+
+    async fn read(
+        &self,
+        connection: &mut SqliteConnection,
+        company: &str,
+    ) -> sqlx::Result<Option<Summary>> {
+        let summary: Option<String> =
+            sqlx::query_scalar("SELECT summary FROM companies WHERE id = ?1")
+                .bind(company)
+                .fetch_one(connection)
+                .await?;
+        summary
+            .map(|text| serde_json::from_str(&text).map_err(damaged))
+            .transpose()
+    }
+
+    fn pick(&self, content: &Content) -> Option<Summary> {
+        content.summary()
+    }
 }
 
 /// Asks for nothing, so only the rows must be there.
@@ -111,11 +176,14 @@ impl Question for Presence {
     async fn read(&self, _: &mut SqliteConnection, _: &str) -> sqlx::Result<()> {
         Ok(())
     }
+
+    fn pick(&self, _: &Content) {}
 }
 
 /// A row of the table `columns`.
 #[derive(sqlx::FromRow)]
 struct ColumnRow {
+    position: i64,
     year: i16,
     span: String,
     period_start: Option<String>,
@@ -142,26 +210,31 @@ async fn read_statement(
     connection: &mut SqliteConnection,
     company: &str,
     measures: &[String],
+    periods: Periods,
 ) -> sqlx::Result<StandardStatement> {
     let names = serde_json::json!(measures).to_string();
     let columns: Vec<ColumnRow> = sqlx::query_as(
-        "SELECT year, span, period_start, period_end, published FROM columns \
+        "SELECT position, year, span, period_start, period_end, published FROM columns \
          WHERE company = ?1 ORDER BY position",
     )
     .bind(company)
     .fetch_all(&mut *connection)
     .await?;
-    let columns = columns
+    let (positions, columns): (Vec<i64>, Vec<Heading>) = columns
         .into_iter()
-        .map(ColumnRow::read)
-        .collect::<sqlx::Result<Vec<_>>>()?;
+        .map(|row| Ok((row.position, row.read()?)))
+        .collect::<sqlx::Result<Vec<_>>>()?
+        .into_iter()
+        .filter(|(_, heading)| periods.has(heading.span))
+        .unzip();
     let cells: Vec<CellRow> = sqlx::query_as(
-        "SELECT measure, position, state, reason, value, scale, long_value, unit FROM cells \
+        "SELECT measure, position, state, reason, value, scale, long_value, unit, restated FROM cells \
          WHERE company = ?1 AND measure IN (SELECT value FROM json_each(?2)) \
-         ORDER BY measure, position",
+         AND position IN (SELECT value FROM json_each(?3)) ORDER BY measure, position",
     )
     .bind(company)
     .bind(&names)
+    .bind(serde_json::json!(positions).to_string())
     .fetch_all(&mut *connection)
     .await?;
     let mut rows: BTreeMap<String, Vec<Shown>> = BTreeMap::new();
@@ -183,32 +256,7 @@ async fn read_statement(
             }
         })
         .collect::<sqlx::Result<Vec<_>>>()?;
-    let assumptions: Vec<(String, i16, u8, bool, String, String)> = sqlx::query_as(
-        "SELECT measure, year, quarter, twelve_months, one, other FROM assumptions \
-         WHERE company = ?1 AND measure IN (SELECT value FROM json_each(?2)) \
-         ORDER BY measure, year, quarter, twelve_months",
-    )
-    .bind(company)
-    .bind(&names)
-    .fetch_all(&mut *connection)
-    .await?;
-    let assumptions = assumptions
-        .into_iter()
-        .map(
-            |(measure, year, quarter, twelve_months, one, other)| AssumedBasis {
-                measure,
-                year,
-                quarter,
-                twelve_months,
-                filings: [one, other],
-            },
-        )
-        .collect();
-    Ok(StandardStatement {
-        columns,
-        rows,
-        assumptions,
-    })
+    Ok(StandardStatement { columns, rows })
 }
 
 async fn read_figures(

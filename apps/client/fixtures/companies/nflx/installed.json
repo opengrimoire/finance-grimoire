@@ -1,0 +1,223 @@
+{
+  "version": 1,
+  "batches": [
+    {
+      "number": 1,
+      "schema": 1,
+      "files": [
+        {
+          "kind": "facts",
+          "name": "nflx-1-facts.parquet",
+          "size": 25836,
+          "sha256": "35ce4b1bfa342fd93e8ec83e47f5a223df5f7b2e37576b12fd59e7920d21ad5c"
+        },
+        {
+          "kind": "lines",
+          "name": "nflx-1-lines.parquet",
+          "size": 10827,
+          "sha256": "c83dade2f22f4c92ade6b412494f072255749659c52f61275fe765bb9293b1ef"
+        },
+        {
+          "kind": "pages",
+          "name": "nflx-1-pages.tar",
+          "size": 133120,
+          "sha256": "52f18d8171a969dc62895db99fa69c79520341f9212494538b6bdff7bace3f3d"
+        }
+      ],
+      "filings": [
+        {
+          "cik": 1065280,
+          "accession": "0001065280-24-000030",
+          "form": "10-K",
+          "filed": "2024-01-26",
+          "period": "2023-12-31",
+          "documents": [
+            {
+              "name": "nflx-20231231.htm",
+              "type": "10-K",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528024000030/nflx-20231231.htm",
+              "sha256": "58c9eda6c3d3c4caf89811e76085077af4b75a303e45b54a1200aac88f04323e",
+              "size": 1793608
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-24-000128",
+          "form": "10-Q",
+          "filed": "2024-04-22",
+          "period": "2024-03-31",
+          "documents": [
+            {
+              "name": "nflx-20240331.htm",
+              "type": "10-Q",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528024000128/nflx-20240331.htm",
+              "sha256": "79aa58f60abc236294213a0250b5955e100b34ccd84ffcb2b96fa3c62fbc30e1",
+              "size": 1142303
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-24-000200",
+          "form": "10-Q",
+          "filed": "2024-07-19",
+          "period": "2024-06-30",
+          "documents": [
+            {
+              "name": "nflx-20240630.htm",
+              "type": "10-Q",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528024000200/nflx-20240630.htm",
+              "sha256": "58abac319cec0159907a8bdf58c8db86614c594311b12785e8af531c76ac595b",
+              "size": 1545665
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-24-000287",
+          "form": "10-Q",
+          "filed": "2024-10-18",
+          "period": "2024-09-30",
+          "documents": [
+            {
+              "name": "nflx-20240930.htm",
+              "type": "10-Q",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528024000287/nflx-20240930.htm",
+              "sha256": "16f6908ab489777d21a57d69630bfeab93f09598481baf42ec731c367ba1e8d4",
+              "size": 1675791
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-25-000044",
+          "form": "10-K",
+          "filed": "2025-01-27",
+          "period": "2024-12-31",
+          "documents": [
+            {
+              "name": "nflx-20241231.htm",
+              "type": "10-K",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528025000044/nflx-20241231.htm",
+              "sha256": "e4f3a5c33b351723fbbfe292a3e7cf416b02d4679810143fd6eaa169102176a3",
+              "size": 2034858
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-25-000176",
+          "form": "10-Q",
+          "filed": "2025-04-18",
+          "period": "2025-03-31",
+          "documents": [
+            {
+              "name": "nflx-20250331.htm",
+              "type": "10-Q",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528025000176/nflx-20250331.htm",
+              "sha256": "aa3379f960aed34fa170874c2b3a0105f07e31898eb939a6ec78fc6a865daff1",
+              "size": 1284127
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-25-000323",
+          "form": "10-Q",
+          "filed": "2025-07-18",
+          "period": "2025-06-30",
+          "documents": [
+            {
+              "name": "nflx-20250630.htm",
+              "type": "10-Q",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528025000323/nflx-20250630.htm",
+              "sha256": "89371ccf9c2dd6db5544bad64ed3c13e2f760fa504536d395379095ea0443c69",
+              "size": 1695595
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-25-000406",
+          "form": "10-Q",
+          "filed": "2025-10-22",
+          "period": "2025-09-30",
+          "documents": [
+            {
+              "name": "nflx-20250930.htm",
+              "type": "10-Q",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528025000406/nflx-20250930.htm",
+              "sha256": "76745f4da9c5ba3f07cbf38b003dce7f75b26e247473ab49d82c919fe936acde",
+              "size": 1711602
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-26-000034",
+          "form": "10-K",
+          "filed": "2026-01-23",
+          "period": "2025-12-31",
+          "documents": [
+            {
+              "name": "nflx-20251231.htm",
+              "type": "10-K",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000034/nflx-20251231.htm",
+              "sha256": "47f992a70276ea6a071fe82960de58bab9d1bb74b0ca8e0fbd09f03a25187603",
+              "size": 2137739
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-26-000138",
+          "form": "10-Q",
+          "filed": "2026-04-17",
+          "period": "2026-03-31",
+          "documents": [
+            {
+              "name": "nflx-20260331.htm",
+              "type": "10-Q",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000138/nflx-20260331.htm",
+              "sha256": "5b6cce0a2e4f8a87ac31bf0228d00ad3379a90133d20b77e7c737f368ae70f58",
+              "size": 1231266
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-26-000212",
+          "form": "10-Q",
+          "filed": "2026-07-17",
+          "period": "2026-06-30",
+          "documents": [
+            {
+              "name": "nflx-20260630.htm",
+              "type": "10-Q",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000212/nflx-20260630.htm",
+              "sha256": "3788192096c4b7844008f4803ae0ad64efebc2d0c6fab64b97bc94a728ffb5c2",
+              "size": 1815616
+            }
+          ]
+        },
+        {
+          "cik": 1065280,
+          "accession": "0001065280-26-000291",
+          "form": "10-Q",
+          "filed": "2026-10-21",
+          "period": "2026-09-30",
+          "documents": [
+            {
+              "name": "nflx-20260930.htm",
+              "type": "10-Q",
+              "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000291/nflx-20260930.htm",
+              "sha256": "e5cc11fe5d1a64397e184fdb569606c126497273c261cf022f8e3f1a47c8f8ca",
+              "size": 1819990
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

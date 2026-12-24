@@ -87,6 +87,12 @@ Never highlight a guess.
 
 The app calculates a company once, when it arrives, and keeps the result in the index. The index remembers which files, which rules and which version of the app gave its rows. When one of them changes, the app calculates that company again. Before it does, it checks the hash of the files with the numbers. It checks all files when a page cannot be read. A file that changed on the device is removed, and the company offers its download again. A damaged index is deleted and made again, and if the disk refuses it, the index stays in memory until the app closes. `INDEX_VERSION` in `fg-data` must grow with every change of the tables or of the calculation, and a test asks for it.
 
+A table shows light cells: the value, the unit and whether filings gave another number. When the user checks a number, the app asks the index for that one figure. It has its source, or its formula with all inputs, down to the numbers of the filings. It also has the other values that filings gave for the same number, and notes that the user needs to judge it. In TypeScript, the component for numbers accepts only a figure, or a light cell with the key that leads to its figure.
+
+The index has the numbers as they are known today. For another day, `fg-data` calculates the company from its files with only the filings that were public on that day.
+
+The answers of the commands for a few small companies are in `apps/client/fixtures/answers`. The tests and the screenshots of the interface use them. A Rust test checks that they are current, and `UPDATE_FIXTURES=1 cargo test -p finance-grimoire` records them again after a wanted change.
+
 **Open:** when to merge old batches.
 
 ## Data distribution

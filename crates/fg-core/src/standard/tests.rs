@@ -392,6 +392,25 @@ fn an_older_day_shows_the_older_numbers() {
     assert_eq!(value(&now, 2020, Span::Year, "revenue"), Some(990));
     let before = company.known_at(&measures, &[], Some(date(2021, 12, 31)));
     assert_eq!(value(&before, 2020, Span::Year, "revenue"), Some(1000));
+
+    // The shown number keeps the way to the older one, and only a real change counts.
+    let revenue = figure(&now, 2020, Span::Year, "revenue");
+    let [older] = revenue.versions() else {
+        panic!("one other number: {revenue:?}");
+    };
+    let Figure::Reported { value, source, .. } = older else {
+        panic!("a reported number: {older:?}");
+    };
+    assert_eq!(*value, Decimal::from(1000));
+    assert_eq!(source.filing.accession, "year");
+    assert_eq!(source.label.as_deref(), Some(REVENUE));
+    assert!(older.versions().is_empty());
+    let costs = figure(&now, 2020, Span::Year, "costs");
+    let before_revenue = figure(&before, 2020, Span::Year, "revenue");
+    assert!(costs.versions().is_empty() && before_revenue.versions().is_empty());
+    // The quarters still add up to the older number.
+    assert_eq!(revenue.notes(), [Note::QuartersDiffer]);
+    assert!(costs.notes().is_empty() && before_revenue.notes().is_empty());
     assert!(before.columns.iter().all(|column| column.year == 2020));
     assert!(
         company
@@ -545,6 +564,11 @@ fn a_split_changes_only_the_filings_before_it() {
 fn a_calculated_line_shows_what_the_known_lines_leave() {
     let result = plain_year(2020).known_at(&measures(), &[], None);
     assert_eq!(value(&result, 2020, Span::Year, "other"), Some(100));
+    let left_out = Note::LeftOut {
+        measures: vec!["research".to_owned()],
+    };
+    let other = figure(&result, 2020, Span::Year, "other");
+    assert_eq!(other.notes(), [left_out]);
     assert_eq!(
         missing(&result, 2020, Span::Year, "research"),
         Some(Missing::NotReported)
@@ -764,6 +788,14 @@ fn a_line_that_only_some_periods_have_is_not_taken_as_zero() {
     let result = company.known_at(&rules, &[], None);
     assert_eq!(value(&result, 2020, fourth, "research"), Some(40));
     assert_eq!(value(&result, 2021, twelve, "research"), Some(47));
+    let without = |periods: &[Period]| Note::WithoutLine {
+        periods: periods.to_vec(),
+    };
+    let quarter = figure(&result, 2020, fourth, "research");
+    assert_eq!(quarter.notes(), [without(&[months(2020, 1, 9)])]);
+    let year = figure(&result, 2021, twelve, "research");
+    let empty = [months(2020, 4, 6), months(2020, 7, 9)];
+    assert!(year.notes().contains(&without(&empty)));
     assert_eq!(value(&result, 2021, twelve, "other"), Some(63));
     assert_eq!(
         missing(&result, 2020, Span::Quarter(3), "research"),
@@ -876,15 +908,11 @@ fn twelve_months_without_a_proof_say_so() {
         value(&result, 2021, Span::LastTwelveMonths(1), "revenue"),
         Some(1100)
     );
-    let revenue = measures().position("revenue").expect("a measure");
-    assert!(result.assumptions.iter().any(|known| {
-        (
-            known.measure,
-            known.year,
-            known.quarter,
-            known.twelve_months,
-        ) == (revenue, 2021, 1, true)
-    }));
+    let revenue = figure(&result, 2021, Span::LastTwelveMonths(1), "revenue");
+    let note = Note::Unproven {
+        filings: ["next".to_owned(), "q2".to_owned()],
+    };
+    assert_eq!(revenue.notes(), [note]);
 }
 
 #[test]

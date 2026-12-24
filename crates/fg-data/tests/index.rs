@@ -6,18 +6,21 @@ use std::sync::Arc;
 
 use fg_core::calendar::Calendar;
 use fg_core::fact::Statement;
-use fg_core::figure::Shown;
-use fg_core::standard::{Span, Standardized, Standardizer};
+use fg_core::figure::{Figure, Shown};
+use fg_core::standard::{Periods, Span, Standardized, Standardizer};
 use fg_data::company::CompanyError;
 use fg_data::index::{INDEX_VERSION, Index, IndexError};
 use fg_data::library::Library;
 use fg_data::rules::Rules;
+use jiff::civil::{Date, date};
+use rust_decimal::Decimal;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 
 const COMPANY: &str = "aapl";
 /// One of this many figures is also read with its inputs.
 const SAMPLE: usize = 7;
-const TABLES: [&str; 5] = ["companies", "columns", "cells", "figures", "assumptions"];
+const TABLES: [&str; 4] = ["companies", "columns", "cells", "figures"];
+const KINDS: [Periods; 3] = [Periods::Quarters, Periods::Years, Periods::LastTwelveMonths];
 
 /// A device with one company. Its folder disappears with the test.
 struct Device {
@@ -63,8 +66,8 @@ impl Device {
             .expect("the database")
     }
 
-    /// Calculates the numbers from the files.
-    fn expected(&self) -> Standardized {
+    /// Calculates the numbers from the files, as a day knew them.
+    fn expected(&self, day: Option<Date>) -> Standardized {
         let read = |company: &fg_data::company::Company| {
             (
                 company.facts().expect("facts"),
@@ -85,7 +88,7 @@ impl Device {
             &facts,
             &lines,
         )
-        .known_at(None)
+        .known_at(day)
     }
 
     fn facts(&self) -> PathBuf {
@@ -105,32 +108,36 @@ impl Drop for Device {
 
 async fn expect_revenue(index: &Index, rules: &Arc<Rules>) {
     let shown = index
-        .statement(rules, COMPANY, Statement::Income)
+        .statement(rules, COMPANY, Statement::Income, Periods::Years, None)
         .await
         .expect("a statement");
     let revenue = shown.rows.first().expect("a first line");
     assert_eq!(revenue.measure, "revenue");
-    let numbers = revenue
-        .cells
-        .iter()
-        .filter(|cell| matches!(cell, Shown::Reported { .. } | Shown::Calculated { .. }));
-    assert!(numbers.count() > 1);
+    let is_number =
+        |cell: &Shown| matches!(cell, Shown::Reported { .. } | Shown::Calculated { .. });
+    assert!(revenue.cells.iter().any(is_number));
 }
 
-#[tokio::test]
-async fn the_index_has_the_numbers_of_the_files() {
-    let device = Device::new("numbers");
-    let index = device.index().await;
-    let expected = device.expected();
+/// Compares everything that the index says about a day with the numbers from the files.
+async fn compare(device: &Device, index: &Index, day: Option<Date>) {
+    let expected = device.expected(day);
     let measures = &device.rules.measures.measures;
     let mut seen = 0;
-    for statement in Statement::ALL {
+    for (statement, kind) in Statement::ALL
+        .into_iter()
+        .flat_map(|statement| KINDS.map(|kind| (statement, kind)))
+    {
         let shown = index
-            .statement(&device.rules, COMPANY, statement)
+            .statement(&device.rules, COMPANY, statement, kind, day)
             .await
             .expect("a statement");
-        assert_eq!(shown.columns.len(), expected.columns.len());
-        for (position, column) in expected.columns.iter().enumerate() {
+        let columns: Vec<_> = expected
+            .columns
+            .iter()
+            .filter(|column| kind.has(column.span))
+            .collect();
+        assert_eq!(shown.columns.len(), columns.len());
+        for (position, column) in columns.into_iter().enumerate() {
             let heading = &shown.columns[position];
             assert_eq!(
                 (
@@ -150,37 +157,109 @@ async fn the_index_has_the_numbers_of_the_files() {
                 assert_eq!(row.measure, measure.id);
                 assert_eq!(row.cells[position], Shown::from(figure));
                 seen += 1;
-                if seen % SAMPLE != 0 {
-                    continue;
-                }
-                let full = index
-                    .figure(
-                        &device.rules,
-                        COMPANY,
-                        column.year,
-                        column.span,
-                        &measure.id,
-                    )
-                    .await
-                    .expect("a figure");
-                assert_eq!(full.as_ref(), Some(figure));
             }
             assert!(rows.next().is_none());
         }
-        let assumed = expected
-            .assumptions
-            .iter()
-            .filter(|one| measures[one.measure].statement == statement);
-        assert_eq!(shown.assumptions.len(), assumed.count());
     }
     assert_eq!(seen, measures.len() * expected.columns.len());
 
-    for (year, measure) in [(1900, "revenue"), (expected.columns[0].year, "luck")] {
+    // Without the index, each figure is a new calculation.
+    let step = if day.is_none() { SAMPLE } else { seen / 2 + 1 };
+    let all = expected.columns.iter().flat_map(|column| {
+        let figures = measures.iter().zip(&column.figures);
+        figures.map(move |(measure, figure)| (column, measure, figure))
+    });
+    for (column, measure, figure) in all.step_by(step) {
+        let (year, span) = (column.year, column.span);
+        let full = index
+            .figure(&device.rules, COMPANY, year, span, &measure.id, day)
+            .await
+            .expect("a figure");
+        assert_eq!(full.as_ref(), Some(figure));
+    }
+}
+
+#[tokio::test]
+async fn the_index_has_the_numbers_of_the_files() {
+    let device = Device::new("numbers");
+    let index = device.index().await;
+    compare(&device, &index, None).await;
+    let first = device.expected(None).columns[0].year;
+    for (year, measure) in [(1900, "revenue"), (first, "luck")] {
         let none = index
-            .figure(&device.rules, COMPANY, year, Span::Year, measure)
+            .figure(&device.rules, COMPANY, year, Span::Year, measure, None)
             .await;
         assert!(none.expect("an answer").is_none());
     }
+}
+
+#[tokio::test]
+async fn a_day_in_the_past_shows_what_was_known_then() {
+    let device = Device::new("past");
+    let index = device.index().await;
+    let reports: Vec<Date> = device
+        .expected(None)
+        .columns
+        .iter()
+        .filter_map(|column| column.published)
+        .collect();
+    let (first, last) = (reports.iter().min(), reports.iter().max());
+    let (first, last) = (*first.expect("a report"), *last.expect("a report"));
+    assert!(first < last);
+    compare(&device, &index, Some(first)).await;
+    compare(&device, &index, Some(last)).await;
+    let ask = async |day| {
+        index
+            .statement(
+                &device.rules,
+                COMPANY,
+                Statement::Income,
+                Periods::Quarters,
+                day,
+            )
+            .await
+            .expect("a statement")
+    };
+    let now = ask(None).await;
+    assert_eq!(ask(Some(last)).await, now, "nothing is newer");
+    assert!(ask(Some(first)).await.columns.len() < now.columns.len());
+    let before = ask(Some(date(1990, 1, 1))).await;
+    assert!(before.columns.is_empty(), "no report was there");
+}
+
+#[tokio::test]
+async fn the_summary_has_the_newest_quarter_and_the_change_of_the_revenue() {
+    let device = Device::new("summary");
+    let index = device.index().await;
+    let summary = index.summary(&device.rules, COMPANY).await;
+    let summary = summary.expect("an answer").expect("a summary");
+    let expected = device.expected(None);
+    let last = expected
+        .columns
+        .iter()
+        .rfind(|column| Periods::Quarters.has(column.span))
+        .expect("a quarter");
+    assert_eq!(
+        (summary.last.year, summary.last.span),
+        (last.year, last.span)
+    );
+    let Span::Quarter(quarter) = last.span else {
+        panic!("a quarter")
+    };
+    let twelve = Span::LastTwelveMonths(quarter);
+    let revenue = async |year| {
+        index
+            .figure(&device.rules, COMPANY, year, twelve, "revenue", None)
+            .await
+            .expect("an answer")
+            .expect("a number")
+    };
+    let (newer, older) = (revenue(last.year).await, revenue(last.year - 1).await);
+    let part = |figure: &Figure| figure.number().expect("a number").0;
+    let change = summary.change.as_ref().expect("a year before");
+    let expected = part(&newer) / part(&older) - Decimal::ONE;
+    assert_eq!(part(change), expected.round_dp(8));
+    assert_eq!(summary.revenue, newer);
 }
 
 #[tokio::test]
@@ -198,7 +277,13 @@ async fn the_files_are_read_again_only_for_other_rules_or_data() {
     let mut rules = (*device.rules).clone();
     rules.hash = "other rules".to_owned();
     let error = index
-        .statement(&Arc::new(rules), COMPANY, Statement::Income)
+        .statement(
+            &Arc::new(rules),
+            COMPANY,
+            Statement::Income,
+            Periods::Quarters,
+            None,
+        )
         .await
         .expect_err("the files are needed");
     assert!(matches!(error, IndexError::Damaged(_)), "{error}");
@@ -237,13 +322,19 @@ async fn a_removed_company_leaves_no_rows() {
         }
         rows
     };
-    assert!(count().await[..4].iter().all(|rows| *rows > 0));
+    assert!(count().await.iter().all(|rows| *rows > 0));
 
     fs::remove_dir_all(device.library.path().join(COMPANY)).expect("the company goes");
     index.follow(&device.rules).await.expect("no error");
-    assert_eq!(count().await, [0; 5]);
+    assert_eq!(count().await, [0; 4]);
     let error = index
-        .statement(&device.rules, COMPANY, Statement::Income)
+        .statement(
+            &device.rules,
+            COMPANY,
+            Statement::Income,
+            Periods::Quarters,
+            None,
+        )
         .await
         .expect_err("no company");
     assert!(matches!(

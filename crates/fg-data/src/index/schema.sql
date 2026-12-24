@@ -4,7 +4,9 @@
 -- What the rows of a company were made from.
 CREATE TABLE companies (
     id TEXT PRIMARY KEY,
-    origin TEXT NOT NULL
+    origin TEXT NOT NULL,
+    -- What the list of companies shows, as JSON. A company without any period has none.
+    summary TEXT
 ) STRICT, WITHOUT ROWID;
 
 -- The periods of a company, from the oldest to the newest.
@@ -31,6 +33,7 @@ CREATE TABLE cells (
     scale INTEGER,
     long_value TEXT,
     unit TEXT,
+    restated INTEGER NOT NULL,
     PRIMARY KEY (company, measure, position)
 ) STRICT, WITHOUT ROWID;
 
@@ -41,15 +44,3 @@ CREATE TABLE figures (
     content BLOB NOT NULL,
     PRIMARY KEY (company, position)
 ) STRICT;
-
--- Calculations with two filings when no number proves that they have the same basis.
-CREATE TABLE assumptions (
-    company TEXT NOT NULL REFERENCES companies ON DELETE CASCADE,
-    measure TEXT NOT NULL,
-    year INTEGER NOT NULL,
-    quarter INTEGER NOT NULL,
-    twelve_months INTEGER NOT NULL,
-    one TEXT NOT NULL,
-    other TEXT NOT NULL,
-    PRIMARY KEY (company, measure, year, quarter, twelve_months, one, other)
-) STRICT, WITHOUT ROWID;

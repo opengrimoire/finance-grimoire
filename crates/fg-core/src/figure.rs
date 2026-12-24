@@ -17,6 +17,12 @@ pub struct Source {
     pub tag: String,
     /// Where a document shows it.
     pub place: Place,
+    /// Words of the company for the number, if a line of its statements has it.
+    pub label: Option<String>,
+    /// Power of ten that the document leaves out, for example 6 for millions.
+    pub scale: i32,
+    /// The value has the opposite sign of the one that the filing gives for the tag.
+    pub negated: bool,
 }
 
 /// Why a number is missing.
@@ -61,6 +67,31 @@ pub enum Formula {
     Product,
     /// The first input divided by the others.
     Quotient,
+    /// The part by which the first input is above the second one: the quotient minus one.
+    Change,
+}
+
+/// What a user must know about a number to judge it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "name", rename_all = "snake_case")]
+pub enum Note {
+    /// The numbers come from two filings, and no period proves that they have the same basis.
+    Unproven {
+        /// Accession numbers of the two filings, with the newer one first.
+        filings: [String; 2],
+    },
+    /// Statements of these periods do not have the line, so it counts as nothing there.
+    WithoutLine {
+        /// The periods, from the oldest to the newest.
+        periods: Vec<Period>,
+    },
+    /// The company does not report these lines, so they are part of the result.
+    LeftOut {
+        /// Identifiers of the measures.
+        measures: Vec<String>,
+    },
+    /// The four quarters of the year do not add up to this number. They come from other filings.
+    QuartersDiffer,
 }
 
 /// Where a number comes from that no line of a statement has.
@@ -89,6 +120,12 @@ pub enum Figure {
         decimals: Option<i32>,
         /// Where to check it.
         source: Box<Source>,
+        /// What to know about the number.
+        #[serde(default)]
+        notes: Vec<Note>,
+        /// Other values that filings gave for the same number, see [`Figure::versions`].
+        #[serde(default)]
+        versions: Vec<Self>,
     },
     /// The number was calculated.
     Calculated {
@@ -104,6 +141,12 @@ pub enum Figure {
         measure: Option<String>,
         /// Numbers that it was calculated from. Each one can be checked too.
         inputs: Vec<Self>,
+        /// What to know about the number.
+        #[serde(default)]
+        notes: Vec<Note>,
+        /// Other values that filings gave for the same number, see [`Figure::versions`].
+        #[serde(default)]
+        versions: Vec<Self>,
     },
     /// The number is known from outside the statements.
     Given {
@@ -166,9 +209,44 @@ impl Figure {
         }
     }
 
-    /// Shows a fact as its document does. Returns none for a text or a number reported as nil.
+    /// Lists the other values that filings gave for the same number, from the oldest to the newest. Each
+    /// value is there once, from the first filing that gave it. A difference that rounding or a split
+    /// explains is not another value.
     #[must_use]
-    pub fn reported(fact: &Fact, negated: bool) -> Option<Self> {
+    pub fn versions(&self) -> &[Self] {
+        match self {
+            Self::Reported { versions, .. } | Self::Calculated { versions, .. } => versions,
+            _ => &[],
+        }
+    }
+
+    /// Lists what to know about the number.
+    #[must_use]
+    pub fn notes(&self) -> &[Note] {
+        match self {
+            Self::Reported { notes, .. } | Self::Calculated { notes, .. } => notes,
+            _ => &[],
+        }
+    }
+
+    pub(crate) fn with_note(mut self, note: Note) -> Self {
+        if let Self::Reported { notes, .. } | Self::Calculated { notes, .. } = &mut self {
+            notes.push(note);
+        }
+        self
+    }
+
+    pub(crate) fn with_versions(mut self, others: Vec<Self>) -> Self {
+        if let Self::Reported { versions, .. } | Self::Calculated { versions, .. } = &mut self {
+            *versions = others;
+        }
+        self
+    }
+
+    /// Shows a fact as its document does, with the words that the document has for it. Returns none for a
+    /// text or a number reported as nil.
+    #[must_use]
+    pub fn reported(fact: &Fact, negated: bool, label: Option<String>) -> Option<Self> {
         let value = fact.value?;
         let shown = if negated && !value.is_zero() {
             -value
@@ -185,7 +263,12 @@ impl Figure {
                 namespace: fact.namespace.clone(),
                 tag: fact.tag.clone(),
                 place: fact.place.clone(),
+                label,
+                scale: fact.scale,
+                negated,
             }),
+            notes: Vec::new(),
+            versions: Vec::new(),
         })
     }
 }
@@ -200,6 +283,8 @@ pub enum Shown {
         value: Decimal,
         /// For example `USD` or `USD/shares`.
         unit: String,
+        /// Another filing gave another number for it.
+        restated: bool,
     },
     /// The number was calculated.
     Calculated {
@@ -207,6 +292,8 @@ pub enum Shown {
         value: Decimal,
         /// For example `USD` or `percent`.
         unit: String,
+        /// Another filing gave another number for it.
+        restated: bool,
     },
     /// The number is known from outside the statements.
     Given {
@@ -235,13 +322,25 @@ pub enum Shown {
 impl From<&Figure> for Shown {
     fn from(figure: &Figure) -> Self {
         match figure {
-            Figure::Reported { value, unit, .. } => Self::Reported {
+            Figure::Reported {
+                value,
+                unit,
+                versions,
+                ..
+            } => Self::Reported {
                 value: *value,
                 unit: unit.clone(),
+                restated: !versions.is_empty(),
             },
-            Figure::Calculated { value, unit, .. } => Self::Calculated {
+            Figure::Calculated {
+                value,
+                unit,
+                versions,
+                ..
+            } => Self::Calculated {
                 value: *value,
                 unit: unit.clone(),
+                restated: !versions.is_empty(),
             },
             Figure::Given { value, unit, .. } => Self::Given {
                 value: *value,
@@ -259,7 +358,7 @@ mod tests {
     use rust_decimal::Decimal;
     use serde_json::json;
 
-    use super::{Figure, Formula, Given, Meaningless, Missing, NotApplicable};
+    use super::{Figure, Formula, Given, Meaningless, Missing, NotApplicable, Note};
     use crate::period::Period;
 
     /// The interface reads exactly this shape. Its own test has the same example.
@@ -296,6 +395,22 @@ mod tests {
                     reason: NotApplicable::NoSuchItem,
                 },
             ],
+            notes: vec![
+                Note::Unproven {
+                    filings: ["b".to_owned(), "a".to_owned()],
+                },
+                Note::WithoutLine {
+                    periods: vec![period],
+                },
+                Note::LeftOut {
+                    measures: vec!["leases".to_owned()],
+                },
+                Note::QuartersDiffer,
+            ],
+            versions: vec![Figure::Missing {
+                period,
+                reason: Missing::Incomplete,
+            }],
         };
         let period = json!({ "end": "2026-09-26", "start": null });
         assert_eq!(
@@ -319,6 +434,15 @@ mod tests {
                     { "state": "missing", "period": period, "reason": "not_reported" },
                     { "state": "meaningless", "period": period, "reason": "negative_base" },
                     { "state": "not_applicable", "period": period, "reason": "no_such_item" },
+                ],
+                "notes": [
+                    { "name": "unproven", "filings": ["b", "a"] },
+                    { "name": "without_line", "periods": [period] },
+                    { "name": "left_out", "measures": ["leases"] },
+                    { "name": "quarters_differ" },
+                ],
+                "versions": [
+                    { "state": "missing", "period": period, "reason": "incomplete" },
                 ],
             })
         );

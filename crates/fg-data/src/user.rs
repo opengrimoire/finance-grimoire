@@ -195,6 +195,36 @@ impl UserData {
         Ok(())
     }
 
+    /// Names the companies that the user opened, with the last one first.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn recent_companies(&self) -> Result<Vec<String>, UserDataError> {
+        let companies = sqlx::query_scalar("SELECT id FROM recent_companies ORDER BY opened DESC")
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(companies)
+    }
+
+    /// Remembers that the user opened a company now.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be written.
+    pub async fn company_opened(&self, company: &str) -> Result<(), UserDataError> {
+        // A counter, because the clock of a device can go back.
+        sqlx::query(
+            "INSERT INTO recent_companies (id, opened) \
+             VALUES (?1, (SELECT COALESCE(MAX(opened), 0) + 1 FROM recent_companies)) \
+             ON CONFLICT (id) DO UPDATE SET opened = excluded.opened",
+        )
+        .bind(company)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// Closes the database, so that everything is in one file.
     pub async fn close(&self) {
         self.pool.close().await;
@@ -261,6 +291,17 @@ mod tests {
             window: Some(SIZE),
         };
         assert_eq!(data.settings().await.expect("settings"), expected);
+    }
+
+    #[tokio::test]
+    async fn the_last_opened_company_is_the_first() {
+        let data = UserData::temporary().await.expect("a database");
+        assert!(data.recent_companies().await.expect("none").is_empty());
+        for company in ["aapl", "ko", "msft", "aapl", "aapl"] {
+            data.company_opened(company).await.expect("remembered");
+        }
+        let recent = data.recent_companies().await.expect("companies");
+        assert_eq!(recent, ["aapl", "msft", "ko"]);
     }
 
     #[tokio::test]

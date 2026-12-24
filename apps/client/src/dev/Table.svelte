@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Figure } from "$lib/backend";
+  import { calculatedExample } from "$lib/backend/examples";
   import DataTable from "$lib/table/DataTable.svelte";
   import type { Cell, Column, Row } from "$lib/table/table";
 
@@ -27,18 +28,12 @@
     if (row === 6 && column % 9 === 0) return { state: "meaningless", period, reason: "negative_base" };
     const amount = ((row * 7919 + column * 104729) % 99991) * (row % 5 === 4 ? -1 : 1);
     const isPerShare = row === LINES - 1;
-    return {
-      state: "calculated",
-      value: isPerShare ? String(amount / 10_000) : `${String(amount)}000000`,
-      unit: isPerShare ? "USD/shares" : "USD",
-      period,
-      formula: "sum",
-      measure: null,
-      inputs: [],
-    };
+    return isPerShare
+      ? calculatedExample(String(amount / 10_000), "USD/shares")
+      : calculatedExample(`${String(amount)}000000`);
   }
 
-  const rows: Row[] = Array.from({ length: LINES }, (_, row) => {
+  const rows: Row<Figure>[] = Array.from({ length: LINES }, (_, row) => {
     const isHeading = row % 20 === 0;
     return {
       key: `r${String(row)}`,

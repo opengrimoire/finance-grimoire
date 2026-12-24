@@ -13,16 +13,16 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::basis::{Basis, Observation, Path};
+use crate::calculate::calculate;
 use crate::calendar::{Calendar, Slot, has_length};
 use crate::fact::{Fact, Line, Statement};
-use crate::figure::{Figure, Formula, Given, Missing, NotApplicable};
+use crate::figure::{Figure, Formula, Given, Missing, NotApplicable, Note};
+use crate::labels::Labels;
 use crate::measures::{Combination, Kind, Measure, Measures, Quantity, Resolved};
 use crate::period::Period;
-use crate::reading::{Part, Reading, Readings, Report, read};
+use crate::reading::{Part, Reading, Readings, Report, read, rounding};
 use crate::split::Split;
 
-/// Decimals of a quotient. The data files have as many.
-const QUOTIENT_DECIMALS: u32 = 8;
 /// A period whose first report came later than this was first published in a filing that is not here.
 const LATEST_REPORT_DAYS: i32 = 150;
 /// Equal numbers that two columns need before a line of one may complete the other.
@@ -40,6 +40,31 @@ pub enum Span {
     Year,
 }
 
+/// The kind of periods that a table shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Periods {
+    /// One quarter in each column.
+    Quarters,
+    /// One fiscal year in each column.
+    Years,
+    /// The 12 months until the end of a quarter in each column.
+    LastTwelveMonths,
+}
+
+impl Periods {
+    /// Tells whether a span is of this kind.
+    #[must_use]
+    pub fn has(self, span: Span) -> bool {
+        matches!(
+            (self, span),
+            (Self::Quarters, Span::Quarter(_))
+                | (Self::Years, Span::Year)
+                | (Self::LastTwelveMonths, Span::LastTwelveMonths(_))
+        )
+    }
+}
+
 /// The measures of one period.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Column {
@@ -55,28 +80,11 @@ pub struct Column {
     pub figures: Vec<Figure>,
 }
 
-/// A calculation with numbers of two filings, when no period proves that they have the same basis.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-pub struct Assumption {
-    /// Position of the measure.
-    pub measure: usize,
-    /// Fiscal year.
-    pub year: i16,
-    /// Quarter in which the column ends.
-    pub quarter: u8,
-    /// The column covers the 12 months until the end of the quarter, and not only the quarter.
-    pub twelve_months: bool,
-    /// Accession numbers of the two filings.
-    pub filings: [String; 2],
-}
-
 /// The standardized statements of one company, as they were known on one day.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Standardized {
     /// All periods, from the oldest to the newest.
     pub columns: Vec<Column>,
-    /// Calculations that no other number proves.
-    pub assumptions: BTreeSet<Assumption>,
 }
 
 /// The numbers of a company, ready to be shown as they were known on any day.
@@ -88,6 +96,7 @@ pub struct Standardizer<'a> {
     reports: Vec<Report<'a>>,
     readings: Readings<'a>,
     splits: Vec<Split>,
+    labels: Labels<'a>,
 }
 
 impl<'a> Standardizer<'a> {
@@ -115,6 +124,7 @@ impl<'a> Standardizer<'a> {
                 .filter(|split| split.company == company)
                 .cloned()
                 .collect(),
+            labels: Labels::new(lines),
         }
     }
 
@@ -227,7 +237,6 @@ struct View<'s, 'a> {
     splits: Vec<Vec<&'s Split>>,
     /// What the filings say about the basis of each measure.
     bases: Vec<Basis>,
-    assumptions: BTreeSet<Assumption>,
 }
 
 impl<'s, 'a> View<'s, 'a> {
@@ -237,7 +246,6 @@ impl<'s, 'a> View<'s, 'a> {
             count,
             splits,
             bases: Vec::new(),
-            assumptions: BTreeSet::new(),
         };
         let mut seen: Vec<Vec<Observation>> = vec![Vec::new(); source.measures.len()];
         for (&(measure, slot), readings) in &source.readings {
@@ -255,7 +263,7 @@ impl<'s, 'a> View<'s, 'a> {
         view
     }
 
-    fn build(mut self) -> Standardized {
+    fn build(&self) -> Standardized {
         let years: BTreeSet<i16> = self
             .reports()
             .flat_map(|(_, report)| report.columns().map(|(_, slot, _)| slot.year))
@@ -264,6 +272,7 @@ impl<'s, 'a> View<'s, 'a> {
         // Cells before formulas, because the last 12 months are the sum of them.
         let mut quarters: BTreeMap<(i16, u8), (Period, Vec<Cell>)> = BTreeMap::new();
         for year in years {
+            let mut shown: Vec<Vec<Figure>> = Vec::new();
             for quarter in 1..=4 {
                 let slot = Slot::quarter(year, quarter);
                 let mut add = |published, span, period, figures| {
@@ -278,6 +287,7 @@ impl<'s, 'a> View<'s, 'a> {
                 if let Some((period, cells)) = self.cells(slot) {
                     let published = self.published(slot, period);
                     let figures = self.finish(period, &cells);
+                    shown.push(figures.clone());
                     add(published, Span::Quarter(quarter), period, figures);
                     quarters.insert((year, quarter), (period, cells));
                 }
@@ -289,8 +299,11 @@ impl<'s, 'a> View<'s, 'a> {
                 };
                 if let Some((period, cells)) = whole {
                     let published = self.published(slot, period);
-                    let figures = self.finish(period, &cells);
+                    let mut figures = self.finish(period, &cells);
                     if quarter == 4 {
+                        if shown.len() == 4 {
+                            figures = self.compare(figures, &shown);
+                        }
                         let twelve = figures.clone();
                         add(published, Span::LastTwelveMonths(4), period, twelve);
                         add(published, Span::Year, period, figures);
@@ -300,10 +313,39 @@ impl<'s, 'a> View<'s, 'a> {
                 }
             }
         }
-        Standardized {
-            columns,
-            assumptions: self.assumptions,
-        }
+        Standardized { columns }
+    }
+
+    /// Marks each number of a year that its four quarters do not add up to.
+    fn compare(&self, year: Vec<Figure>, quarters: &[Vec<Figure>]) -> Vec<Figure> {
+        let mark = |(measure, figure): (usize, Figure)| {
+            let Some((whole, _)) = figure.number() else {
+                return figure;
+            };
+            if self.source.measures[measure].measure.kind != Kind::Flow {
+                return figure;
+            }
+            let parts: Option<Vec<Decimal>> = quarters
+                .iter()
+                .map(|figures| figures[measure].number().map(|(value, _)| value))
+                .collect();
+            let Some(parts) = parts else {
+                return figure;
+            };
+            // Each reported number can be half a step away from the exact one.
+            let steps: Decimal = quarters
+                .iter()
+                .map(|figures| step(&figures[measure]))
+                .chain([step(&figure)])
+                .sum();
+            let sum: Decimal = parts.into_iter().sum();
+            if (whole - sum).abs() > steps / Decimal::TWO {
+                figure.with_note(Note::QuartersDiffer)
+            } else {
+                figure
+            }
+        };
+        year.into_iter().enumerate().map(mark).collect()
     }
 
     /// Lists the public filings, with the newest first.
@@ -349,7 +391,7 @@ impl<'s, 'a> View<'s, 'a> {
     }
 
     /// Finds the filings of each statement and reads all measures. Returns none without any column.
-    fn cells(&mut self, slot: Slot) -> Option<(Period, Vec<Cell>)> {
+    fn cells(&self, slot: Slot) -> Option<(Period, Vec<Cell>)> {
         let plans = Statement::ALL.map(|statement| self.plan(statement, slot));
         // The flows say how long the period is.
         let [income, balance, cash] = plans;
@@ -480,7 +522,7 @@ impl<'s, 'a> View<'s, 'a> {
     }
 
     /// Reads one measure for one column.
-    fn cell(&mut self, measure: usize, slot: Slot, plan: Plan) -> Cell {
+    fn cell(&self, measure: usize, slot: Slot, plan: Plan) -> Cell {
         let kind = self.source.measures[measure].measure.kind;
         let period = plan.period();
         let own = if kind == Kind::Balance {
@@ -565,7 +607,7 @@ impl<'s, 'a> View<'s, 'a> {
 
     /// Takes a shorter period from a longer one.
     fn subtract(
-        &mut self,
+        &self,
         measure: usize,
         slot: Slot,
         longer: usize,
@@ -612,8 +654,13 @@ impl<'s, 'a> View<'s, 'a> {
             {
                 let inputs = vec![self.shown(measure, whole).figure];
                 let id = &self.source.measures[measure].measure.id;
+                let periods = self.source.reports[shorter].column(statement, short);
+                let note = Note::WithoutLine {
+                    periods: periods.into_iter().collect(),
+                };
                 return Cell {
-                    figure: calculate(Formula::Difference, inputs, period, id),
+                    figure: calculate(Formula::Difference, inputs, period, Some(id))
+                        .with_note(note),
                     filing: Some(longer),
                     slots: vec![long],
                 };
@@ -641,37 +688,28 @@ impl<'s, 'a> View<'s, 'a> {
         ) else {
             return Cell::missing(period, Missing::NotReported);
         };
-        if path == Path::Unproven {
-            self.assume(measure, slot, false, longer, shorter);
-        }
         let inputs = vec![
             self.shown(measure, whole).figure,
             self.shown(measure, part).figure,
         ];
         let id = &self.source.measures[measure].measure.id;
+        let mut figure = calculate(Formula::Difference, inputs, period, Some(id));
+        if path == Path::Unproven {
+            figure = figure.with_note(self.unproven(longer, shorter));
+        }
         Cell {
-            figure: calculate(Formula::Difference, inputs, period, id),
+            figure,
             filing: Some(longer),
             slots: vec![long, short],
         }
     }
 
-    fn assume(
-        &mut self,
-        measure: usize,
-        slot: Slot,
-        twelve_months: bool,
-        one: usize,
-        other: usize,
-    ) {
+    /// Says that nothing proves that the numbers of two filings have the same basis.
+    fn unproven(&self, newer: usize, older: usize) -> Note {
         let name = |filing: usize| self.source.reports[filing].key.accession.clone();
-        self.assumptions.insert(Assumption {
-            measure,
-            year: slot.year,
-            quarter: slot.last,
-            twelve_months,
-            filings: [name(one), name(other)],
-        });
+        Note::Unproven {
+            filings: [name(newer), name(older)],
+        }
     }
 
     /// Returns the number that brings a value of a filing to the shares of the day.
@@ -688,8 +726,9 @@ impl<'s, 'a> View<'s, 'a> {
 
     /// Shows a fact, with the correction of its unit if the filing has a mistake.
     fn part(&self, measure: usize, part: &Part) -> Option<Figure> {
-        let figure = Figure::reported(part.fact, part.minus)?;
         let entry = &self.source.measures[measure];
+        let label = self.source.labels.of(part.fact, entry.measure.statement);
+        let figure = Figure::reported(part.fact, part.minus, label)?;
         let (Some(factor), Some((_, address))) = (part.correction, &entry.mistaken_unit) else {
             return Some(figure);
         };
@@ -706,12 +745,47 @@ impl<'s, 'a> View<'s, 'a> {
             Formula::Product,
             inputs,
             period,
-            &entry.measure.id,
+            Some(&entry.measure.id),
         ))
     }
 
-    /// Shows the value of one filing, with the splits that came after it.
+    /// Shows the value of one filing, and what other filings say.
     fn shown(&self, measure: usize, reading: &Reading) -> Cell {
+        Cell {
+            figure: self
+                .value_of(measure, reading)
+                .with_versions(self.versions(measure, reading)),
+            filing: Some(reading.filing),
+            slots: vec![reading.slot],
+        }
+    }
+
+    /// Lists the other values that filings gave for a measure and period, with the oldest first. Rounding
+    /// does not make another value.
+    fn versions(&self, measure: usize, shown: &Reading) -> Vec<Figure> {
+        let scaled = |reading: &Reading| {
+            let factor = self.factor(measure, reading.filing);
+            (reading.value * factor, reading.tolerance * factor)
+        };
+        let mut known = vec![scaled(shown)];
+        let mut others: Vec<&Reading> = self.readings(measure, shown.slot).collect();
+        others.reverse();
+        let mut versions = Vec::new();
+        for reading in others {
+            let (value, tolerance) = scaled(reading);
+            if known
+                .iter()
+                .all(|&(other, step)| (value - other).abs() > tolerance.max(step))
+            {
+                known.push((value, tolerance));
+                versions.push(self.value_of(measure, reading));
+            }
+        }
+        versions
+    }
+
+    /// Shows the value of one filing, with the splits that came after it.
+    fn value_of(&self, measure: usize, reading: &Reading) -> Figure {
         let Measure { id, quantity, .. } = &self.source.measures[measure].measure;
         let period = reading.period;
         let mut parts: Vec<Figure> = reading
@@ -722,7 +796,7 @@ impl<'s, 'a> View<'s, 'a> {
         let mut figure = if parts.len() == 1 {
             parts.remove(0)
         } else {
-            calculate(Formula::Sum, parts, period, id)
+            calculate(Formula::Sum, parts, period, Some(id))
         };
         let splits = &self.splits[reading.filing];
         if !splits.is_empty() && *quantity != Quantity::Money {
@@ -734,18 +808,14 @@ impl<'s, 'a> View<'s, 'a> {
             let inputs = std::iter::once(figure)
                 .chain(splits.iter().map(|split| split.figure()))
                 .collect();
-            figure = calculate(formula, inputs, period, id);
+            figure = calculate(formula, inputs, period, Some(id));
         }
-        Cell {
-            figure,
-            filing: Some(reading.filing),
-            slots: vec![reading.slot],
-        }
+        figure
     }
 
     /// Adds the four quarters that end with one. Returns none if one of them does not exist.
     fn last_year(
-        &mut self,
+        &self,
         quarters: &BTreeMap<(i16, u8), (Period, Vec<Cell>)>,
         year: i16,
         quarter: u8,
@@ -771,20 +841,29 @@ impl<'s, 'a> View<'s, 'a> {
         let mut cells = Vec::new();
         for (measure, entry) in self.source.measures.iter().enumerate() {
             let mut parts: Vec<&Cell> = four.iter().map(|(_, cells)| &cells[measure]).collect();
+            let mut without = Vec::new();
             if entry.measure.none_when_absent {
-                let known: Vec<&Cell> = four
+                let (empty, known): (Vec<_>, Vec<_>) = four
                     .iter()
-                    .filter(|(_, cells)| !self.has_no_line(measure, cells))
-                    .map(|(_, cells)| &cells[measure])
-                    .collect();
+                    .copied()
+                    .partition(|(_, cells)| self.has_no_line(measure, cells));
                 if !known.is_empty() {
-                    parts = known;
+                    parts = known.iter().map(|(_, cells)| &cells[measure]).collect();
+                    without = empty.iter().rev().map(|(period, _)| *period).collect();
                 }
             }
             cells.push(match entry.measure.kind {
                 Kind::Balance => parts[0].clone(),
                 Kind::Average => Cell::missing(period, Missing::NotDerivable),
-                Kind::Flow => self.year_of(measure, Slot::quarter(year, quarter), &parts, period),
+                Kind::Flow => {
+                    let mut cell = self.year_of(measure, &parts, period);
+                    if !without.is_empty() {
+                        cell.figure = cell
+                            .figure
+                            .with_note(Note::WithoutLine { periods: without });
+                    }
+                    cell
+                }
             });
         }
         Some((period, cells))
@@ -808,7 +887,7 @@ impl<'s, 'a> View<'s, 'a> {
     }
 
     /// Adds the quarters of one measure in 12 months, with the newest first.
-    fn year_of(&mut self, measure: usize, last: Slot, parts: &[&Cell], period: Period) -> Cell {
+    fn year_of(&self, measure: usize, parts: &[&Cell], period: Period) -> Cell {
         if let Some(&Figure::NotApplicable { reason, .. }) = parts.first().map(|cell| &cell.figure)
         {
             return Cell {
@@ -836,17 +915,22 @@ impl<'s, 'a> View<'s, 'a> {
             .iter()
             .flat_map(|cell| cell.slots.iter().copied())
             .collect();
+        let mut note = None;
         if let (Some(&oldest), Some(&newest)) = (filings.first(), filings.last()) {
             match self.bases[measure].along(oldest, newest, &slots) {
                 Path::Changed => return Cell::missing(period, Missing::BasisChanged),
-                Path::Unproven => self.assume(measure, last, true, newest, oldest),
+                Path::Unproven => note = Some(self.unproven(newest, oldest)),
                 Path::Clear => {}
             }
         }
         let id = &self.source.measures[measure].measure.id;
         let inputs = parts.iter().rev().map(|cell| cell.figure.clone()).collect();
+        let figure = calculate(Formula::Sum, inputs, period, Some(id));
         Cell {
-            figure: calculate(Formula::Sum, inputs, period, id),
+            figure: match note {
+                Some(note) => figure.with_note(note),
+                None => figure,
+            },
             filing: filings.last().copied(),
             slots,
         }
@@ -879,7 +963,8 @@ impl<'s, 'a> View<'s, 'a> {
         period: Period,
         id: &str,
     ) -> Figure {
-        let gather = |ids: &[String]| -> Result<Vec<Figure>, Missing> {
+        let mut left_out = Vec::new();
+        let mut gather = |ids: &[String]| -> Result<Vec<Figure>, Missing> {
             let mut found = Vec::new();
             for id in ids {
                 let figure = self
@@ -899,6 +984,7 @@ impl<'s, 'a> View<'s, 'a> {
                 if reason != Missing::NotReported || !formula.optional.contains(id) {
                     return Err(reason);
                 }
+                left_out.push(id.clone());
             }
             Ok(found)
         };
@@ -908,16 +994,32 @@ impl<'s, 'a> View<'s, 'a> {
         };
         // A flow and a balance end on the same day, but only the flow has a start.
         let period = plus.first().map_or(period, Figure::period);
+        let note = |figure: Figure| {
+            if left_out.is_empty() {
+                figure
+            } else {
+                figure.with_note(Note::LeftOut { measures: left_out })
+            }
+        };
         if minus.is_empty() {
-            return calculate(Formula::Sum, plus, period, id);
+            return note(calculate(Formula::Sum, plus, period, Some(id)));
         }
         let first = if plus.len() == 1 {
             plus
         } else {
-            vec![calculate(Formula::Sum, plus, period, id)]
+            vec![calculate(Formula::Sum, plus, period, None)]
         };
         let inputs = first.into_iter().chain(minus).collect();
-        calculate(Formula::Difference, inputs, period, id)
+        note(calculate(Formula::Difference, inputs, period, Some(id)))
+    }
+}
+
+/// Adds the steps of the precision of all reported numbers behind a figure.
+fn step(figure: &Figure) -> Decimal {
+    match figure {
+        Figure::Reported { decimals, .. } => rounding(*decimals),
+        Figure::Calculated { inputs, .. } => inputs.iter().map(step).sum(),
+        _ => Decimal::ZERO,
     }
 }
 
@@ -942,52 +1044,6 @@ fn rest(whole: Period, part: Period) -> Option<Period> {
         start: Some(part.end.checked_add(1.day()).ok()?),
     };
     (whole.start == part.start && has_length(period, 1)).then_some(period)
-}
-
-/// Calculates a figure from others. Without a number in each of them, or with different units in a sum,
-/// there is no result.
-pub(crate) fn calculate(
-    formula: Formula,
-    inputs: Vec<Figure>,
-    period: Period,
-    measure: &str,
-) -> Figure {
-    let missing = Figure::Missing {
-        period,
-        reason: Missing::NotReported,
-    };
-    let numbers: Option<Vec<(Decimal, &str)>> = inputs.iter().map(Figure::number).collect();
-    let Some((&(first, unit), others)) = numbers.as_deref().and_then(<[_]>::split_first) else {
-        return missing;
-    };
-    let adds = matches!(formula, Formula::Sum | Formula::Difference);
-    if adds && others.iter().any(|(_, other)| *other != unit) {
-        return missing;
-    }
-    let value = others
-        .iter()
-        .try_fold(first, |all, &(number, _)| match formula {
-            Formula::Sum => all.checked_add(number),
-            Formula::Difference => all.checked_sub(number),
-            Formula::Product => all.checked_mul(number),
-            Formula::Quotient => all.checked_div(number),
-        });
-    let Some(value) = value else {
-        return missing;
-    };
-    let value = if adds {
-        value
-    } else {
-        value.round_dp(QUOTIENT_DECIMALS)
-    };
-    Figure::Calculated {
-        value: value.normalize(),
-        unit: unit.to_owned(),
-        period,
-        formula,
-        measure: Some(measure.to_owned()),
-        inputs,
-    }
 }
 
 #[cfg(test)]

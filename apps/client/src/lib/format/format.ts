@@ -1,4 +1,4 @@
-import type { Figure, Period } from "$lib/backend";
+import type { Figure, Period, Showable } from "$lib/backend";
 import type { Texts } from "$lib/texts/en";
 import { type Decimal, isZero, shift, wholeDigits } from "./decimal";
 
@@ -56,7 +56,7 @@ export function lengthOf({ start, end }: Period): Length {
   return ranges.find(([, least, most]) => days >= least && days <= most)?.[0] ?? "other";
 }
 
-const valueOf = (figure: Figure): { value: Decimal; measure: Measure } | undefined =>
+const valueOf = (figure: Showable): { value: Decimal; measure: Measure } | undefined =>
   "value" in figure ? { value: figure.value, measure: measureOf(figure.unit) } : undefined;
 
 const isScaled = (measure: Measure): boolean => measure === "money" || measure === "shares";
@@ -89,7 +89,7 @@ function decimalsToShow(value: Decimal): number {
  * Returns the style of a row, so that all its numbers have the same decimals. A small amount of money gets
  * enough decimals not to look like zero, and a value per share keeps all that the company reported.
  */
-export function rowStyle(figures: readonly Figure[], scale: number): Style {
+export function rowStyle(figures: readonly Showable[], scale: number): Style {
   let most = 0;
   let isPerShare = false;
   for (const figure of figures) {
@@ -134,7 +134,7 @@ export class Format {
   }
 
   /** Writes the value of a figure as a table shows it, or the sign for its state. */
-  figure(figure: Figure, style: Style): string {
+  figure(figure: Showable, style: Style): string {
     if (figure.state === "missing") return DASH;
     if (figure.state === "meaningless") return this.#texts.states.meaningless;
     if (figure.state === "not_applicable") return this.#texts.states.notApplicable;
@@ -145,7 +145,7 @@ export class Format {
   }
 
   /** Writes a figure for a spreadsheet: no groups, and the plain hyphen as the minus sign. */
-  plain(figure: Figure, style: Style): string {
+  plain(figure: Showable, style: Style): string {
     if (!("value" in figure)) return "";
     return this.figure(figure, style).replaceAll(",", "").replace(MINUS, "-");
   }
@@ -185,7 +185,7 @@ export class Format {
   }
 
   /** Writes the line above a table that says in what its numbers are. */
-  tableUnit(figures: readonly Figure[], scale: number): string {
+  tableUnit(figures: readonly Showable[], scale: number): string {
     const units = new Set(figures.flatMap((figure) => ("value" in figure ? [figure.unit] : [])));
     const money = [...units].find((unit) => measureOf(unit) === "money");
     if (money === undefined) return "";

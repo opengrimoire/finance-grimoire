@@ -371,7 +371,7 @@ impl<'a> Content<'a> {
 }
 
 /// Returns the size of one step of the reported precision. An exact number has none.
-fn rounding(decimals: Option<i32>) -> Decimal {
+pub(crate) fn rounding(decimals: Option<i32>) -> Decimal {
     let Some(decimals) = decimals else {
         return Decimal::ZERO;
     };

@@ -9,7 +9,7 @@ use std::{env, fs};
 use fg_core::calendar::Calendar;
 use fg_core::fact::Statement;
 use fg_core::figure::Shown;
-use fg_core::standard::{Standardized, Standardizer};
+use fg_core::standard::{Periods, Standardized, Standardizer};
 use fg_data::company::Company;
 use fg_data::index::Index;
 use fg_data::library::Library;
@@ -98,7 +98,15 @@ async fn the_index_opens_every_company_quickly_and_with_the_same_numbers() {
 
     for id in &companies {
         let start = Instant::now();
-        let statement = index.statement(&device.rules, id, Statement::Income).await;
+        let statement = index
+            .statement(
+                &device.rules,
+                id,
+                Statement::Income,
+                Periods::Quarters,
+                None,
+            )
+            .await;
         let first = start.elapsed();
         statement.expect("a statement");
         println!("{id}: first time {} ms", first.as_millis());
@@ -114,7 +122,13 @@ async fn the_index_opens_every_company_quickly_and_with_the_same_numbers() {
             .await
             .expect("an index");
         index
-            .statement(&device.rules, id, Statement::Income)
+            .statement(
+                &device.rules,
+                id,
+                Statement::Income,
+                Periods::Quarters,
+                None,
+            )
             .await
             .expect("a statement");
         let opening = start.elapsed();
@@ -122,7 +136,7 @@ async fn the_index_opens_every_company_quickly_and_with_the_same_numbers() {
         let last = expected.columns.last().expect("a period");
         let start = Instant::now();
         index
-            .figure(&device.rules, id, last.year, last.span, "revenue")
+            .figure(&device.rules, id, last.year, last.span, "revenue", None)
             .await
             .expect("a figure");
         println!(
@@ -132,9 +146,13 @@ async fn the_index_opens_every_company_quickly_and_with_the_same_numbers() {
         );
         assert!(opening < OPENING, "{id} opens in {opening:?}");
 
-        for statement in Statement::ALL {
+        let kinds = [Periods::Quarters, Periods::Years, Periods::LastTwelveMonths];
+        for (statement, kind) in Statement::ALL
+            .into_iter()
+            .flat_map(|statement| kinds.map(|kind| (statement, kind)))
+        {
             let shown = index
-                .statement(&device.rules, id, statement)
+                .statement(&device.rules, id, statement, kind, None)
                 .await
                 .expect("a statement");
             let of_statement: Vec<usize> = (0..measures.len())
@@ -145,6 +163,7 @@ async fn the_index_opens_every_company_quickly_and_with_the_same_numbers() {
                 let cells = expected
                     .columns
                     .iter()
+                    .filter(|column| kind.has(column.span))
                     .map(|column| Shown::from(&column.figures[place]));
                 assert!(row.cells.iter().cloned().eq(cells), "{id} {}", row.measure);
             }
@@ -152,7 +171,14 @@ async fn the_index_opens_every_company_quickly_and_with_the_same_numbers() {
         for column in &expected.columns {
             for (measure, figure) in measures.iter().zip(&column.figures).step_by(9) {
                 let full = index
-                    .figure(&device.rules, id, column.year, column.span, &measure.id)
+                    .figure(
+                        &device.rules,
+                        id,
+                        column.year,
+                        column.span,
+                        &measure.id,
+                        None,
+                    )
                     .await
                     .expect("a figure");
                 assert_eq!(full.as_ref(), Some(figure), "{id} {}", measure.id);

@@ -1,13 +1,18 @@
 //! Commands that the interface can call. Each one only reads its input and calls a crate.
 
+use std::sync::Arc;
+
 use fg_core::fact::Statement;
+use fg_core::figure::Figure;
 use fg_core::reported::{ReportedStatement, reported_statement};
+use fg_core::standard::{Periods, Span};
 use fg_data::company::{Company, CompanyError, Filing};
+use fg_data::index::{Index, IndexError, StandardStatement, Summary};
 use fg_data::library::Library;
 use fg_data::rows::RowError;
 use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
 use fg_updates::downloads::{CompanyStatus, Downloads};
-use fg_updates::updates::ListState;
+use fg_updates::updates::{ListState, Problem};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State, Url};
@@ -29,6 +34,12 @@ pub enum CommandError {
     /// A data file is missing or damaged.
     #[error("the data cannot be read: {0}")]
     Unreadable(String),
+    /// A file of the company was damaged. It is gone now, so the company can be downloaded again.
+    #[error("a file of {0} was damaged")]
+    Damaged(String),
+    /// The files of a company are still on the device.
+    #[error("the company cannot be removed: {0:?}")]
+    NotRemoved(Problem),
     /// The choices of the user cannot be read or written.
     #[error("the choices cannot be read or stored: {0}")]
     UserData(String),
@@ -53,6 +64,16 @@ impl From<CompanyError> for CommandError {
     fn from(error: CompanyError) -> Self {
         match error {
             CompanyError::Missing(company) => Self::UnknownCompany(company),
+            other => Self::Unreadable(other.to_string()),
+        }
+    }
+}
+
+impl From<IndexError> for CommandError {
+    fn from(error: IndexError) -> Self {
+        match error {
+            IndexError::Company(error) => error.into(),
+            IndexError::Damaged(company) => Self::Damaged(company),
             other => Self::Unreadable(other.to_string()),
         }
     }
@@ -163,10 +184,91 @@ pub async fn cancel_download(
     Ok(())
 }
 
+/// Removes the files of a company from the device. It can be downloaded again.
+#[tauri::command]
+pub async fn remove_company(
+    downloads: State<'_, Downloads>,
+    company: String,
+) -> Result<(), CommandError> {
+    downloads
+        .remove(&company)
+        .await
+        .map_err(CommandError::NotRemoved)
+}
+
 /// Asks the source for a new list. A failure is a part of the answer, because the app goes on.
 #[tauri::command]
 pub async fn refresh_list(downloads: State<'_, Downloads>) -> Result<ListState, CommandError> {
     Ok(downloads.refresh().await)
+}
+
+/// Names the companies that the user opened, with the last one first.
+#[tauri::command]
+pub async fn recent_companies(data: State<'_, UserData>) -> Result<Vec<String>, CommandError> {
+    Ok(data.recent_companies().await?)
+}
+
+/// Remembers that the user opened a company now.
+#[tauri::command]
+pub async fn company_opened(
+    data: State<'_, UserData>,
+    company: String,
+) -> Result<(), CommandError> {
+    Ok(data.company_opened(&company).await?)
+}
+
+/// Returns the last quarter of a company in short, or nothing if it has no periods.
+#[tauri::command]
+pub async fn summary(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    company: String,
+) -> Result<Option<Summary>, CommandError> {
+    let answer = index.summary(&downloads.rules(), &company).await;
+    answered(&downloads, answer).await
+}
+
+/// Returns a statement with the same lines for every company, in one kind of period.
+#[tauri::command]
+pub async fn statement(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    company: String,
+    statement: Statement,
+    periods: Periods,
+) -> Result<StandardStatement, CommandError> {
+    let answer = index
+        .statement(&downloads.rules(), &company, statement, periods, None)
+        .await;
+    answered(&downloads, answer).await
+}
+
+/// Returns a number of a statement with everything that it was calculated from.
+#[tauri::command]
+pub async fn figure(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    company: String,
+    year: i16,
+    span: Span,
+    measure: String,
+) -> Result<Option<Figure>, CommandError> {
+    let answer = index
+        .figure(&downloads.rules(), &company, year, span, &measure, None)
+        .await;
+    answered(&downloads, answer).await
+}
+
+/// Gives an answer of the index to the interface. A damaged file is removed before, so that the row of the
+/// company offers its download again.
+async fn answered<T>(
+    downloads: &Downloads,
+    answer: Result<T, IndexError>,
+) -> Result<T, CommandError> {
+    if let Err(IndexError::Damaged(company)) = &answer {
+        repair(downloads, company).await;
+    }
+    Ok(answer?)
 }
 
 /// Lists the filings of a company, with the newest first.
@@ -243,18 +345,23 @@ fn read_statements(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::fs;
     use std::path::Path;
 
+    use fg_core::calendar::Calendar;
     use fg_core::fact::PlaceKind;
-    use fg_core::figure::Figure;
-    use fg_updates::downloads::Step;
-    use fg_updates::updates::{ListSummary, Problem};
+    use fg_core::standard::Standardizer;
+    use fg_data::rules::Rules;
+    use fg_updates::downloads::{CompanyProfile, Step};
+    use fg_updates::updates::ListSummary;
 
     use super::*;
 
     /// Set it to write the answers again after a wanted change.
     const UPDATE_VARIABLE: &str = "UPDATE_FIXTURES";
+    /// Compression level of the recorded numbers. It is slow, and only a wanted change needs it.
+    const LEVEL: i32 = 19;
 
     fn fixtures() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures")
@@ -302,8 +409,11 @@ mod tests {
     /// The answer has a company in each step. `types.test.ts` reads it with the types of the interface.
     fn companies_in_every_step(library: &Library) -> Vec<CompanyStatus> {
         let ready = library.companies().expect("companies").into_iter();
+        let rules = Rules::built_in().expect("valid rules");
         let status = |id: &str, ready, done, step| CompanyStatus {
             id: id.to_owned(),
+            profile: CompanyProfile::find(&rules, id),
+            used: if ready { 5_300_000 } else { 0 },
             ready,
             size: if ready { 0 } else { 5_300_000 },
             done,
@@ -321,6 +431,106 @@ mod tests {
             .collect()
     }
 
+    /// The numbers of a company as the index gives them, with each figure under its period and measure.
+    #[derive(Serialize)]
+    struct Standard {
+        summary: Option<Summary>,
+        statements: BTreeMap<String, StandardStatement>,
+        figures: BTreeMap<String, BTreeMap<String, Figure>>,
+    }
+
+    /// Reads the statements from the index. The figures come from the files, because asking for thousands of
+    /// them takes minutes. A test of `fg-data` proves that the index has the same ones.
+    async fn standard(library: &Library, rules: &Arc<Rules>, company: &str) -> Standard {
+        let folder = std::env::temp_dir().join(format!("fg-answers-{}", std::process::id()));
+        fs::create_dir_all(&folder).expect("a folder");
+        let index = Index::open(folder.join(company), library.clone())
+            .await
+            .expect("an index");
+        let mut statements = BTreeMap::new();
+        for name in Statement::ALL {
+            for periods in [Periods::Quarters, Periods::Years, Periods::LastTwelveMonths] {
+                let answer = index.statement(rules, company, name, periods, None).await;
+                let kind = serde_json::to_value(periods).expect("JSON");
+                let key = format!("{}-{}", name.name(), kind.as_str().expect("a name"));
+                statements.insert(key, answer.expect("a statement"));
+            }
+        }
+        let summary = index.summary(rules, company).await.expect("a summary");
+        index.close().await;
+        fs::remove_dir_all(&folder).expect("the folder is removed");
+        Standard {
+            summary,
+            statements,
+            figures: figures(library, rules, company),
+        }
+    }
+
+    fn figures(
+        library: &Library,
+        rules: &Rules,
+        company: &str,
+    ) -> BTreeMap<String, BTreeMap<String, Figure>> {
+        let known = CompanyProfile::find(rules, company).expect("a known company");
+        let read = |company: &Company| {
+            (
+                company.facts().expect("facts"),
+                company.lines().expect("lines"),
+            )
+        };
+        let (facts, lines) = library.read(company, read).expect("the company");
+        let calendar = Calendar {
+            year_end_month: known.fiscal_year_end_month,
+        };
+        let measures = &rules.measures;
+        Standardizer::new(measures, &rules.splits, company, calendar, &facts, &lines)
+            .known_at(None)
+            .columns
+            .into_iter()
+            .map(|column| {
+                let ids = measures.measures.iter().map(|measure| measure.id.clone());
+                let period = format!("{}-{}", column.year, span_name(column.span));
+                (period, ids.zip(column.figures).collect())
+            })
+            .collect()
+    }
+
+    /// `fixtures.ts` makes the same names.
+    fn span_name(span: Span) -> String {
+        match span {
+            Span::Quarter(quarter) => format!("quarter-{quarter}"),
+            Span::LastTwelveMonths(quarter) => format!("last_twelve_months-{quarter}"),
+            Span::Year => "year".to_owned(),
+        }
+    }
+
+    fn is_updating() -> bool {
+        std::env::var_os(UPDATE_VARIABLE).is_some()
+    }
+
+    /// These answers are large and say the same words many times, so they are compressed.
+    #[test]
+    fn the_recorded_numbers_are_current() {
+        let library = library();
+        let rules = Arc::new(Rules::built_in().expect("valid rules"));
+        for company in library.companies().expect("companies") {
+            let answer = standard(&library, &rules, &company);
+            let answer = tauri::async_runtime::block_on(answer);
+            let answer = serde_json::to_vec(&answer).expect("JSON");
+            let path = fixtures().join(format!("answers/{company}/standard.json.zst"));
+            if is_updating() {
+                let small = zstd::encode_all(answer.as_slice(), LEVEL).expect("compressed");
+                fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+                fs::write(&path, small).expect("the answer is written");
+            }
+            let recorded = fs::File::open(&path).expect("a recorded answer");
+            assert!(
+                zstd::decode_all(recorded).expect("a compressed answer") == answer,
+                "The numbers of {company} changed. Set {UPDATE_VARIABLE}=1 to record them again."
+            );
+        }
+    }
+
     /// The interface is tested with these answers, so they must be what the commands return.
     #[test]
     fn the_recorded_answers_are_current() {
@@ -330,12 +540,15 @@ mod tests {
                 "companies".to_owned(),
                 serde_json::to_string(&companies_in_every_step(&library)),
             ),
-            (
-                "aapl/filings".to_owned(),
-                serde_json::to_string(&read_filings(&library, "aapl").expect("filings")),
-            ),
             ("list".to_owned(), serde_json::to_string(&good_list())),
         ];
+        for company in library.companies().expect("companies") {
+            let filings = read_filings(&library, &company).expect("filings");
+            answers.push((
+                format!("{company}/filings"),
+                serde_json::to_string(&filings),
+            ));
+        }
         for statement in Statement::ALL {
             let shown = read_statements(&library, "aapl", statement).expect("a statement");
             answers.push((
@@ -346,7 +559,7 @@ mod tests {
         for (name, answer) in answers {
             let path = fixtures().join("answers").join(format!("{name}.json"));
             let answer = answer.expect("JSON") + "\n";
-            if std::env::var_os(UPDATE_VARIABLE).is_some() {
+            if is_updating() {
                 fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
                 fs::write(&path, &answer).expect("the answer is written");
             }

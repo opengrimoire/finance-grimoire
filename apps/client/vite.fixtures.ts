@@ -1,13 +1,23 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { zstdDecompressSync } from "node:zlib";
 import type { Connect, Plugin } from "vite";
 import tauri from "./src-tauri/tauri.conf.json" with { type: "json" };
 
 const ROUTE = "/filing/";
-const PAGE = /^aapl\/([\d-]{20}\/[\w-][\w.-]*)$/u;
+const PAGE = /^([a-z][a-z0-9-]*)\/([\d-]{20}\/[\w-][\w.-]*)$/u;
+/** Must match `NUMBERS` in `src/lib/backend/fixtures.ts`. */
+const NUMBERS_ROUTE = "/numbers/";
+const COMPANY = /^[a-z][a-z0-9-]*$/u;
+const fixtures = new URL("fixtures/", import.meta.url);
 const POLICY = "Content-Security-Policy";
-const pages = readArchive(readFileSync(new URL("fixtures/companies/aapl/aapl-1-pages.tar", import.meta.url)));
+/** The pages of each recorded company, by its identifier. */
+const pages = new Map(
+  readdirSync(new URL("companies/", fixtures)).map((company) => {
+    const archive = readFileSync(new URL(`companies/${company}/${company}-1-pages.tar`, fixtures));
+    return [company, readArchive(archive)];
+  }),
+);
 const style = fileURLToPath(new URL("../../crates/fg-data/src/viewer_style.css", import.meta.url));
 const filingPolicy = readFileSync(new URL("src-tauri/filing-policy.txt", import.meta.url), "utf8").trim();
 
@@ -36,8 +46,8 @@ function readArchive(archive: Buffer): ReadonlyMap<string, Buffer> {
 }
 
 const servePage: Connect.NextHandleFunction = (request, response) => {
-  const [, name] = PAGE.exec((request.url ?? "").slice(1)) ?? [];
-  const file = pages.get(`${name ?? ""}.zst`);
+  const [, company = "", name = ""] = PAGE.exec((request.url ?? "").slice(1)) ?? [];
+  const file = pages.get(company)?.get(`${name}.zst`);
   response.setHeader(POLICY, filingPolicy);
   if (file === undefined) {
     response.statusCode = 404;
@@ -49,17 +59,32 @@ const servePage: Connect.NextHandleFunction = (request, response) => {
   response.end(page.replace("</head>", () => `<style>${readFileSync(style, "utf8")}</style></head>`));
 };
 
-/** Serves the pages of the recorded filings as `src-tauri/src/filing_pages.rs` does in the app. */
-export function fixturePages(): Plugin {
+/** Serves the recorded numbers of a company. They are compressed, because they are large. */
+const serveNumbers: Connect.NextHandleFunction = (request, response) => {
+  const company = (request.url ?? "").slice(1);
+  const file = new URL(`answers/${company}/standard.json.zst`, fixtures);
+  if (!COMPANY.test(company) || !existsSync(file)) {
+    response.statusCode = 404;
+    response.end();
+    return;
+  }
+  response.setHeader("Content-Type", "application/json");
+  response.end(zstdDecompressSync(readFileSync(file)));
+};
+
+/** Serves the recorded numbers, and the pages of the filings as `src-tauri/src/filing_pages.rs` does. */
+export function fixtureFiles(): Plugin {
   return {
-    name: "fixture-pages",
+    name: "fixture-files",
     apply: (_, { mode }) => mode === "fixtures",
     configureServer(server) {
       server.middlewares.use(ROUTE, servePage);
+      server.middlewares.use(NUMBERS_ROUTE, serveNumbers);
     },
     // The browser tests use this server, so a style or a script that the app would block fails there too.
     configurePreviewServer(server) {
       server.middlewares.use(ROUTE, servePage);
+      server.middlewares.use(NUMBERS_ROUTE, serveNumbers);
       server.middlewares.use((_, response, next) => {
         response.setHeader(POLICY, windowPolicy);
         next();

@@ -64,17 +64,67 @@ pub enum Step {
     },
 }
 
+/// What a person knows a company by. It comes from the rules, so it is there before a download.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CompanyProfile {
+    /// Name that people know.
+    pub name: String,
+    /// Symbols of its shares at the exchange.
+    pub tickers: Vec<String>,
+    /// Stock exchange.
+    pub exchange: String,
+    /// Month near whose end the fiscal year ends, from 1 to 12.
+    pub fiscal_year_end_month: i8,
+    /// What it does.
+    pub industry: IndustryName,
+}
+
+/// An industry in each language of the interface.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct IndustryName {
+    /// In English.
+    pub en: String,
+    /// In Spanish.
+    pub es: String,
+}
+
+impl CompanyProfile {
+    /// Takes the profile from the rules, or nothing if they do not have the company.
+    #[must_use]
+    pub fn find(rules: &Rules, id: &str) -> Option<Self> {
+        let known = rules.companies.companies.iter().find(|one| one.id == id)?;
+        Some(Self {
+            name: known.name.clone(),
+            tickers: known
+                .shares
+                .iter()
+                .filter_map(|share| share.ticker.clone())
+                .collect(),
+            exchange: known.exchange.clone(),
+            fiscal_year_end_month: known.fiscal_year_end_month,
+            industry: IndustryName {
+                en: known.industry.en.clone(),
+                es: known.industry.es.clone(),
+            },
+        })
+    }
+}
+
 /// A company of the list or of the device.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CompanyStatus {
     /// Its short name.
     pub id: String,
+    /// What people know it by. An app with older rules can miss it.
+    pub profile: Option<CompanyProfile>,
     /// It can be opened.
     pub ready: bool,
     /// Bytes of the files that a download brings. It is zero when the device has everything.
     pub size: u64,
     /// Bytes of them that are already here.
     pub done: u64,
+    /// Bytes of the installed files.
+    pub used: u64,
     /// What happens now.
     pub step: Step,
 }
@@ -565,6 +615,7 @@ impl Downloads {
     fn look(&self) {
         let _looking = lock(&self.0.looking);
         let list = self.0.updates.list();
+        let rules = self.rules();
         let mut companies = Vec::new();
         for id in self.names(list.as_deref()) {
             let batches = list
@@ -575,6 +626,8 @@ impl Downloads {
             // An empty folder is not a company.
             if stock.ready || batches.is_some() || step != Step::Idle {
                 companies.push(CompanyStatus {
+                    profile: CompanyProfile::find(&rules, &id),
+                    used: stock.used,
                     ready: stock.ready,
                     size: stock.size(),
                     done: stock.done(),

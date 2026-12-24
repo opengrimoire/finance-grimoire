@@ -1,6 +1,6 @@
-<script lang="ts">
+<script lang="ts" generics="F extends Showable">
   import { tick } from "svelte";
-  import type { Figure } from "$lib/backend";
+  import type { Showable } from "$lib/backend";
   import Amount from "$lib/figure/Amount.svelte";
   import { rowStyle } from "$lib/format/format";
   import { words } from "$lib/texts/index.svelte";
@@ -13,15 +13,15 @@
     label: string;
     /** Oldest period first. The table opens at the newest one. */
     columns: readonly Column[];
-    rows: readonly Row[];
+    rows: readonly Row<F>[];
     /** Power of ten that money and shares are divided by. */
     scale: number;
     /** The number that is being checked. */
     marked?: Cell | undefined;
     /** The user wants to check a number, or to know why there is none. */
-    oncheck: (cell: Cell, figure: Figure) => void;
+    oncheck: (cell: Cell, figure: F) => void;
     /** The keyboard moved to another number. */
-    onmove?: ((cell: Cell, figure: Figure) => void) | undefined;
+    onmove?: ((cell: Cell, figure: F) => void) | undefined;
   }
 
   const { label, columns, rows, scale, marked, oncheck, onmove }: Props = $props();
@@ -79,7 +79,7 @@
     return cell && row !== undefined ? { row, column: cell.cellIndex } : undefined;
   }
 
-  function numberAt({ row, column }: Position): { cell: Cell; figure: Figure } | undefined {
+  function numberAt({ row, column }: Position): { cell: Cell; figure: F } | undefined {
     const [line, period] = [rows[row], columns[column - 1]];
     const figure = line?.figures[column - 1];
     return line && period && figure ? { cell: { row: line.key, column: period.key }, figure } : undefined;

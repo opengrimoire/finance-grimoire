@@ -38,6 +38,8 @@ pub struct Stock {
     pub current: bool,
     /// The user asked for the company, and it is not complete.
     pub wanted: bool,
+    /// Bytes of the installed files.
+    pub used: u64,
     /// Files of the list that do not belong to the open company.
     pub pending: Vec<Pending>,
 }
@@ -108,6 +110,11 @@ impl<'a> Shelf<'a> {
             .collect();
         Stock {
             ready,
+            used: own
+                .iter()
+                .flat_map(|batch| &batch.files)
+                .filter_map(|file| self.length(&file.name))
+                .sum(),
             current: ready && own == batches,
             wanted: self.folder.join(WANTED).exists(),
             pending,

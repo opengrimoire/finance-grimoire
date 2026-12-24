@@ -2,12 +2,15 @@
 
 use std::io;
 
+use fg_core::calculate::change;
 use fg_core::calendar::Calendar;
 use fg_core::figure::{Figure, Shown};
-use fg_core::standard::{Column, Standardized, Standardizer};
+use fg_core::standard::{Column, Periods, Standardized, Standardizer};
+use jiff::civil::Date;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use super::cell::CellRow;
+use super::read::{Heading, Summary};
 use super::{INDEX_VERSION, IndexError, damaged};
 use crate::batch::FileKind;
 use crate::company::{Company, CompanyError};
@@ -17,7 +20,7 @@ use crate::rules::Rules;
 
 /// Level of zstd. A higher one takes much longer and saves little.
 const COMPRESSION: i32 = 3;
-/// Rows of one statement of SQL. SQLite accepts 32,766 values, and a cell has nine.
+/// Rows of one statement of SQL. SQLite accepts 32,766 values, and a cell has ten.
 const ROWS_AT_ONCE: usize = 2_000;
 
 /// Says what the rows of a company are made from. Other files, rules or code give another text.
@@ -32,19 +35,27 @@ pub fn origin(company: &Company, rules: &Rules) -> String {
     sha256(format!("{INDEX_VERSION} {app} {} {}", rules.hash, files.join(" ")).as_bytes())
 }
 
+/// Measure that the list of companies shows.
+const REVENUE: &str = "revenue";
+
 /// The standardized statements of a company, ready to be stored.
 #[derive(Debug)]
 pub struct Content {
     /// What they are made from.
     pub origin: String,
-    measures: Vec<String>,
-    result: Standardized,
-    figures: Vec<Vec<u8>>,
+    pub measures: Vec<String>,
+    pub columns: Vec<Column>,
 }
 
 impl Content {
-    /// Reads the files of a company and applies the rules. It takes up to a second.
-    pub fn calculate(library: &Library, rules: &Rules, id: &str) -> Result<Self, IndexError> {
+    /// Reads the files of a company and applies the rules. It takes up to a second. With a day, it uses only
+    /// what was public then.
+    pub fn calculate(
+        library: &Library,
+        rules: &Rules,
+        id: &str,
+        day: Option<Date>,
+    ) -> Result<Self, IndexError> {
         let calendar = rules
             .companies
             .companies
@@ -62,44 +73,85 @@ impl Content {
             }
             Ok((origin(company, rules), company.facts()?, company.lines()?))
         })??;
-        let result =
+        let Standardized { columns } =
             Standardizer::new(&rules.measures, &rules.splits, id, calendar, &facts, &lines)
-                .known_at(None);
-        let figures = result
-            .columns
-            .iter()
-            .map(|column| pack(&column.figures))
-            .collect::<io::Result<_>>()
-            .map_err(CompanyError::File)?;
+                .known_at(day);
         let measures = rules.measures.measures.iter();
         Ok(Self {
             origin,
             measures: measures.map(|measure| measure.id.clone()).collect(),
-            result,
-            figures,
+            columns,
         })
     }
 
+    /// Returns what the list of companies shows: the newest quarter, and the revenue of the newest 12 months
+    /// with its change in a year.
+    pub fn summary(&self) -> Option<Summary> {
+        let of = |periods: Periods| {
+            self.columns
+                .iter()
+                .rev()
+                .find(move |one| periods.has(one.span))
+        };
+        let place = self.measures.iter().position(|id| id == REVENUE)?;
+        let year = of(Periods::LastTwelveMonths)?;
+        let before = self
+            .columns
+            .iter()
+            .find(|one| (one.year, one.span) == (year.year - 1, year.span));
+        let revenue = year.figures[place].clone();
+        Some(Summary {
+            last: Heading::of(of(Periods::Quarters)?),
+            change: before.map(|before| change(revenue.clone(), before.figures[place].clone())),
+            revenue,
+        })
+    }
+
+    /// Compresses the figures of each period, as the index stores them. It takes a part of a second.
+    pub fn pack(&self) -> io::Result<Vec<Vec<u8>>> {
+        self.columns
+            .iter()
+            .map(|column| {
+                let text = serde_json::to_vec(&column.figures)?;
+                zstd::encode_all(text.as_slice(), COMPRESSION)
+            })
+            .collect()
+    }
+
     /// Replaces the rows of the company in one step.
-    pub async fn store(&self, pool: &SqlitePool, company: &str) -> sqlx::Result<()> {
+    pub async fn store(
+        &self,
+        pool: &SqlitePool,
+        company: &str,
+        figures: &[Vec<u8>],
+    ) -> sqlx::Result<()> {
+        let summary = self
+            .summary()
+            .map(|summary| serde_json::to_string(&summary));
+        let summary = summary.transpose().map_err(damaged)?;
         let mut transaction = pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query("DELETE FROM companies WHERE id = ?1")
             .bind(company)
             .execute(&mut *transaction)
             .await?;
-        sqlx::query("INSERT INTO companies (id, origin) VALUES (?1, ?2)")
+        sqlx::query("INSERT INTO companies (id, origin, summary) VALUES (?1, ?2, ?3)")
             .bind(company)
             .bind(&self.origin)
+            .bind(summary)
             .execute(&mut *transaction)
             .await?;
-        for mut insert in self.inserts(company)? {
+        for mut insert in self.inserts(company, figures)? {
             insert.build().execute(&mut *transaction).await?;
         }
         transaction.commit().await
     }
 
-    fn inserts(&self, company: &str) -> sqlx::Result<Vec<QueryBuilder<Sqlite>>> {
-        let columns: Vec<(i64, &Column)> = (0..).zip(&self.result.columns).collect();
+    fn inserts(
+        &self,
+        company: &str,
+        figures: &[Vec<u8>],
+    ) -> sqlx::Result<Vec<QueryBuilder<Sqlite>>> {
+        let columns: Vec<(i64, &Column)> = (0..).zip(&self.columns).collect();
         let mut inserts = Vec::new();
 
         let spans = columns
@@ -132,7 +184,7 @@ impl Content {
         cells.sort_by(|a, b| (&a.measure, a.position).cmp(&(&b.measure, b.position)));
         inserts.extend(rows_of(
             "INSERT INTO cells \
-             (company, measure, position, state, reason, value, scale, long_value, unit) ",
+             (company, measure, position, state, reason, value, scale, long_value, unit, restated) ",
             &cells,
             |mut row, cell| {
                 row.push_bind(company.to_owned())
@@ -143,11 +195,12 @@ impl Content {
                     .push_bind(cell.number.value)
                     .push_bind(cell.number.scale)
                     .push_bind(cell.number.long_value.clone())
-                    .push_bind(cell.unit.clone());
+                    .push_bind(cell.unit.clone())
+                    .push_bind(cell.restated);
             },
         ));
 
-        let figures: Vec<_> = (0_i64..).zip(&self.figures).collect();
+        let figures: Vec<_> = (0_i64..).zip(figures).collect();
         inserts.extend(rows_of(
             "INSERT INTO figures (company, position, content) ",
             &figures,
@@ -158,22 +211,6 @@ impl Content {
             },
         ));
 
-        let assumptions: Vec<_> = self.result.assumptions.iter().collect();
-        inserts.extend(rows_of(
-            "INSERT INTO assumptions \
-             (company, measure, year, quarter, twelve_months, one, other) ",
-            &assumptions,
-            |mut row, assumption| {
-                let [one, other] = assumption.filings.clone();
-                row.push_bind(company.to_owned())
-                    .push_bind(self.measures[assumption.measure].clone())
-                    .push_bind(assumption.year)
-                    .push_bind(assumption.quarter)
-                    .push_bind(assumption.twelve_months)
-                    .push_bind(one)
-                    .push_bind(other);
-            },
-        ));
         Ok(inserts)
     }
 }
@@ -191,10 +228,6 @@ fn rows_of<T>(
             insert
         })
         .collect()
-}
-
-fn pack(figures: &[Figure]) -> io::Result<Vec<u8>> {
-    zstd::encode_all(serde_json::to_vec(figures)?.as_slice(), COMPRESSION)
 }
 
 /// Reads the figures of one period again.

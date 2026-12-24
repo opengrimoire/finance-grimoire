@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { zstdDecompressSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { pageAddress } from "./backend";
 import { fixtureBackend } from "./fixtures";
-import { ANSWERS, type CompanyStatus, type Figure, STATEMENTS } from "./types";
+import { ANSWERS, type CompanyStatus, type Figure, PERIODS, STATEMENTS } from "./types";
 
 const place = {
   kind: "inline",
@@ -9,6 +11,16 @@ const place = {
   document: "a.htm",
   anchor: "f-1",
 } as const;
+
+/** Reads the recorded numbers of a company as the server of the fixtures does. */
+function recorded(company: string): {
+  summary: unknown;
+  statements: Record<string, unknown>;
+  figures: Record<string, Record<string, unknown>>;
+} {
+  const file = readFileSync(`fixtures/answers/${company}/standard.json.zst`);
+  return JSON.parse(zstdDecompressSync(file).toString("utf8")) as ReturnType<typeof recorded>;
+}
 
 describe("answers of the core", () => {
   it("have the shape that the interface expects", async () => {
@@ -30,10 +42,39 @@ describe("answers of the core", () => {
     const companies = await new Promise<readonly CompanyStatus[]>((resolve) => {
       void fixtureBackend.followCompanies(resolve);
     });
-    expect(companies.filter(({ ready }) => ready).map(({ id }) => id)).toEqual(["aapl"]);
+    expect(companies.filter(({ ready }) => ready).map(({ id }) => id)).toEqual(["aapl", "ba", "nflx"]);
     expect(new Set(companies.map(({ step }) => step.name))).toEqual(
       new Set(["idle", "waiting", "downloading", "failed"]),
     );
+  });
+
+  it("have readable numbers for every recorded company", () => {
+    const states = new Set<string>();
+    const notes = new Set<string>();
+    let restated = 0;
+    const visit = (figure: Figure): void => {
+      states.add(figure.state);
+      if (figure.state !== "reported" && figure.state !== "calculated") return;
+      for (const { name } of figure.notes) notes.add(name);
+      restated += figure.versions.length;
+      if (figure.state === "calculated") figure.inputs.forEach(visit);
+    };
+    for (const company of ["aapl", "ba", "nflx"]) {
+      const { summary, statements, figures } = recorded(company);
+      expect(ANSWERS.summary(summary, "summary")).not.toBeNull();
+      const tables = Object.entries(statements).map(([name, table]) => ANSWERS.statement(table, name));
+      expect(tables).toHaveLength(STATEMENTS.length * PERIODS.length);
+      for (const { columns, rows } of tables)
+        for (const { cells } of rows) expect(cells).toHaveLength(columns.length);
+      for (const [period, measures] of Object.entries(figures))
+        for (const [measure, figure] of Object.entries(measures)) {
+          const read = ANSWERS.figure(figure, `${period} ${measure}`);
+          if (read) visit(read);
+        }
+    }
+    expect([...states].sort()).toEqual(["calculated", "given", "missing", "not_applicable", "reported"]);
+    expect(notes).toContain("without_line");
+    expect(restated).toBeGreaterThan(0);
   });
 
   it("are refused when a field is unknown, missing or of another type", () => {
@@ -77,6 +118,13 @@ describe("answers of the core", () => {
         { state: "meaningless", period, reason: "negative_base" },
         { state: "not_applicable", period, reason: "no_such_item" },
       ],
+      notes: [
+        { name: "unproven", filings: ["b", "a"] },
+        { name: "without_line", periods: [period] },
+        { name: "left_out", measures: ["leases"] },
+        { name: "quarters_differ" },
+      ],
+      versions: [{ state: "missing", period, reason: "incomplete" }],
     };
     const statement = (figure: unknown): unknown => [
       {

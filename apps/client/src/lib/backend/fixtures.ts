@@ -1,6 +1,7 @@
 import { type Backend, pageAddress } from "./backend";
+import { CoreError } from "./errors";
 import type { Schema } from "./schema";
-import { ANSWERS, type CompanyStatus, type Preferences } from "./types";
+import { ANSWERS, type CompanyStatus, type Preferences, type Span } from "./types";
 
 /** Where the choices of a test stay when the page loads again. */
 const CHOICES = "choices";
@@ -10,6 +11,13 @@ const OPENED = "opened";
 const LIST = "list";
 /** Where a test puts the companies that it wants. An event with this name on the window shows them. */
 const COMPANIES = "companies";
+/** Where the companies stay that a test opened. */
+const RECENT = "recent";
+/** Must match the route in `vite.fixtures.ts`. */
+const NUMBERS = "/numbers/";
+
+/** Bytes to download again after a company was removed. */
+const REMOVED_SIZE = 5_300_000;
 
 const FIRST_START: Preferences = { theme: "system", language: null, panel_share: null, kept: true };
 
@@ -40,6 +48,36 @@ async function change(id: string, to: Partial<CompanyStatus>): Promise<void> {
   dispatchEvent(new Event(COMPANIES));
 }
 
+function recent(): readonly string[] {
+  const stored = localStorage.getItem(RECENT);
+  return stored === null ? [] : ANSWERS.recent_companies(JSON.parse(stored), RECENT);
+}
+
+/** The recorded numbers of the companies that a test asked for. */
+const numbers = new Map<string, Promise<unknown>>();
+
+/** Finds a recorded answer by its names. The numbers of a company are one large file. */
+async function find(company: string, ...names: readonly string[]): Promise<unknown> {
+  const { ready } = (await companies()).find(({ id }) => id === company) ?? { ready: false };
+  if (!ready) throw new CoreError("unknown_company", company);
+  let file = numbers.get(company);
+  if (file === undefined) {
+    file = fetch(NUMBERS + company).then((answer): Promise<unknown> => {
+      if (!answer.ok) throw new Error(`There are no recorded numbers of ${company}`);
+      return answer.json();
+    });
+    numbers.set(company, file);
+  }
+  return names.reduce<unknown>(
+    (part, name) => (typeof part === "object" && part !== null ? Reflect.get(part, name) : undefined),
+    await file,
+  );
+}
+
+/** `span_name` in `src-tauri/src/commands.rs` makes the same names. */
+const nameOf = (span: Span): string =>
+  span.kind === "year" ? span.kind : `${span.kind}-${String(span.quarter)}`;
+
 /** Answers that the core gave before. They serve tests and screenshots, and are never in a release. */
 export const fixtureBackend: Backend = {
   refreshList: () => {
@@ -54,6 +92,21 @@ export const fixtureBackend: Backend = {
   },
   startDownload: (company) => change(company, { step: { name: "waiting" } }),
   cancelDownload: (company) => change(company, { step: { name: "idle" }, done: 0 }),
+  removeCompany: (company) =>
+    change(company, { ready: false, size: REMOVED_SIZE, done: 0, used: 0, step: { name: "idle" } }),
+  recentCompanies: () => Promise.resolve(recent()),
+  companyOpened: (company) => {
+    const others = recent().filter((id) => id !== company);
+    localStorage.setItem(RECENT, JSON.stringify([company, ...others]));
+    return Promise.resolve();
+  },
+  summary: async (company) => ANSWERS.summary(await find(company, "summary"), "summary"),
+  statement: async (company, statement, periods) =>
+    ANSWERS.statement(await find(company, "statements", `${statement}-${periods}`), statement),
+  figure: async (company, { year, span, measure }) => {
+    const found = await find(company, "figures", `${String(year)}-${nameOf(span)}`, measure);
+    return ANSWERS.figure(found ?? null, measure);
+  },
   filings: (company) => read(`${company}/filings`, ANSWERS.filings),
   reportedStatements: (company, statement) => read(`${company}/${statement}`, ANSWERS.reported_statements),
   pageAddress: (company, place) => pageAddress("/filing/", company, place),

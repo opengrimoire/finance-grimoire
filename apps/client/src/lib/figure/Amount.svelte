@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { Figure } from "$lib/backend";
+  import type { Showable } from "$lib/backend";
   import type { Style } from "$lib/format/format";
   import { words } from "$lib/texts/index.svelte";
 
   interface Props {
-    /** A number always comes with its source or its reason, so a bare number cannot be shown. */
-    figure: Figure;
+    /** A number always comes with its source, the way to it, or the reason why it is missing, so a bare number cannot be shown. */
+    figure: Showable;
     style: Style;
   }
 

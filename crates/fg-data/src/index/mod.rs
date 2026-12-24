@@ -15,7 +15,8 @@ use std::sync::Arc;
 
 use fg_core::fact::Statement;
 use fg_core::figure::Figure;
-use fg_core::standard::Span;
+use fg_core::standard::{Periods, Span};
+use jiff::civil::Date;
 use sqlx::sqlite::{
     SqliteAutoVacuum, SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions,
     SqliteSynchronous,
@@ -28,13 +29,13 @@ use crate::library::Library;
 use crate::rows::RowError;
 use crate::rules::Rules;
 use content::{Content, origin};
-use read::{Figures, Presence, Question, Rows};
+use read::{Figures, InShort, Presence, Question, Rows};
 
-pub use read::{AssumedBasis, Heading, MeasureRow, StandardStatement};
+pub use read::{Heading, MeasureRow, StandardStatement, Summary};
 
 /// Changes with the tables and with every change of the code that gives other numbers for the same files.
 /// `tests/periods.rs` compares it with a hash of the numbers.
-pub const INDEX_VERSION: u32 = 1;
+pub const INDEX_VERSION: u32 = 2;
 const SCHEMA: &str = include_str!("schema.sql");
 /// Files that SQLite keeps next to a database.
 const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];
@@ -110,7 +111,8 @@ impl Index {
         })
     }
 
-    /// Returns a standardized statement of a company with everything that is public now.
+    /// Returns the periods of one kind of a standardized statement. With a day, it has only what was public
+    /// then, and it takes up to a second, because the index has only the numbers of now.
     ///
     /// # Errors
     ///
@@ -120,6 +122,8 @@ impl Index {
         rules: &Arc<Rules>,
         company: &str,
         statement: Statement,
+        periods: Periods,
+        known_at: Option<Date>,
     ) -> Result<StandardStatement, IndexError> {
         let measures = rules
             .measures
@@ -128,11 +132,12 @@ impl Index {
             .filter(|measure| measure.statement == statement)
             .map(|measure| measure.id.clone())
             .collect();
-        self.ask(rules, company, &Rows(measures)).await
+        self.ask_at(rules, company, &Rows(measures, periods), known_at)
+            .await
     }
 
     /// Returns one number of a statement with everything that it was calculated from, or nothing if there is
-    /// no such period or measure.
+    /// no such period or measure. With a day, it is the number that was known then.
     ///
     /// # Errors
     ///
@@ -144,6 +149,7 @@ impl Index {
         year: i16,
         span: Span,
         measure: &str,
+        known_at: Option<Date>,
     ) -> Result<Option<Figure>, IndexError> {
         let Some(place) = rules
             .measures
@@ -153,8 +159,23 @@ impl Index {
         else {
             return Ok(None);
         };
-        let figures = self.ask(rules, company, &Figures(year, span)).await?;
+        let figures = self
+            .ask_at(rules, company, &Figures(year, span), known_at)
+            .await?;
         Ok(figures.and_then(|figures| figures.into_iter().nth(place)))
+    }
+
+    /// Returns what the list of companies shows of one company, or nothing if it has no periods.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn summary(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+    ) -> Result<Option<Summary>, IndexError> {
+        self.ask(rules, company, &InShort).await
     }
 
     /// Calculates every company that is new or out of date, and forgets the ones that are gone. A company
@@ -192,6 +213,23 @@ impl Index {
             .execute(&store.pool)
             .await?;
         Ok(())
+    }
+
+    /// Answers from the index, or from the files for a day in the past.
+    async fn ask_at<Q: Question>(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        question: &Q,
+        known_at: Option<Date>,
+    ) -> Result<Q::Answer, IndexError> {
+        if known_at.is_none() {
+            return self.ask(rules, company, question).await;
+        }
+        let _building = self.building.lock().await;
+        let (library, rules, id) = (self.library.clone(), Arc::clone(rules), company.to_owned());
+        let job = move || Content::calculate(&library, &rules, &id, known_at);
+        Ok(question.pick(&tokio::task::spawn_blocking(job).await??))
     }
 
     /// Asks for rows of a company, and calculates them before when they are not there or out of date.
@@ -235,10 +273,13 @@ impl Index {
             }
             let (library, rules, id) =
                 (self.library.clone(), Arc::clone(rules), company.to_owned());
-            let content =
-                tokio::task::spawn_blocking(move || Content::calculate(&library, &rules, &id))
-                    .await??;
-            content.store(pool, company).await?;
+            let job = move || -> Result<_, IndexError> {
+                let content = Content::calculate(&library, &rules, &id, None)?;
+                let figures = content.pack().map_err(CompanyError::File)?;
+                Ok((content, figures))
+            };
+            let (content, figures) = tokio::task::spawn_blocking(job).await??;
+            content.store(pool, company, &figures).await?;
             wanted = content.origin;
         }
     }

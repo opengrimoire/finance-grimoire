@@ -1,5 +1,6 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { type Backend, pageAddress } from "./backend";
+import { readError } from "./errors";
 import { nothing, type Schema } from "./schema";
 import { ANSWERS } from "./types";
 
@@ -11,7 +12,13 @@ async function ask<T>(
   schema: Schema<T>,
   input?: Readonly<Record<string, unknown>>,
 ): Promise<T> {
-  return schema(await invoke<unknown>(command, input), command);
+  let answer: unknown;
+  try {
+    answer = await invoke<unknown>(command, input);
+  } catch (thrown) {
+    throw readError(thrown);
+  }
+  return schema(answer, command);
 }
 
 /** The core inside the desktop app. */
@@ -25,6 +32,14 @@ export const tauriBackend: Backend = {
   },
   startDownload: (company) => ask("start_download", nothing, { company }),
   cancelDownload: (company) => ask("cancel_download", nothing, { company }),
+  removeCompany: (company) => ask("remove_company", nothing, { company }),
+  recentCompanies: () => ask("recent_companies", ANSWERS.recent_companies),
+  companyOpened: (company) => ask("company_opened", nothing, { company }),
+  summary: (company) => ask("summary", ANSWERS.summary, { company }),
+  statement: (company, statement, periods) =>
+    ask("statement", ANSWERS.statement, { company, statement, periods }),
+  figure: (company, { year, span, measure }) =>
+    ask("figure", ANSWERS.figure, { company, year, span, measure }),
   filings: (company) => ask("filings", ANSWERS.filings, { company }),
   reportedStatements: (company, statement) =>
     ask("reported_statements", ANSWERS.reported_statements, { company, statement }),

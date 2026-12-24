@@ -55,6 +55,7 @@ pub struct CellRow {
     #[sqlx(flatten)]
     pub number: Number,
     pub unit: Option<String>,
+    pub restated: bool,
 }
 
 impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for Number {
@@ -77,16 +78,26 @@ impl CellRow {
             reason: None,
             number: Number::default(),
             unit: None,
+            restated: false,
         };
-        let number = |state: &str, value: Decimal, unit: &str| Self {
+        let number = |state: &str, value: Decimal, unit: &str, restated: bool| Self {
             number: Number::new(value),
             unit: Some(unit.to_owned()),
+            restated,
             ..row(state)
         };
         Ok(match shown {
-            Shown::Reported { value, unit } => number(REPORTED, *value, unit),
-            Shown::Calculated { value, unit } => number(CALCULATED, *value, unit),
-            Shown::Given { value, unit } => number(GIVEN, *value, unit),
+            Shown::Reported {
+                value,
+                unit,
+                restated,
+            } => number(REPORTED, *value, unit, *restated),
+            Shown::Calculated {
+                value,
+                unit,
+                restated,
+            } => number(CALCULATED, *value, unit, *restated),
+            Shown::Given { value, unit } => number(GIVEN, *value, unit, false),
             other => match serde_json::to_value(other).map_err(damaged)? {
                 Value::Object(names) => Self {
                     reason: names
@@ -114,10 +125,12 @@ impl CellRow {
             REPORTED => Shown::Reported {
                 value: self.number.read()?,
                 unit: unit()?,
+                restated: self.restated,
             },
             CALCULATED => Shown::Calculated {
                 value: self.number.read()?,
                 unit: unit()?,
+                restated: self.restated,
             },
             GIVEN => Shown::Given {
                 value: self.number.read()?,
@@ -170,10 +183,12 @@ mod tests {
             cells.push(Shown::Reported {
                 value,
                 unit: unit(),
+                restated: true,
             });
             cells.push(Shown::Calculated {
                 value,
                 unit: unit(),
+                restated: false,
             });
             cells.push(Shown::Given {
                 value,

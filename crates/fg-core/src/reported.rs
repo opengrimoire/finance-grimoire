@@ -7,25 +7,13 @@ use serde::Serialize;
 
 use crate::fact::{Fact, FilingKey, Line, PlaceKind, Statement};
 use crate::figure::{Figure, Missing};
+use crate::labels::{clean, member};
 use crate::period::Period;
 
 /// Endings of tags that only describe how a statement is built. They are not lines of the document.
 const STRUCTURE: [&str; 5] = ["Table", "Axis", "Domain", "Member", "LineItems"];
 /// The taxonomy adds this to the label of a heading that the document does not name.
 const ABSTRACT_LABEL: &str = "[Abstract]";
-/// Words of the unit that a company adds to a label, for example "(in dollars per share)".
-const UNIT_WORDS: [&str; 9] = [
-    "in",
-    "per",
-    "share",
-    "shares",
-    "dollars",
-    "usd",
-    "$",
-    "thousands",
-    "millions",
-];
-
 /// One line of a statement.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ReportedRow {
@@ -87,7 +75,7 @@ pub fn reported_statement(
     });
     let periods = columns(&facts, statement);
     let table = Table {
-        members: members(&lines),
+        members: member_lines(&lines),
         facts,
         periods,
     };
@@ -154,7 +142,8 @@ impl Table<'_> {
 
     /// Finds the number of a line for each period. When a line repeats, as cash does at the start and
     /// at the end of a cash flow statement, all but the last one show the opening balance.
-    fn figures(&self, line: &Line, member: Option<&Line>, repeats: bool) -> Vec<Figure> {
+    fn figures(&self, line: &Line, part: Option<&Line>, repeats: bool) -> Vec<Figure> {
+        let label = clean(&part.unwrap_or(line).label);
         self.periods
             .iter()
             .map(|&period| {
@@ -166,9 +155,9 @@ impl Table<'_> {
                 self.facts
                     .iter()
                     .filter(|fact| fact.tag == line.tag && fact.namespace == line.namespace)
-                    .filter(|fact| is_part(fact, member))
+                    .filter(|fact| is_part(fact, part))
                     .filter(|fact| [Some(period), moment].contains(&Some(Period::of(fact))))
-                    .find_map(|fact| Figure::reported(fact, line.negated))
+                    .find_map(|fact| Figure::reported(fact, line.negated, Some(label.clone())))
                     .unwrap_or(Figure::Missing {
                         period,
                         reason: Missing::NotReported,
@@ -213,7 +202,7 @@ fn columns(facts: &[&Fact], statement: Statement) -> Vec<Period> {
         .collect()
 }
 
-fn members<'a>(lines: &[&'a Line]) -> Vec<&'a Line> {
+fn member_lines<'a>(lines: &[&'a Line]) -> Vec<&'a Line> {
     lines
         .iter()
         .copied()
@@ -235,14 +224,11 @@ fn is_reported(figure: &Figure) -> bool {
 }
 
 /// Tells whether a fact is about one member and nothing narrower, or about the whole company.
-fn is_part(fact: &Fact, member: Option<&Line>) -> bool {
-    let Some(member) = member else {
+fn is_part(fact: &Fact, part: Option<&Line>) -> bool {
+    let Some(line) = part else {
         return fact.dimensions.is_empty();
     };
-    !fact.dimensions.contains('|')
-        && fact.dimensions.split_once('=').is_some_and(|(_, name)| {
-            name.rsplit_once(':').map_or(name, |(_, local)| local) == member.tag
-        })
+    member(&fact.dimensions) == Some(line.tag.as_str())
 }
 
 fn heading(line: &Line) -> ReportedRow {
@@ -252,22 +238,6 @@ fn heading(line: &Line) -> ReportedRow {
         total: false,
         figures: Vec::new(),
     }
-}
-
-/// Removes the unit at the end of a label. The number and the table already show it.
-fn clean(label: &str) -> String {
-    let label = label.trim_end();
-    let text = label
-        .strip_suffix(')')
-        .and_then(|open| open.rsplit_once('('))
-        .filter(|(text, unit)| {
-            !text.trim().is_empty()
-                && unit
-                    .split_whitespace()
-                    .all(|word| UNIT_WORDS.contains(&word.to_lowercase().as_str()))
-        })
-        .map_or(label, |(text, _)| text);
-    text.trim_end().to_owned()
 }
 
 #[cfg(test)]

@@ -20,8 +20,10 @@ async function putCompanies(page: Page, companies: readonly CompanyStatus[]): Pr
 const nvidia = (change: Partial<CompanyStatus> = {}): CompanyStatus => ({
   id: "nvda",
   ready: false,
+  profile: null,
   size: SIZE,
   done: 0,
+  used: 0,
   step: { name: "idle" },
   ...change,
 });

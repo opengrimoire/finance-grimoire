@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Figure } from "$lib/backend";
+import { calculatedExample as calculated, reportedExample, YEAR as period } from "$lib/backend/examples";
 import { en } from "$lib/texts/en";
 import { es } from "$lib/texts/es";
 import { systemLanguage } from "$lib/texts/index.svelte";
@@ -8,32 +9,7 @@ import { Format, lengthOf, rowStyle, scaleOf } from "./format";
 
 const english = new Format("en-US", en);
 const spanish = new Format("es-MX", es);
-const period = { start: "2025-09-28", end: "2026-09-26" };
-
-const calculated = (value: string, unit: string): Figure => ({
-  state: "calculated",
-  value,
-  unit,
-  period,
-  formula: "sum",
-  measure: null,
-  inputs: [],
-});
-
-const source = {
-  filing: { cik: 1, accession: "a", form: "10-K", filed: "2026-01-01" },
-  namespace: "us-gaap",
-  tag: "Revenues",
-  place: { kind: "statement", accession: "a", document: "a.htm", anchor: null },
-} as const;
-const reported = (value: string): Figure => ({
-  state: "reported",
-  value,
-  unit: "USD/shares",
-  period,
-  decimals: 2,
-  source,
-});
+const reported = (value: string): Figure => reportedExample(value, "USD/shares", { decimals: 2 });
 
 describe("a power of ten", () => {
   it("moves the decimal point without rounding", () => {
@@ -169,14 +145,7 @@ describe("a period", () => {
 });
 
 it("a document in thousands is shown in thousands", () => {
-  const figure = (decimals: number | null): Figure => ({
-    state: "reported",
-    value: "1000",
-    unit: "USD",
-    period,
-    decimals,
-    source,
-  });
+  const figure = (decimals: number | null): Figure => reportedExample("1000", "USD", { decimals });
   expect(scaleOf([figure(-3), figure(-3), figure(-6), figure(2)])).toBe(3);
   expect(scaleOf([figure(-6), figure(-8), figure(null)])).toBe(6);
   expect(scaleOf([])).toBe(0);

@@ -2,7 +2,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
-import { fixturePages } from "./vite.fixtures.ts";
+import { fixtureFiles } from "./vite.fixtures.ts";
 
 /** Must match `devUrl` in `src-tauri/tauri.conf.json`. */
 const DEV_PORT = 1430;
@@ -10,7 +10,7 @@ const DEV_PORT = 1430;
 const DEV_PAGES = ["src/dev/parts.html", "src/dev/table.html"];
 
 export default defineConfig(({ mode }) => ({
-  plugins: [tailwindcss(), svelte(), fixturePages()],
+  plugins: [tailwindcss(), svelte(), fixtureFiles()],
   clearScreen: false,
   resolve: { alias: { $lib: fileURLToPath(new URL("./src/lib", import.meta.url)) } },
   server: { port: DEV_PORT, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
