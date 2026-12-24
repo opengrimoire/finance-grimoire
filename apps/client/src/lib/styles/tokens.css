@@ -1,0 +1,118 @@
+/*
+ * Every color, size and shape of the interface. Components use these names and never a value of their own.
+ * The names of Tailwind that we do not want are removed, so a class with one of them has no effect.
+ */
+@theme static {
+  --color-*: initial;
+  --font-*: initial;
+  --font-weight-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
+
+  /* Backgrounds */
+  --color-frame: #edf0eb;
+  --color-surface: #fafbf8;
+  --color-raised: #ffffff;
+  --color-hover: #e9ede6;
+  /* Lines */
+  --color-rule: #cbd2c8;
+  --color-rule-strong: #78837a;
+  /* Text */
+  --color-text: #18211c;
+  --color-text-2: #4c574f;
+  --color-text-3: #626d65;
+  /* Actions */
+  --color-accent: #0f5e6b;
+  --color-on-accent: #ffffff;
+  /* Only the number that is being checked */
+  --color-marker: #ffe173;
+  /* Meaning */
+  --color-positive: #1c6b3c;
+  --color-negative: #a83222;
+  --color-caution: #7a5200;
+  /* Chart series, in this order */
+  --color-series-1: #00809a;
+  --color-series-2: #c2571a;
+  --color-series-3: #6a50b8;
+  --color-series-4: #a07f00;
+  --color-series-5: #c2417a;
+
+  --font-sans: "Source Sans 3", "Segoe UI", "Noto Sans", sans-serif;
+  --font-weight-normal: 400;
+  --font-weight-semibold: 600;
+
+  /* Company name, page title, section, body and note */
+  --text-name: 1.5rem;
+  --text-name--line-height: 1.875rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.625rem;
+  --text-section: 1rem;
+  --text-section--line-height: 1.375rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-note: 0.78125rem;
+  --text-note--line-height: 1rem;
+
+  /* Steps of 4 px: 1, 2, 3, 4, 6, 8 and 12 */
+  --spacing: 0.25rem;
+  --spacing-row: 1.75rem;
+  --spacing-control: 2rem;
+  --container-prose: 68ch;
+
+  --radius-control: 4px;
+  --radius-float: 6px;
+  --shadow-float: 0 4px 16px rgb(24 33 28 / 0.1);
+
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: ease-out;
+  --duration-panel: 160ms;
+}
+
+/* The app sets the attribute on the root element, also when the theme follows the system. */
+:root {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-frame: #0f1311;
+  --color-surface: #161b18;
+  --color-raised: #1e2521;
+  --color-hover: #252d28;
+  --color-rule: #323b35;
+  --color-rule-strong: #748077;
+  --color-text: #e4e9e3;
+  --color-text-2: #aeb8b0;
+  --color-text-3: #8c978f;
+  --color-accent: #76c2ce;
+  --color-on-accent: #0c1a1d;
+  --color-marker: #5e4b0e;
+  --color-positive: #74c291;
+  --color-negative: #ee8f7f;
+  --color-caution: #ddb158;
+  --color-series-1: #0fa3be;
+  --color-series-2: #dc6f2c;
+  --color-series-3: #9079de;
+  --color-series-4: #b0921a;
+  --color-series-5: #db5f92;
+  --shadow-float: 0 4px 16px rgb(0 0 0 / 0.4);
+}
+
+/* A finger needs a larger target than a pointer. */
+@media (pointer: coarse) {
+  :root {
+    --spacing-row: 2.75rem;
+    --spacing-control: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --default-transition-duration: 0ms;
+    --duration-panel: 0ms;
+  }
+}

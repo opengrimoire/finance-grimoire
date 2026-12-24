@@ -1,6 +1,32 @@
 @import "tailwindcss";
+@import "./lib/styles/fonts.css";
+@import "./lib/styles/tokens.css";
 
-/* The default colors of Tailwind do not exist here. Only our tokens do. */
-@theme {
-  --color-*: initial;
+@layer base {
+  html {
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    line-height: var(--text-body--line-height);
+  }
+
+  body {
+    font-size: var(--text-body);
+  }
+
+  /* The keyboard shows where it is. The pointer does not need it. A text field shows its own border. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
 }

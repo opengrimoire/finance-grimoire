@@ -11,6 +11,7 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `tauri`, `tauri-build`, `@tauri-apps/api` | MIT or Apache-2.0 | Desktop shell. The version follows Ganbaru, so both apps get the same fixes. |
 | `svelte` | MIT | Interface |
 | `tailwindcss` | MIT | Layout classes over our own tokens. It leaves only CSS in the app. |
+| `@fontsource-variable/source-sans-3` | OFL-1.1 | The font of the interface, included so that the app never asks the network for it. Its digits have equal width. |
 | `serde`, `serde_json`, `thiserror` | MIT or Apache-2.0 | Typed data files and errors |
 | `parquet` | Apache-2.0 | Reads the shared numbers. Only its `zstd` part is on, without Arrow. |
 | `zstd` | MIT | Reads and writes the compressed pages of filings |
