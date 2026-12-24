@@ -45,6 +45,7 @@ Good data does not replace judgment. The app helps users build and test their ow
 - **Project evaluation:** depreciation and amortization, net present value (NPV), internal rate of return (IRR), profitability index (PI), scenarios and sensitivity analysis.
 - **Econometrics:** macroeconomic series and statistical models that relate them to companies and portfolios.
 - **Chat and plugins:** agents that discuss the user's data and build custom analyses.
+- **Retirement:** projections after fees and inflation, for example for Mexican Afore accounts. This is for later and is not a priority.
 
 ## Product principles
 
@@ -59,12 +60,14 @@ Good data does not replace judgment. The app helps users build and test their ow
 - A signal is the output of a rule that the user chose. Name the rule, and never present its output as a recommendation.
 - Chat regularly reminds users to judge agent answers for themselves.
 - The interface starts in English and Spanish. More languages come later, as in Ganbaru.
+- Every number can be checked at any moment. In one step, the user goes from the number to the exact place in the original filing.
+- The interface has a place for every intended capability from the start. A capability that does not exist yet is visible but disabled, with a short work in progress note.
 
 **Proposed:** the app teaches with quotes from investors and theory. Check each quote in its original source, because many popular quotes are misattributed.
 
 **Proposed rules for correct results:**
 
-- **Traceability:** every number links to its original filing, tag, period and unit. The user can always open the source.
+- **Traceability:** store the filing, tag, period, unit and position in the document for every number. A calculated number shows its formula and links to each input.
 - **Raw first:** keep the original filing unchanged. Normalized data is derived from it and can be rebuilt.
 - **Known at the time:** store the filing date and every restatement. A backtest uses only what was public on each date.
 - **No survivorship bias:** keep delisted companies and past index members. Report every company that an analysis excludes, and why.
@@ -96,18 +99,23 @@ Rules:
 - **Proposed:** keep price providers behind one interface, so that the app does not depend on a single provider.
 - Respect rate limits and access terms. Do not bypass a block, login or captcha.
 - Never turn off TLS verification. The CNBV server omits its intermediate certificate, so supply that certificate and keep the check on.
-- Do not put personal contact details in requests. Where a source requires a contact, use the project contact from configuration.
+- Do not put personal contact details in requests. Where a source requires a contact, such as the SEC, use the project contact from configuration. **Decided:** the contact is `contact@opengrimoire.org`.
 
 ### Mexican filings
 
-**Decided:** the project extracts these filings from the CNBV and shares them with users.
+**Decided:** the project extracts these filings from the CNBV and shares them with users. This includes the numbers and the text that the company wrote.
 
-**Proposed:** share the numeric facts first, each with its source link and the hash of the original file. **Open:** whether to share the original files too, because they also contain text that the company wrote.
+**Proposed:**
+
+- Keep all text that has content. Drop only empty fields and visual formatting. Do not guess which text is useless.
+- Share images as a separate, optional download. In one tested filing of 14.7 MB, images were 73% of the size, and the rest compressed to about 0.4 MB.
+- Show the filing inside the app and highlight the number there. The CNBV page of a filing opens from a plain link, but it only offers a zip file with raw XBRL.
+- Store the CNBV link and the hash of the original file, so that anyone can compare the shared copy with the original.
 
 This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.htm) in force in December 2026, not legal advice:
 
 - **In favor:** the protection of a database does not extend to its data (Ley Federal del Derecho de Autor, article 107). The securities registry is public, and issuers must publish their reports (Ley del Mercado de Valores, articles 70 and 104).
-- **Remaining risk:** whoever makes a non-original database has exclusive use of it for 5 years (Ley Federal del Derecho de Autor, article 108). The project has not found reuse terms for the CNBV portal.
+- **Remaining risk:** whoever makes a non-original database has exclusive use of it for 5 years (Ley Federal del Derecho de Autor, article 108). Text and images can have their own copyright, so they have less legal support than the numbers. The project has not found reuse terms for the CNBV portal.
 
 ## Architecture
 
@@ -163,7 +171,6 @@ Rust has strong linear algebra and optimization crates, but its econometrics cra
 - Which Ganbaru crates to reuse, and whether to share or copy them.
 - How a phone later reaches the user's desktop from anywhere. The project cannot pay for a server, so check the self-hosted relay and VPN options of Ganbaru first.
 - Who builds and signs the shared data, and where the signing key lives.
-- The project contact for sources that require one, such as the SEC.
 
 ## Earlier work
 
