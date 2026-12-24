@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -157,3 +158,16 @@ def test_the_real_report_is_complete() -> None:
     shown = [fact.place.anchor for fact in facts if fact.place.kind is PlaceKind.INLINE]
     assert set(shown) < set(names)
     assert Counter(fact.statement for fact in facts)[Statement.INCOME] == 57
+
+
+def test_an_amendment_with_only_its_cover_has_no_standard() -> None:
+    def report(*namespaces: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            facts=[SimpleNamespace(qname=SimpleNamespace(namespaceURI=uri)) for uri in namespaces]
+        )
+
+    cover = "http://xbrl.sec.gov/dei/2024"
+    assert standard_of(report(cover)) == "none"
+    assert standard_of(report(cover, "http://fasb.org/us-gaap/2024")) == "us-gaap"
+    with pytest.raises(ReportError, match="unknown accounting standard"):
+        standard_of(report(cover, "http://company.com/2024"))

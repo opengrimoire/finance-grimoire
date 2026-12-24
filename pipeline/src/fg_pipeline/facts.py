@@ -30,18 +30,20 @@ def standard_of(report: Any) -> str:
     Returns
     -------
     str
-        `us-gaap` or `ifrs`.
+        `us-gaap`, `ifrs`, or `none` for an amendment that marks only its cover page.
 
     Raises
     ------
     ReportError
-        If the report uses none of them.
+        If the report uses another standard.
     """
     used = {fact.qname.namespaceURI for fact in report.facts}
     if any("/us-gaap/" in namespace for namespace in used):
         return "us-gaap"
     if any("/ifrs" in namespace for namespace in used):
         return "ifrs"
+    if used and all("/dei/" in namespace for namespace in used):
+        return "none"
     raise ReportError("unknown accounting standard")
 
 
