@@ -87,7 +87,7 @@ const servePart: Connect.NextHandleFunction = (request, response) => {
 /** Serves the recorded numbers of a company. */
 const serveNumbers: Connect.NextHandleFunction = (request, response) => {
   const company = (request.url ?? "").slice(1);
-  const answer = readAnswer(company, "standard");
+  const answer = readAnswer(company, "numbers");
   if (answer === undefined) {
     refuse(response);
     return;

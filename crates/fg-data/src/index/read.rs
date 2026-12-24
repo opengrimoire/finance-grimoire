@@ -2,8 +2,10 @@
 
 use std::collections::BTreeMap;
 
+use fg_core::fact::Statement;
 use fg_core::figure::{Figure, Shown};
 use fg_core::period::Period;
+use fg_core::reported::ReportedStatement;
 use fg_core::standard::{Column, Periods, Span};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -138,6 +140,47 @@ impl Question for Figures {
         columns
             .find(|column| (column.year, column.span) == (self.0, self.1))
             .map(|column| column.figures.clone())
+    }
+}
+
+/// Asks for a statement of a filing in the words of the company. Without a filing, it is the newest one that
+/// has the statement.
+pub(super) struct AsReported<'a>(pub Statement, pub Option<&'a str>);
+
+impl Question for AsReported<'_> {
+    type Answer = Option<ReportedStatement>;
+
+    async fn read(
+        &self,
+        connection: &mut SqliteConnection,
+        company: &str,
+    ) -> sqlx::Result<Option<ReportedStatement>> {
+        let content: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT content FROM reported \
+             WHERE company = ?1 AND statement = ?2 AND accession = coalesce(?3, accession) \
+             ORDER BY filed DESC, accession DESC LIMIT 1",
+        )
+        .bind(company)
+        .bind(self.0.name())
+        .bind(self.1)
+        .fetch_optional(connection)
+        .await?;
+        content
+            .map(|content| unpack(&content).map_err(damaged))
+            .transpose()
+    }
+
+    fn pick(&self, content: &Content) -> Option<ReportedStatement> {
+        content
+            .reported
+            .iter()
+            .filter(|(name, _)| *name == self.0)
+            .map(|(_, statement)| statement)
+            .find(|statement| {
+                self.1
+                    .is_none_or(|wanted| statement.filing.accession == wanted)
+            })
+            .cloned()
     }
 }
 

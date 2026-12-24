@@ -89,6 +89,8 @@ The app calculates a company once, when it arrives, and keeps the result in the 
 
 A table shows light cells: the value, the unit and whether filings gave another number. When the user checks a number, the app asks the index for that one figure. It has its source, or its formula with all inputs, down to the numbers of the filings. It also has the other values that filings gave for the same number, and notes that the user needs to judge it. In TypeScript, the component for numbers accepts only a figure, or a light cell with the key that leads to its figure.
 
+The index also has each statement of each filing as the company wrote it: its title, its lines in their order, its periods, and the number of every cell with its place in the filing. The lines come from the list that the company publishes with its filing (`crates/fg-core/src/reported.rs`). A line that the company divides, for example sales by product and service, has one row for each part. A line that the document does not use is left out. Each number also lists the other values that later or earlier filings give for the same line and period in the same statement.
+
 The index has the numbers as they are known today. For another day, `fg-data` calculates the company from its files with only the filings that were public on that day.
 
 The answers of the commands for a few small companies are in `apps/client/fixtures/answers`. The tests and the screenshots of the interface use them. A Rust test checks that they are current, and `UPDATE_FIXTURES=1 cargo test -p finance-grimoire` records them again after a wanted change.

@@ -110,7 +110,15 @@ export const fixtureBackend: Backend = {
     return ANSWERS.figure(found ?? null, measure);
   },
   filings: (company) => read(`${company}/filings`, ANSWERS.filings),
-  reportedStatements: (company, statement) => read(`${company}/${statement}`, ANSWERS.reported_statements),
+  reportedStatement: async (company, statement, accession) => {
+    const filings = await read(`${company}/filings`, ANSWERS.filings);
+    for (const filing of filings) {
+      if (accession !== undefined && filing.accession !== accession) continue;
+      const found = await find(company, "reported", filing.accession, statement);
+      if (found !== undefined) return ANSWERS.reported_statement(found, `${filing.accession} ${statement}`);
+    }
+    return null;
+  },
   pageAddress: async (company, place, language) => {
     const { accession, document, anchor } = place;
     const answer = await fetch(`${PARTS}${company}/${accession}/${document}?${anchor ?? ""}`);

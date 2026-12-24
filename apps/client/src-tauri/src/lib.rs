@@ -92,7 +92,7 @@ pub fn run() -> tauri::Result<()> {
             commands::statement,
             commands::figure,
             commands::filings,
-            commands::reported_statements,
+            commands::reported_statement,
             commands::page_part,
             commands::page_sections,
             commands::preferences,

@@ -161,9 +161,8 @@ def cut(published: Path, company: str, first: date, last: date) -> None:
         row
         for row in pq.read_table(folder / names["facts"], schema=FACT_SCHEMA).to_pylist()
         if row["accession"] in kept
-        and not row["dimensions"]
         and row["value"] is not None
-        and (row["statement"] or row["tag"] in ruled)
+        and (row["statement"] or (row["tag"] in ruled and not row["dimensions"]))
     ]
     for row in facts:
         if row["place_accession"] not in kept:

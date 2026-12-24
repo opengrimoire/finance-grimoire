@@ -44,3 +44,13 @@ CREATE TABLE figures (
     content BLOB NOT NULL,
     PRIMARY KEY (company, position)
 ) STRICT;
+
+-- The statements of each filing as the company wrote them, as compressed JSON.
+CREATE TABLE reported (
+    company TEXT NOT NULL REFERENCES companies ON DELETE CASCADE,
+    accession TEXT NOT NULL,
+    statement TEXT NOT NULL,
+    filed TEXT NOT NULL,
+    content BLOB NOT NULL,
+    PRIMARY KEY (company, accession, statement)
+) STRICT;

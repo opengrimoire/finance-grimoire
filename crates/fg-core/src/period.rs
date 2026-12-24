@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::fact::Fact;
 
+/// Days that two periods of the same length can differ.
+const SPARE_DAYS: u32 = 10;
+
 /// A range of days, or one moment when it has no start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Period {
@@ -30,6 +33,21 @@ impl Period {
     pub fn opening(self) -> Option<Self> {
         let end = self.start?.checked_sub(1.day()).ok()?;
         Some(Self { end, start: None })
+    }
+
+    /// Tells whether two periods have the same length, apart from the week that some companies add to
+    /// a quarter or a year.
+    #[must_use]
+    pub fn is_as_long_as(self, other: Self) -> bool {
+        match (self.days(), other.days()) {
+            (Some(days), Some(others)) => days.abs_diff(others) <= SPARE_DAYS,
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    fn days(self) -> Option<i32> {
+        Some((self.end - self.start?).get_days())
     }
 
     /// Returns the moment of the end.

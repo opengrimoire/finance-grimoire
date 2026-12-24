@@ -7,6 +7,7 @@ use std::sync::Arc;
 use fg_core::calendar::Calendar;
 use fg_core::fact::Statement;
 use fg_core::figure::{Figure, Shown};
+use fg_core::reported::reported_statements;
 use fg_core::standard::{Periods, Span, Standardized, Standardizer};
 use fg_data::company::CompanyError;
 use fg_data::index::{INDEX_VERSION, Index, IndexError};
@@ -19,7 +20,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 const COMPANY: &str = "aapl";
 /// One of this many figures is also read with its inputs.
 const SAMPLE: usize = 7;
-const TABLES: [&str; 4] = ["companies", "columns", "cells", "figures"];
+const TABLES: [&str; 5] = ["companies", "columns", "cells", "figures", "reported"];
 const KINDS: [Periods; 3] = [Periods::Quarters, Periods::Years, Periods::LastTwelveMonths];
 
 /// A device with one company. Its folder disappears with the test.
@@ -198,6 +199,37 @@ async fn the_index_has_the_numbers_of_the_files() {
 }
 
 #[tokio::test]
+async fn the_index_has_each_statement_in_the_words_of_the_company() {
+    let device = Device::new("reported");
+    let index = device.index().await;
+    let rules = &device.rules;
+    let (facts, lines) = device
+        .library
+        .read(COMPANY, |company| (company.facts(), company.lines()))
+        .expect("the company");
+    let expected = reported_statements(&facts.expect("facts"), &lines.expect("lines"));
+    assert_eq!(expected.len(), 9);
+    // The second round reads the rows that the first question stored.
+    for _ in 0..2 {
+        for name in Statement::ALL {
+            let mut all = expected
+                .iter()
+                .filter_map(|(other, shown)| (*other == name).then_some(shown))
+                .peekable();
+            let newest = index.reported(rules, COMPANY, name, None).await;
+            assert_eq!(newest.expect("an answer").as_ref(), all.peek().copied());
+            for shown in all {
+                let filing = Some(shown.filing.accession.as_str());
+                let answer = index.reported(rules, COMPANY, name, filing).await;
+                assert_eq!(answer.expect("an answer").as_ref(), Some(shown));
+            }
+        }
+        let none = index.reported(rules, COMPANY, Statement::Income, Some("none"));
+        assert_eq!(none.await.expect("an answer"), None);
+    }
+}
+
+#[tokio::test]
 async fn a_day_in_the_past_shows_what_was_known_then() {
     let device = Device::new("past");
     let index = device.index().await;
@@ -330,7 +362,7 @@ async fn a_removed_company_leaves_no_rows() {
 
     fs::remove_dir_all(device.library.path().join(COMPANY)).expect("the company goes");
     index.follow(&device.rules).await.expect("no error");
-    assert_eq!(count().await, [0; 4]);
+    assert_eq!(count().await, [0; TABLES.len()]);
     let error = index
         .statement(
             &device.rules,

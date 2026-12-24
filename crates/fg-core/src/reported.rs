@@ -3,19 +3,26 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Serialize;
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
 
 use crate::fact::{Fact, FilingKey, Line, PlaceKind, Statement};
 use crate::figure::{Figure, Missing};
-use crate::labels::{clean, member};
+use crate::history::{History, digits};
+use crate::labels::{clean, member, title};
 use crate::period::Period;
 
 /// Endings of tags that only describe how a statement is built. They are not lines of the document.
 const STRUCTURE: [&str; 5] = ["Table", "Axis", "Domain", "Member", "LineItems"];
 /// The taxonomy adds this to the label of a heading that the document does not name.
 const ABSTRACT_LABEL: &str = "[Abstract]";
+/// Part of the axes that divide a number into its first version and the effect of a change.
+const RESTATEMENT: &str = "Restatement";
+/// A column has at least one of this many of the numbers of the fullest column.
+const COLUMN_SHARE: usize = 10;
+
 /// One line of a statement.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportedRow {
     /// Text of the line.
     pub label: String,
@@ -28,7 +35,7 @@ pub struct ReportedRow {
 }
 
 /// One statement of one filing.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportedStatement {
     /// Filing that has the statement.
     pub filing: FilingKey,
@@ -40,17 +47,50 @@ pub struct ReportedStatement {
     pub rows: Vec<ReportedRow>,
 }
 
-/// Builds a statement of a filing. Returns none if the filing does not have it.
+/// Builds every statement of every filing of a company, with the newest filing first.
 #[must_use]
-pub fn reported_statement(
-    facts: &[Fact],
-    lines: &[Line],
-    accession: &str,
+pub fn reported_statements(facts: &[Fact], lines: &[Line]) -> Vec<(Statement, ReportedStatement)> {
+    type Filing<'a> = (Vec<&'a Fact>, Vec<&'a Line>);
+    let mut filings: BTreeMap<_, Filing<'_>> = BTreeMap::new();
+    for line in lines {
+        filings
+            .entry(newest_first(&line.filing))
+            .or_default()
+            .1
+            .push(line);
+    }
+    for fact in facts {
+        if let Some((facts, _)) = filings.get_mut(&newest_first(&fact.filing)) {
+            facts.push(fact);
+        }
+    }
+    let history = History::new(facts, lines);
+    filings
+        .values()
+        .flat_map(|(facts, lines)| {
+            Statement::ALL
+                .into_iter()
+                .filter_map(|name| Some((name, reported_statement(facts, lines, name, &history)?)))
+        })
+        .collect()
+}
+
+fn newest_first(filing: &FilingKey) -> Reverse<(Date, &str)> {
+    Reverse((filing.filed, &filing.accession))
+}
+
+/// Builds a statement of the filing that all the facts and lines belong to. Returns none if the filing
+/// does not have it.
+fn reported_statement(
+    facts: &[&Fact],
+    lines: &[&Line],
     statement: Statement,
+    history: &History<'_>,
 ) -> Option<ReportedStatement> {
     let mut lines: Vec<&Line> = lines
         .iter()
-        .filter(|line| line.filing.accession == accession && line.statement == Some(statement))
+        .copied()
+        .filter(|line| line.statement == Some(statement))
         .collect();
     lines.sort_by(|a, b| (&a.role, a.position).cmp(&(&b.role, b.position)));
     let first = *lines.first()?;
@@ -63,29 +103,32 @@ pub fn reported_statement(
         .collect();
     let mut facts: Vec<&Fact> = facts
         .iter()
-        .filter(|fact| {
-            fact.filing.accession == accession
-                && tags.contains(&(fact.namespace.as_str(), fact.tag.as_str()))
-        })
+        .copied()
+        .filter(|fact| tags.contains(&(fact.namespace.as_str(), fact.tag.as_str())))
         .collect();
     // A note can repeat a number of the statement, sometimes rounded. The one in the statement goes first.
-    facts.sort_by_key(|fact| {
-        let digits = fact.decimals.unwrap_or(i32::MAX);
-        (fact.statement != Some(statement), Reverse(digits))
-    });
+    facts.sort_by_key(|fact| (fact.statement != Some(statement), Reverse(digits(fact))));
     let periods = columns(&facts, statement);
     let table = Table {
+        statement,
+        history,
         members: member_lines(&lines),
         facts,
         periods,
     };
     let mut rows = Vec::new();
     for (index, line) in lines.iter().enumerate() {
-        if !is_structure(line) && !is_root(line) {
-            let repeats = lines[index + 1..]
-                .iter()
-                .any(|later| (&later.namespace, &later.tag) == (&line.namespace, &line.tag));
-            table.add(line, repeats, &mut rows);
+        if !is_structure(line) && !is_root(line) && table.has(line, &lines[index + 1..]) {
+            let same =
+                |other: &&&Line| (&other.namespace, &other.tag) == (&line.namespace, &line.tag);
+            let turn = if lines[index + 1..].iter().any(|later| same(&later)) {
+                Turn::Opening
+            } else if lines[..index].iter().any(|earlier| same(&earlier)) {
+                Turn::Closing
+            } else {
+                Turn::Only
+            };
+            table.add(line, turn, &mut rows);
         }
     }
     let margin = rows.iter().map(|row| row.depth).min().unwrap_or(0);
@@ -94,23 +137,60 @@ pub fn reported_statement(
     }
     Some(ReportedStatement {
         filing: first.filing.clone(),
-        title: first.title.clone(),
+        title: title(&first.title).to_owned(),
         periods: table.periods,
         rows,
     })
 }
 
+/// Place of a line among the lines with the same tag.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Turn {
+    /// No other line has the tag.
+    Only,
+    /// Another one comes later, as for the cash at the start of a year.
+    Opening,
+    /// The last one.
+    Closing,
+}
+
 /// Rows of a statement that its lines are matched with.
 struct Table<'a> {
+    statement: Statement,
+    history: &'a History<'a>,
     facts: Vec<&'a Fact>,
     periods: Vec<Period>,
     members: Vec<&'a Line>,
 }
 
 impl Table<'_> {
+    /// Tells whether the document has a line. A company can leave a line of an earlier filing in its
+    /// list, and one list can have the lines of a subsidiary. A heading needs one line below it.
+    fn has(&self, line: &Line, next: &[&Line]) -> bool {
+        if line.heading {
+            let mut below = next
+                .iter()
+                .take_while(|other| other.depth > line.depth)
+                .filter(|other| !other.heading)
+                .peekable();
+            return below.peek().is_none() || below.any(|other| self.has(other, &[]));
+        }
+        self.facts
+            .iter()
+            .filter(|fact| fact.tag == line.tag && fact.namespace == line.namespace)
+            .any(|fact| {
+                fact.dimensions.is_empty()
+                    || self
+                        .members
+                        .iter()
+                        .any(|member| is_part(fact, Some(member)))
+            })
+    }
+
     /// Adds the rows of one line. A line that the statement divides, for example sales by products and
-    /// services, gets one row for each part before its total.
-    fn add(&self, line: &Line, repeats: bool, rows: &mut Vec<ReportedRow>) {
+    /// services, gets one row for each part before its total. A line without a total has only its parts,
+    /// and a line with one part and no total is that part.
+    fn add(&self, line: &Line, turn: Turn, rows: &mut Vec<ReportedRow>) {
         if line.heading {
             rows.push(heading(line));
             return;
@@ -119,7 +199,7 @@ impl Table<'_> {
             .members
             .iter()
             .filter_map(|member| {
-                let figures = self.figures(line, Some(member), repeats);
+                let figures = self.figures(line, Some(member), turn);
                 figures.iter().any(is_reported).then(|| ReportedRow {
                     label: clean(&member.label),
                     depth: line.depth + 1,
@@ -128,36 +208,72 @@ impl Table<'_> {
                 })
             })
             .collect();
-        if !parts.is_empty() {
-            rows.push(heading(line));
-            rows.extend(parts);
-        }
-        rows.push(ReportedRow {
+        let total = ReportedRow {
             label: clean(&line.label),
             depth: line.depth,
             total: line.total,
-            figures: self.figures(line, None, repeats),
-        });
+            figures: self.figures(line, None, turn),
+        };
+        if parts.is_empty() {
+            rows.push(total);
+            return;
+        }
+        let whole = total.figures.iter().any(is_reported);
+        if !whole && parts.len() == 1 && !self.is_restated(line) {
+            rows.extend(parts.into_iter().map(|part| ReportedRow {
+                figures: part.figures,
+                ..total.clone()
+            }));
+            return;
+        }
+        rows.push(heading(line));
+        rows.extend(parts);
+        if whole {
+            rows.push(total);
+        }
+    }
+
+    /// Tells whether a line has the effect of a correction or of a new rule apart from its number.
+    fn is_restated(&self, line: &Line) -> bool {
+        self.facts
+            .iter()
+            .filter(|fact| fact.tag == line.tag && fact.namespace == line.namespace)
+            .any(|fact| fact.dimensions.contains(RESTATEMENT))
     }
 
     /// Finds the number of a line for each period. When a line repeats, as cash does at the start and
     /// at the end of a cash flow statement, all but the last one show the opening balance.
-    fn figures(&self, line: &Line, part: Option<&Line>, repeats: bool) -> Vec<Figure> {
+    fn figures(&self, line: &Line, part: Option<&Line>, turn: Turn) -> Vec<Figure> {
         let label = clean(&part.unwrap_or(line).label);
         self.periods
             .iter()
             .map(|&period| {
-                let moment = if repeats {
+                let moment = if turn == Turn::Opening {
                     period.opening()
                 } else {
                     Some(period.closing())
                 };
-                self.facts
+                let mut facts = self
+                    .facts
                     .iter()
                     .filter(|fact| fact.tag == line.tag && fact.namespace == line.namespace)
                     .filter(|fact| is_part(fact, part))
                     .filter(|fact| [Some(period), moment].contains(&Some(Period::of(fact))))
-                    .find_map(|fact| Figure::reported(fact, line.negated, Some(label.clone())))
+                    .filter(|fact| fact.value.is_some());
+                let first = facts.next();
+                // The closing balance of a year is also the opening balance of the next one. The
+                // document has it in both lines.
+                let fact = first.filter(|_| turn == Turn::Closing).and_then(|first| {
+                    facts.rfind(|fact| {
+                        fact.value == first.value && fact.statement == first.statement
+                    })
+                });
+                fact.or(first)
+                    .and_then(|fact| {
+                        let others = self.history.others(fact, line, self.statement);
+                        let figure = Figure::reported(fact, line.negated, Some(label.clone()));
+                        Some(figure?.with_versions(others))
+                    })
                     .unwrap_or(Figure::Missing {
                         period,
                         reason: Missing::NotReported,
@@ -177,26 +293,32 @@ fn columns(facts: &[&Fact], statement: Statement) -> Vec<Period> {
         .collect();
     let ranges = whole.iter().any(|fact| fact.period_start.is_some());
     let mut tags: BTreeMap<Period, BTreeSet<&str>> = BTreeMap::new();
-    let mut shown = BTreeSet::new();
+    let mut shown: BTreeMap<Period, usize> = BTreeMap::new();
     for fact in whole {
         let period = Period::of(fact);
         if period.start.is_some() == ranges {
             tags.entry(period).or_default().insert(&fact.tag);
             if fact.statement == Some(statement) {
-                shown.insert(period);
+                *shown.entry(period).or_default() += 1;
             }
         }
     }
-    // A document that marks its numbers says which periods its statement shows. In an older one some
-    // columns may have no known place. They have most lines, while a period of a note has only a few.
+    // A document that marks its numbers says which periods its statement shows. One number with a wrong
+    // period is not a column. In an older document some columns may have no known place. They have most
+    // lines and the length of a known one, while a period of a note has only a few lines.
     let marked = facts
         .iter()
         .any(|fact| fact.place.kind == PlaceKind::Inline);
+    let fullest = shown.values().copied().max().unwrap_or(0);
+    shown.retain(|_, count| *count * COLUMN_SHARE >= fullest);
     let most = tags.values().map(BTreeSet::len).max().unwrap_or(0);
     tags.into_iter()
         .rev()
         .filter(|(period, tags)| {
-            shown.contains(period) || ((!marked || shown.is_empty()) && tags.len() * 2 >= most)
+            shown.contains_key(period)
+                || (tags.len() * 2 >= most
+                    && (shown.is_empty()
+                        || (!marked && shown.keys().any(|known| known.is_as_long_as(*period)))))
         })
         .map(|(period, _)| period)
         .collect()
@@ -233,7 +355,7 @@ fn is_part(fact: &Fact, part: Option<&Line>) -> bool {
 
 fn heading(line: &Line) -> ReportedRow {
     ReportedRow {
-        label: clean(line.label.trim_end_matches(ABSTRACT_LABEL)),
+        label: clean(&line.label),
         depth: line.depth,
         total: false,
         figures: Vec::new(),
@@ -300,6 +422,12 @@ mod tests {
         }
     }
 
+    fn build(statement: Statement, facts: &[Fact], lines: &[Line]) -> Option<ReportedStatement> {
+        reported_statements(facts, lines)
+            .into_iter()
+            .find_map(|(name, shown)| (name == statement).then_some(shown))
+    }
+
     fn values(row: &ReportedRow) -> Vec<Option<i64>> {
         row.figures
             .iter()
@@ -330,8 +458,7 @@ mod tests {
             line(2, 1, "Cash", "Beginning", false),
             line(1, 0, "CashAbstract", "Cash [Abstract]", true),
         ];
-        let shown =
-            reported_statement(&facts, &lines, FILING, Statement::CashFlow).expect("a statement");
+        let shown = build(Statement::CashFlow, &facts, &lines).expect("a statement");
         assert_eq!(
             shown
                 .periods
@@ -353,10 +480,7 @@ mod tests {
                 ("End", 0, vec![Some(4), Some(7)]),
             ]
         );
-        assert_eq!(
-            reported_statement(&facts, &lines, FILING, Statement::Income),
-            None
-        );
+        assert_eq!(build(Statement::Income, &facts, &lines), None);
     }
 
     #[test]
@@ -404,8 +528,7 @@ mod tests {
             .zip(0..)
             .map(|(tag, position)| line(position, 0, tag, tag, false))
             .collect::<Vec<_>>();
-        let shown =
-            reported_statement(&facts, &lines, FILING, Statement::CashFlow).expect("a statement");
+        let shown = build(Statement::CashFlow, &facts, &lines).expect("a statement");
         let rows: Vec<_> = shown.rows.iter().map(values).collect();
         assert_eq!(
             rows,
@@ -415,6 +538,212 @@ mod tests {
                 vec![Some(4), None],
             ]
         );
+    }
+
+    #[test]
+    fn a_number_knows_what_other_filings_say() {
+        let of = |accession: &str, filed: Date, value| {
+            let mut other = fact(
+                "Sales",
+                Some(date(2025, 1, 1)),
+                date(2025, 12, 31),
+                value,
+                "",
+            );
+            accession.clone_into(&mut other.filing.accession);
+            other.namespace = format!("http://fasb.org/us-gaap/{}", filed.year());
+            other.filing.filed = filed;
+            other
+        };
+        let mut rounded = of(FILING, date(2026, 2, 1), 5_000_000);
+        rounded.statement = None;
+        let mut quarter = of("last", date(2028, 2, 1), 1);
+        quarter.period_start = Some(date(2025, 10, 1));
+        let mut note = of("last", date(2028, 2, 1), 3_000_000);
+        note.statement = None;
+        let facts = [
+            of(FILING, date(2026, 2, 1), 5_100_000),
+            rounded,
+            of("same", date(2026, 5, 1), 5_100_001),
+            of("later", date(2027, 2, 1), 7_000_000),
+            quarter,
+            of("last", date(2028, 2, 1), 7_000_000),
+            note,
+        ];
+        let mut other = line(1, 0, "Sales", "Net sales", false);
+        other.filing = facts[3].filing.clone();
+        other.namespace.clone_from(&facts[3].namespace);
+        let mut own = line(1, 0, "Sales", "Sales", false);
+        own.namespace.clone_from(&facts[0].namespace);
+        let lines = [own, other];
+        let shown = reported_statements(&facts, &lines);
+        let found: Vec<_> = shown
+            .iter()
+            .map(|(_, one)| {
+                let figure = &one.rows[0].figures[0];
+                let others = figure.versions().iter().map(|other| match other {
+                    Figure::Reported { value, source, .. } => {
+                        (value.to_string(), source.label.as_deref())
+                    }
+                    _ => panic!("a version is a reported number"),
+                });
+                (one.filing.accession.as_str(), others.collect::<Vec<_>>())
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("later", vec![("5100000".to_owned(), Some("Sales"))]),
+                (FILING, vec![("7000000".to_owned(), Some("Net sales"))]),
+            ]
+        );
+    }
+    #[test]
+    fn a_line_without_a_total_has_only_its_parts() {
+        let (start, end) = (Some(date(2025, 1, 1)), date(2025, 12, 31));
+        let of = |tag, value, member: &str| {
+            fact(
+                tag,
+                start,
+                end,
+                value,
+                &format!("srt:ProductAxis=x:{member}Member"),
+            )
+        };
+        let mut change = fact("Rent", start, end, 2, "");
+        change.dimensions = "srt:RestatementAxis=x:NewRuleMember".to_owned();
+        let facts = [
+            fact("Income", start, end, 9, ""),
+            of("Deferred", 6, "Air"),
+            of("Deferred", 3, "Points"),
+            of("Leases", 4, "Air"),
+            change,
+        ];
+        let lines = [
+            line(1, 1, "AirMember", "Air", true),
+            line(2, 1, "PointsMember", "Points", true),
+            line(3, 1, "NewRuleMember", "New rule", true),
+            line(4, 1, "Income", "Income", false),
+            line(5, 1, "Deferred", "Deferred revenue", false),
+            line(6, 1, "Leases", "Leased planes", false),
+            line(7, 1, "Rent", "Rent", false),
+        ];
+        let shown = build(Statement::CashFlow, &facts, &lines).expect("a statement");
+        let rows: Vec<_> = shown
+            .rows
+            .iter()
+            .map(|row| (row.label.as_str(), row.depth, values(row)))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("Income", 0, vec![Some(9)]),
+                ("Deferred revenue", 0, vec![]),
+                ("Air", 1, vec![Some(6)]),
+                ("Points", 1, vec![Some(3)]),
+                ("Leased planes", 0, vec![Some(4)]),
+                ("Rent", 0, vec![]),
+                ("New rule", 1, vec![Some(2)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_that_the_filing_does_not_use_is_left_out() {
+        let (start, end) = (Some(date(2025, 1, 1)), date(2025, 12, 31));
+        let mut empty = fact("Dash", start, end, 0, "");
+        empty.value = None;
+        let facts = [fact("Income", start, end, 9, ""), empty];
+        let lines = [
+            line(1, 1, "IncomeAbstract", "Income and more", true),
+            line(2, 2, "Income", "Income", false),
+            line(3, 2, "Dash", "Contingencies", false),
+            line(4, 1, "OldAbstract", "Old lines", true),
+            line(5, 2, "Old", "Old line", false),
+            line(6, 1, "Alone", "A heading alone", true),
+        ];
+        let shown = build(Statement::CashFlow, &facts, &lines).expect("a statement");
+        let labels: Vec<_> = shown.rows.iter().map(|row| row.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Income and more",
+                "Income",
+                "Contingencies",
+                "A heading alone"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_closing_balance_leads_to_the_last_line() {
+        let year = |year| (Some(date(year, 1, 1)), date(year, 12, 31));
+        let cash = |at: Date, value, anchor: &str| {
+            let mut fact = fact("Cash", None, at, value, "");
+            fact.place.anchor = Some(anchor.to_owned());
+            fact
+        };
+        let facts = [
+            cash(date(2024, 12, 31), 7, "open-2025"),
+            cash(date(2023, 12, 31), 5, "open-2024"),
+            fact("Change", year(2024).0, year(2024).1, 2, ""),
+            fact("Change", year(2025).0, year(2025).1, -3, ""),
+            cash(date(2025, 12, 31), 4, "close-2025"),
+            cash(date(2024, 12, 31), 7, "close-2024"),
+        ];
+        let lines = [
+            line(1, 1, "Cash", "Beginning", false),
+            line(2, 1, "Change", "Change", false),
+            line(3, 1, "Cash", "End", false),
+        ];
+        let shown = build(Statement::CashFlow, &facts, &lines).expect("a statement");
+        let anchors = |row: &ReportedRow| -> Vec<Option<String>> {
+            row.figures
+                .iter()
+                .map(|figure| match figure {
+                    Figure::Reported { source, .. } => source.place.anchor.clone(),
+                    _ => None,
+                })
+                .collect()
+        };
+        let text = |name: &str| Some(name.to_owned());
+        assert_eq!(
+            anchors(&shown.rows[0]),
+            [text("open-2025"), text("open-2024")]
+        );
+        assert_eq!(
+            anchors(&shown.rows[2]),
+            [text("close-2025"), text("close-2024")]
+        );
+    }
+
+    #[test]
+    fn one_number_with_another_period_is_not_a_column() {
+        let year = |year| (Some(date(year, 1, 1)), date(year, 12, 31));
+        let tags: Vec<String> = (0..12).map(|number| format!("Line{number}")).collect();
+        let mut facts: Vec<Fact> = tags
+            .iter()
+            .map(|tag| fact(tag, year(2025).0, year(2025).1, 1, ""))
+            .collect();
+        facts.push(fact("Line3", year(2025).0, date(2025, 9, 30), 1, ""));
+        let lines: Vec<Line> = tags
+            .iter()
+            .zip(0..)
+            .map(|(tag, position)| line(position, 0, tag, tag, false))
+            .collect();
+        let shown = build(Statement::CashFlow, &facts, &lines).expect("a statement");
+        assert_eq!(shown.periods.len(), 1);
+    }
+
+    #[test]
+    fn a_title_loses_the_number_of_its_page() {
+        for (text, shown) in [
+            ("9952151 - Statement - Balance sheets", "Balance sheets"),
+            ("Income - net - by year", "Income - net - by year"),
+            ("Cash flows", "Cash flows"),
+        ] {
+            assert_eq!(title(text), shown);
+        }
     }
 
     #[test]
@@ -443,10 +772,8 @@ mod tests {
             line(2, 2, "ProductMember", "Products", true),
             line(3, 2, "SalesLineItems", "Sales [Line Items]", true),
             line(4, 3, "Sales", "Net sales", false),
-            line(5, 3, "Rent", "Rent", false),
         ];
-        let shown =
-            reported_statement(&facts, &lines, FILING, Statement::CashFlow).expect("a statement");
+        let shown = build(Statement::CashFlow, &facts, &lines).expect("a statement");
         let rows: Vec<_> = shown
             .rows
             .iter()
@@ -458,7 +785,6 @@ mod tests {
                 ("Net sales", 0, vec![]),
                 ("Products", 1, vec![Some(6)]),
                 ("Net sales", 0, vec![Some(10)]),
-                ("Rent", 0, vec![None]),
             ]
         );
     }

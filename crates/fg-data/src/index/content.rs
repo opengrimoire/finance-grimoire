@@ -4,9 +4,13 @@ use std::io;
 
 use fg_core::calculate::change;
 use fg_core::calendar::Calendar;
-use fg_core::figure::{Figure, Shown};
+use fg_core::fact::Statement;
+use fg_core::figure::Shown;
+use fg_core::reported::{ReportedStatement, reported_statements};
 use fg_core::standard::{Column, Periods, Standardized, Standardizer};
 use jiff::civil::Date;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use super::cell::CellRow;
@@ -38,13 +42,24 @@ pub fn origin(company: &Company, rules: &Rules) -> String {
 /// Measure that the list of companies shows.
 const REVENUE: &str = "revenue";
 
-/// The standardized statements of a company, ready to be stored.
+/// The statements of a company, ready to be stored.
 #[derive(Debug)]
 pub struct Content {
     /// What they are made from.
     pub origin: String,
     pub measures: Vec<String>,
     pub columns: Vec<Column>,
+    /// The statements of each filing in the words of the company, with the newest filing first.
+    pub reported: Vec<(Statement, ReportedStatement)>,
+}
+
+/// The compressed parts of a content.
+#[derive(Debug)]
+pub struct Packed {
+    /// The figures of each period.
+    figures: Vec<Vec<u8>>,
+    /// Each statement of each filing.
+    reported: Vec<Vec<u8>>,
 }
 
 impl Content {
@@ -81,6 +96,7 @@ impl Content {
             origin,
             measures: measures.map(|measure| measure.id.clone()).collect(),
             columns,
+            reported: reported_statements(&facts, &lines),
         })
     }
 
@@ -107,15 +123,14 @@ impl Content {
         })
     }
 
-    /// Compresses the figures of each period, as the index stores them. It takes a part of a second.
-    pub fn pack(&self) -> io::Result<Vec<Vec<u8>>> {
-        self.columns
-            .iter()
-            .map(|column| {
-                let text = serde_json::to_vec(&column.figures)?;
-                zstd::encode_all(text.as_slice(), COMPRESSION)
-            })
-            .collect()
+    /// Compresses the large parts, as the index stores them. It takes a part of a second.
+    pub fn pack(&self) -> io::Result<Packed> {
+        let figures = self.columns.iter().map(|column| pack(&column.figures));
+        let reported = self.reported.iter().map(|(_, statement)| pack(statement));
+        Ok(Packed {
+            figures: figures.collect::<io::Result<_>>()?,
+            reported: reported.collect::<io::Result<_>>()?,
+        })
     }
 
     /// Replaces the rows of the company in one step.
@@ -123,7 +138,7 @@ impl Content {
         &self,
         pool: &SqlitePool,
         company: &str,
-        figures: &[Vec<u8>],
+        packed: &Packed,
     ) -> sqlx::Result<()> {
         let summary = self
             .summary()
@@ -140,17 +155,13 @@ impl Content {
             .bind(summary)
             .execute(&mut *transaction)
             .await?;
-        for mut insert in self.inserts(company, figures)? {
+        for mut insert in self.inserts(company, packed)? {
             insert.build().execute(&mut *transaction).await?;
         }
         transaction.commit().await
     }
 
-    fn inserts(
-        &self,
-        company: &str,
-        figures: &[Vec<u8>],
-    ) -> sqlx::Result<Vec<QueryBuilder<Sqlite>>> {
+    fn inserts(&self, company: &str, packed: &Packed) -> sqlx::Result<Vec<QueryBuilder<Sqlite>>> {
         let columns: Vec<(i64, &Column)> = (0..).zip(&self.columns).collect();
         let mut inserts = Vec::new();
 
@@ -200,13 +211,26 @@ impl Content {
             },
         ));
 
-        let figures: Vec<_> = (0_i64..).zip(figures).collect();
+        let figures: Vec<_> = (0_i64..).zip(&packed.figures).collect();
         inserts.extend(rows_of(
             "INSERT INTO figures (company, position, content) ",
             &figures,
             |mut row, (position, content)| {
                 row.push_bind(company.to_owned())
                     .push_bind(*position)
+                    .push_bind((*content).clone());
+            },
+        ));
+
+        let reported: Vec<_> = self.reported.iter().zip(&packed.reported).collect();
+        inserts.extend(rows_of(
+            "INSERT INTO reported (company, accession, statement, filed, content) ",
+            &reported,
+            |mut row, ((name, statement), content)| {
+                row.push_bind(company.to_owned())
+                    .push_bind(statement.filing.accession.clone())
+                    .push_bind(name.name())
+                    .push_bind(statement.filing.filed.to_string())
                     .push_bind((*content).clone());
             },
         ));
@@ -230,8 +254,12 @@ fn rows_of<T>(
         .collect()
 }
 
-/// Reads the figures of one period again.
-pub fn unpack(content: &[u8]) -> io::Result<Vec<Figure>> {
+fn pack(part: &impl Serialize) -> io::Result<Vec<u8>> {
+    zstd::encode_all(serde_json::to_vec(part)?.as_slice(), COMPRESSION)
+}
+
+/// Reads a compressed part again.
+pub fn unpack<T: DeserializeOwned>(content: &[u8]) -> io::Result<T> {
     Ok(serde_json::from_reader(io::BufReader::new(
         zstd::Decoder::new(content)?,
     ))?)

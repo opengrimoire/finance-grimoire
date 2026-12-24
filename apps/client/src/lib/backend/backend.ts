@@ -40,8 +40,15 @@ export interface Backend {
   figure(company: string, key: FigureKey): Promise<Figure | null>;
   /** Lists the filings of a company, with the newest first. */
   filings(company: string): Promise<readonly Filing[]>;
-  /** Returns a statement of each filing as the company wrote it, with the newest first. */
-  reportedStatements(company: string, statement: StatementName): Promise<readonly ReportedStatement[]>;
+  /**
+   * Returns a statement as the company wrote it, or nothing if the filing does not have it. Without a filing,
+   * it is the newest one that has the statement.
+   */
+  reportedStatement(
+    company: string,
+    statement: StatementName,
+    accession?: string,
+  ): Promise<ReportedStatement | null>;
   /**
    * Finds the part of a page that shows a number, and returns its address. The address ends at the number if
    * its place is known. This fails if the page cannot be read, because a frame does not tell it.

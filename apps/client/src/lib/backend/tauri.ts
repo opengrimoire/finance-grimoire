@@ -41,8 +41,8 @@ export const tauriBackend: Backend = {
   figure: (company, { year, span, measure }) =>
     ask("figure", ANSWERS.figure, { company, year, span, measure }),
   filings: (company) => ask("filings", ANSWERS.filings, { company }),
-  reportedStatements: (company, statement) =>
-    ask("reported_statements", ANSWERS.reported_statements, { company, statement }),
+  reportedStatement: (company, statement, accession) =>
+    ask("reported_statement", ANSWERS.reported_statement, { company, statement, accession }),
   pageSections: (company, accession, document) =>
     ask("page_sections", ANSWERS.page_sections, { company, accession, document }),
   preferences: () => ask("preferences", ANSWERS.preferences),

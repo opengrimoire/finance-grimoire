@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { putCompanies } from "./list";
 import type { CompanyStatus } from "../../src/lib/backend";
 
 const SIZE = 5_300_000;
@@ -7,14 +8,6 @@ const SIZE = 5_300_000;
 async function openApp(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("table", { name: "Companies" }).waitFor();
-}
-
-/** Lets the core report these companies, also while the app is open. */
-async function putCompanies(page: Page, companies: readonly CompanyStatus[]): Promise<void> {
-  await page.evaluate((text) => {
-    localStorage.setItem("companies", text);
-    dispatchEvent(new Event("companies"));
-  }, JSON.stringify(companies));
 }
 
 const nvidia = (change: Partial<CompanyStatus> = {}): CompanyStatus => ({

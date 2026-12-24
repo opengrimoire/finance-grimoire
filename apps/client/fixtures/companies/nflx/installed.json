@@ -8,8 +8,8 @@
         {
           "kind": "facts",
           "name": "nflx-1-facts.parquet",
-          "size": 25836,
-          "sha256": "35ce4b1bfa342fd93e8ec83e47f5a223df5f7b2e37576b12fd59e7920d21ad5c"
+          "size": 25877,
+          "sha256": "a1f3e156967290e6b5b9e776ad6f2a4fa487315cb3ee390c584906868b34c90e"
         },
         {
           "kind": "lines",

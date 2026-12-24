@@ -17,25 +17,39 @@ function recorded(company: string): {
   summary: unknown;
   statements: Record<string, unknown>;
   figures: Record<string, Record<string, unknown>>;
+  reported: Record<string, Record<string, unknown>>;
 } {
-  const file = readFileSync(`fixtures/answers/${company}/standard.json.zst`);
+  const file = readFileSync(`fixtures/answers/${company}/numbers.json.zst`);
   return JSON.parse(zstdDecompressSync(file).toString("utf8")) as ReturnType<typeof recorded>;
 }
 
 describe("answers of the core", () => {
-  it("have the shape that the interface expects", async () => {
+  it("have the filings of a company, with the newest first", async () => {
     const filings = await fixtureBackend.filings("aapl");
     expect(filings.map((filing) => filing.period)).toEqual(["2026-09-26", "2019-09-28", "2017-09-30"]);
-    const figures: Figure[] = [];
-    for (const name of STATEMENTS) {
-      const statements = await fixtureBackend.reportedStatements("aapl", name);
-      expect(statements).toHaveLength(filings.length);
-      for (const { periods, rows } of statements) {
-        for (const row of rows) expect([0, periods.length]).toContain(row.figures.length);
-        figures.push(...rows.flatMap((row) => row.figures));
+  });
+
+  it("have every statement of every filing in the words of the company", () => {
+    for (const [company, filings] of [
+      ["aapl", 3],
+      ["ba", 9],
+      ["nflx", 12],
+    ] as const) {
+      const reported = Object.entries(recorded(company).reported);
+      expect(reported).toHaveLength(filings);
+      const states = new Set<string>();
+      for (const [accession, statements] of reported) {
+        expect(Object.keys(statements).sort()).toEqual([...STATEMENTS].sort());
+        for (const [name, content] of Object.entries(statements)) {
+          const statement = ANSWERS.reported_statement(content, `${accession} ${name}`);
+          if (!statement) throw new Error(`${accession} has no ${name}`);
+          const { periods, rows } = statement;
+          for (const row of rows) expect([0, periods.length]).toContain(row.figures.length);
+          for (const { state } of rows.flatMap((row) => row.figures)) states.add(state);
+        }
       }
+      expect(states).toContain("reported");
     }
-    expect(new Set(figures.map((figure) => figure.state))).toContain("reported");
   });
 
   it("have a company in every step of a download", async () => {
@@ -126,17 +140,15 @@ describe("answers of the core", () => {
       ],
       versions: [{ state: "missing", period, reason: "incomplete" }],
     };
-    const statement = (figure: unknown): unknown => [
-      {
-        filing: { cik: 1, accession: "a", form: "10-K", filed: "2026-01-01" },
-        title: "Income",
-        periods: [period],
-        rows: [{ label: "Sales", depth: 0, total: false, figures: [figure] }],
-      },
-    ];
-    expect(ANSWERS.reported_statements(statement(calculated), "answer")).toEqual(statement(calculated));
+    const statement = (figure: unknown): unknown => ({
+      filing: { cik: 1, accession: "a", form: "10-K", filed: "2026-01-01" },
+      title: "Income",
+      periods: [period],
+      rows: [{ label: "Sales", depth: 0, total: false, figures: [figure] }],
+    });
+    expect(ANSWERS.reported_statement(statement(calculated), "answer")).toEqual(statement(calculated));
     const wrong = { ...calculated, inputs: [{ ...calculated, value: "1e5" }] };
-    expect(() => ANSWERS.reported_statements(statement(wrong), "answer")).toThrow("inputs[0].value");
+    expect(() => ANSWERS.reported_statement(statement(wrong), "answer")).toThrow("inputs[0].value");
   });
 });
 

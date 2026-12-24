@@ -1,4 +1,4 @@
-//! The local index: the standardized statements of the companies, ready to be shown.
+//! The local index: the statements of the companies, standardized and as they wrote them, ready to be shown.
 //!
 //! Reading a company from its files takes up to a second, and reading it from here takes milliseconds.
 //! Everything in the index comes from the files, so it is never repaired: a damaged one, or one of another
@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use fg_core::fact::Statement;
 use fg_core::figure::Figure;
+use fg_core::reported::ReportedStatement;
 use fg_core::standard::{Periods, Span};
 use jiff::civil::Date;
 use sqlx::sqlite::{
@@ -29,13 +30,13 @@ use crate::library::Library;
 use crate::rows::RowError;
 use crate::rules::Rules;
 use content::{Content, origin};
-use read::{Figures, InShort, Presence, Question, Rows};
+use read::{AsReported, Figures, InShort, Presence, Question, Rows};
 
 pub use read::{Heading, MeasureRow, StandardStatement, Summary};
 
 /// Changes with the tables and with every change of the code that gives other numbers for the same files.
 /// `tests/periods.rs` compares it with a hash of the numbers.
-pub const INDEX_VERSION: u32 = 2;
+pub const INDEX_VERSION: u32 = 3;
 const SCHEMA: &str = include_str!("schema.sql");
 /// Files that SQLite keeps next to a database.
 const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];
@@ -165,6 +166,23 @@ impl Index {
         Ok(figures.and_then(|figures| figures.into_iter().nth(place)))
     }
 
+    /// Returns a statement of a filing as the company wrote it, or nothing if the filing does not have it.
+    /// Without a filing, it is the newest one that has the statement.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn reported(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        statement: Statement,
+        accession: Option<&str>,
+    ) -> Result<Option<ReportedStatement>, IndexError> {
+        self.ask(rules, company, &AsReported(statement, accession))
+            .await
+    }
+
     /// Returns what the list of companies shows of one company, or nothing if it has no periods.
     ///
     /// # Errors
@@ -275,11 +293,11 @@ impl Index {
                 (self.library.clone(), Arc::clone(rules), company.to_owned());
             let job = move || -> Result<_, IndexError> {
                 let content = Content::calculate(&library, &rules, &id, None)?;
-                let figures = content.pack().map_err(CompanyError::File)?;
-                Ok((content, figures))
+                let packed = content.pack().map_err(CompanyError::File)?;
+                Ok((content, packed))
             };
-            let (content, figures) = tokio::task::spawn_blocking(job).await??;
-            content.store(pool, company, &figures).await?;
+            let (content, packed) = tokio::task::spawn_blocking(job).await??;
+            content.store(pool, company, &packed).await?;
             wanted = content.origin;
         }
     }

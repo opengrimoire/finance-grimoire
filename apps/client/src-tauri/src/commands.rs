@@ -4,12 +4,11 @@ use std::sync::Arc;
 
 use fg_core::fact::Statement;
 use fg_core::figure::Figure;
-use fg_core::reported::{ReportedStatement, reported_statement};
+use fg_core::reported::ReportedStatement;
 use fg_core::standard::{Periods, Span};
-use fg_data::company::{Company, CompanyError, Filing};
+use fg_data::company::{CompanyError, Filing};
 use fg_data::index::{Index, IndexError, StandardStatement, Summary};
 use fg_data::library::Library;
-use fg_data::rows::RowError;
 use fg_data::sections::Section;
 use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
 use fg_updates::downloads::{CompanyStatus, Downloads};
@@ -87,12 +86,6 @@ impl From<IndexError> for CommandError {
             IndexError::Damaged(company) => Self::Damaged(company),
             other => Self::Unreadable(other.to_string()),
         }
-    }
-}
-
-impl From<RowError> for CommandError {
-    fn from(error: RowError) -> Self {
-        Self::Unreadable(error.to_string())
     }
 }
 
@@ -288,14 +281,25 @@ pub fn filings(library: State<'_, Library>, company: String) -> Result<Vec<Filin
     read_filings(&library, &company)
 }
 
-/// Returns a statement of each filing as the company wrote it, with the newest first.
-#[tauri::command(async)]
-pub fn reported_statements(
-    library: State<'_, Library>,
+/// Returns a statement of a filing as the company wrote it, or nothing if the filing does not have it. Without
+/// a filing, it is the newest one that has the statement.
+#[tauri::command]
+pub async fn reported_statement(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
     company: String,
     statement: Statement,
-) -> Result<Vec<ReportedStatement>, CommandError> {
-    read_statements(&library, &company, statement)
+    accession: Option<String>,
+) -> Result<Option<ReportedStatement>, CommandError> {
+    let answer = index
+        .reported(
+            &downloads.rules(),
+            &company,
+            statement,
+            accession.as_deref(),
+        )
+        .await;
+    answered(&downloads, answer).await
 }
 
 /// Returns the part of a page that has a number, counted from 1. A frame cannot tell that a page is
@@ -389,22 +393,6 @@ fn read_filings(library: &Library, company: &str) -> Result<Vec<Filing>, Command
     })?)
 }
 
-fn read_statements(
-    library: &Library,
-    company: &str,
-    statement: Statement,
-) -> Result<Vec<ReportedStatement>, CommandError> {
-    let read = |company: &Company| -> Result<_, RowError> {
-        let (facts, lines) = (company.facts()?, company.lines()?);
-        Ok(company
-            .filings()
-            .into_iter()
-            .filter_map(|filing| reported_statement(&facts, &lines, &filing.accession, statement))
-            .collect())
-    };
-    Ok(library.read(company, read)??)
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -412,8 +400,10 @@ mod tests {
     use std::path::Path;
 
     use fg_core::calendar::Calendar;
-    use fg_core::fact::PlaceKind;
+    use fg_core::fact::{Fact, Line, PlaceKind};
+    use fg_core::reported::reported_statements;
     use fg_core::standard::Standardizer;
+    use fg_data::company::Company;
     use fg_data::rules::Rules;
     use fg_updates::downloads::{CompanyProfile, Step};
     use fg_updates::updates::ListSummary;
@@ -496,15 +486,17 @@ mod tests {
 
     /// The numbers of a company as the index gives them, with each figure under its period and measure.
     #[derive(Serialize)]
-    struct Standard {
+    struct Numbers {
         summary: Option<Summary>,
         statements: BTreeMap<String, StandardStatement>,
         figures: BTreeMap<String, BTreeMap<String, Figure>>,
+        /// The statements in the words of the company, by filing and name.
+        reported: BTreeMap<String, BTreeMap<&'static str, ReportedStatement>>,
     }
 
     /// Reads the statements from the index. The figures come from the files, because asking for thousands of
     /// them takes minutes. A test of `fg-data` proves that the index has the same ones.
-    async fn standard(library: &Library, rules: &Arc<Rules>, company: &str) -> Standard {
+    async fn numbers(library: &Library, rules: &Arc<Rules>, company: &str) -> Numbers {
         let folder = std::env::temp_dir().join(format!("fg-answers-{}", std::process::id()));
         fs::create_dir_all(&folder).expect("a folder");
         let index = Index::open(folder.join(company), library.clone())
@@ -522,11 +514,33 @@ mod tests {
         let summary = index.summary(rules, company).await.expect("a summary");
         index.close().await;
         fs::remove_dir_all(&folder).expect("the folder is removed");
-        Standard {
+        let mut by_filing: BTreeMap<String, BTreeMap<_, _>> = BTreeMap::new();
+        for (name, shown) in reported(library, company) {
+            let filing = by_filing.entry(shown.filing.accession.clone());
+            filing.or_default().insert(name.name(), shown);
+        }
+        Numbers {
+            reported: by_filing,
             summary,
             statements,
             figures: figures(library, rules, company),
         }
+    }
+
+    fn rows(library: &Library, company: &str) -> (Vec<Fact>, Vec<Line>) {
+        let read = |company: &Company| {
+            (
+                company.facts().expect("facts"),
+                company.lines().expect("lines"),
+            )
+        };
+        library.read(company, read).expect("the company")
+    }
+
+    /// A test of `fg-data` proves that the index has the same statements.
+    fn reported(library: &Library, company: &str) -> Vec<(Statement, ReportedStatement)> {
+        let (facts, lines) = rows(library, company);
+        reported_statements(&facts, &lines)
     }
 
     fn figures(
@@ -535,13 +549,7 @@ mod tests {
         company: &str,
     ) -> BTreeMap<String, BTreeMap<String, Figure>> {
         let known = CompanyProfile::find(rules, company).expect("a known company");
-        let read = |company: &Company| {
-            (
-                company.facts().expect("facts"),
-                company.lines().expect("lines"),
-            )
-        };
-        let (facts, lines) = library.read(company, read).expect("the company");
+        let (facts, lines) = rows(library, company);
         let calendar = Calendar {
             year_end_month: known.fiscal_year_end_month,
         };
@@ -576,9 +584,9 @@ mod tests {
         let library = library();
         let rules = Arc::new(Rules::built_in().expect("valid rules"));
         for company in library.companies().expect("companies") {
-            let answer = standard(&library, &rules, &company);
+            let answer = numbers(&library, &rules, &company);
             let answer = tauri::async_runtime::block_on(answer);
-            check_large(&format!("{company}/standard"), &answer);
+            check_large(&format!("{company}/numbers"), &answer);
         }
     }
 
@@ -644,10 +652,6 @@ mod tests {
             let filings = read_filings(&library, &company).expect("filings");
             check(&format!("{company}/filings"), &filings);
         }
-        for statement in Statement::ALL {
-            let shown = read_statements(&library, "aapl", statement).expect("a statement");
-            check(&format!("aapl/{}", statement.name()), &shown);
-        }
     }
 
     /// Compares a small answer with the recorded one.
@@ -670,13 +674,8 @@ mod tests {
         let library = library();
         let pages = Pages::default();
         let mut marked = 0;
-        for statement in Statement::ALL {
-            let shown = read_statements(&library, "aapl", statement).expect("a statement");
-            for figure in shown
-                .into_iter()
-                .flat_map(|one| one.rows)
-                .flat_map(|row| row.figures)
-            {
+        for (_, shown) in reported(&library, "aapl") {
+            for figure in shown.rows.into_iter().flat_map(|row| row.figures) {
                 let Figure::Reported { source, .. } = figure else {
                     continue;
                 };
@@ -728,21 +727,19 @@ mod tests {
     #[test]
     fn only_a_line_without_numbers_is_empty() {
         let library = library();
-        for statement in Statement::ALL {
-            for shown in read_statements(&library, "aapl", statement).expect("a statement") {
-                assert!(!shown.periods.is_empty() && shown.periods.len() <= 3);
-                for row in shown.rows {
-                    let empty = row
-                        .figures
-                        .iter()
-                        .any(|figure| matches!(figure, Figure::Missing { .. }));
-                    assert!(
-                        !empty || row.label == "Commitments and contingencies",
-                        "{} {}",
-                        shown.filing.accession,
-                        row.label
-                    );
-                }
+        for (_, shown) in reported(&library, "aapl") {
+            assert!(!shown.periods.is_empty() && shown.periods.len() <= 3);
+            for row in shown.rows {
+                let empty = row
+                    .figures
+                    .iter()
+                    .any(|figure| matches!(figure, Figure::Missing { .. }));
+                assert!(
+                    !empty || row.label == "Commitments and contingencies",
+                    "{} {}",
+                    shown.filing.accession,
+                    row.label
+                );
             }
         }
     }

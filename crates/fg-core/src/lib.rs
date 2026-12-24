@@ -5,6 +5,7 @@ pub mod calculate;
 pub mod calendar;
 pub mod fact;
 pub mod figure;
+mod history;
 mod labels;
 pub mod measures;
 pub mod period;

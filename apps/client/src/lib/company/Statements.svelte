@@ -1,5 +1,6 @@
 <script lang="ts">
   import { type Backend, type Filing, PERIODS, STATEMENTS } from "$lib/backend";
+  import { formName } from "$lib/filing/names";
   import Segmented from "$lib/parts/Segmented.svelte";
   import Select from "$lib/parts/Select.svelte";
   import type { SourcePanel } from "$lib/source/panel.svelte";
@@ -71,7 +72,7 @@
       labelHidden
       options={filings.map((filing) => ({
         value: filing.accession,
-        label: `${filing.form}, ${words.format.date(filing.period)}`,
+        label: `${formName(filing.form, words.t)}, ${words.format.date(filing.period)}`,
       }))}
       value={accession}
       onselect={(value) => {
@@ -105,6 +106,7 @@
       {backend}
       {panel}
       {company}
+      {used}
       statement={choices.statement}
       {chosen}
       bind:filings

@@ -15,6 +15,7 @@
   import DataTable from "$lib/table/DataTable.svelte";
   import type { Cell } from "$lib/table/table";
   import { words } from "$lib/texts/index.svelte";
+  import { Latest } from "./latest.svelte";
 
   interface Props {
     backend: Backend;
@@ -40,43 +41,27 @@
   }
 
   let table = $state<ReturnType<typeof DataTable>>();
-  /** The last table stays on the page until the next one is ready. */
-  let answer = $state.raw<Answer>();
-  let isBroken = $state(false);
-  let tries = $state(0);
-
+  const latest = new Latest(
+    // New files do not change the question, but its answer.
+    () => ({ company, statement, periods, used }),
+    async (asked): Promise<Answer> => ({
+      id: `${asked.statement} ${asked.periods}`,
+      statement: asked.statement,
+      content: await backend.statement(asked.company, asked.statement, asked.periods),
+    }),
+    ({ id }) => {
+      // The files behind the number are new ones.
+      if (panel.cellIn(id)) panel.close();
+    },
+  );
+  const answer = $derived(latest.answer);
   const content = $derived(
     answer && standardTable(answer.content, answer.statement, years, words.t, words.format),
   );
 
-  /** New files and another try do not change the question, but its answer. */
-  const question = $derived({ company, statement, periods, used, tries });
-
-  $effect(() => {
-    const { company: asked, statement: name, periods: kind } = question;
-    const id = `${name} ${kind}`;
-    let isOld = false;
-    backend.statement(asked, name, kind).then(
-      (next) => {
-        if (isOld) return;
-        // The files behind the number are new ones.
-        if (panel.cellIn(id)) panel.close();
-        answer = { id, statement: name, content: next };
-        isBroken = false;
-      },
-      (error: unknown) => {
-        console.error(error);
-        if (!isOld) isBroken = true;
-      },
-    );
-    return () => {
-      isOld = true;
-    };
-  });
-
   function retry(): void {
     onretry();
-    tries += 1;
+    latest.retry();
   }
 
   const headingOf = ({ content: { columns } }: Answer, column: string): Heading | undefined =>
@@ -103,7 +88,7 @@
   }
 </script>
 
-{#if isBroken}
+{#if latest.isBroken}
   <Notice>
     {words.t.problems.data}
     {#snippet action()}

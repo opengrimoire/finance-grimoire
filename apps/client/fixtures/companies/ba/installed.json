@@ -8,8 +8,8 @@
         {
           "kind": "facts",
           "name": "ba-1-facts.parquet",
-          "size": 97979,
-          "sha256": "2665dc371d378b3c536255851d7cfae7286e1edc21a047746a28ca81c9fc32b6"
+          "size": 103479,
+          "sha256": "b5d2c69bee2f823d20a47a7d792d3a42c2a958ae2d19512bcf0d3ca48c9d838c"
         },
         {
           "kind": "lines",

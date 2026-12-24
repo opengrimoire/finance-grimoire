@@ -8,13 +8,16 @@
   import DataTable from "$lib/table/DataTable.svelte";
   import type { Cell } from "$lib/table/table";
   import { words } from "$lib/texts/index.svelte";
+  import { Latest } from "./latest.svelte";
 
   interface Props {
     backend: Backend;
     panel: SourcePanel;
     company: string;
+    /** Bytes of the company on this device. New files change it. */
+    used: number;
     statement: StatementName;
-    /** Filing that the user chose, or none for the newest one. */
+    /** Filing that the user chose, or none for the newest one that has the statement. */
     chosen: string | undefined;
     /** Filings of the company. The table fills the list. */
     filings: readonly Filing[];
@@ -28,6 +31,7 @@
     backend,
     panel,
     company,
+    used,
     statement,
     chosen,
     filings = $bindable(),
@@ -35,22 +39,41 @@
     onretry,
   }: Props = $props();
 
+  /** A statement with the choices that it answers, because the choices can be ahead of it. */
+  interface Answer {
+    readonly statement: StatementName;
+    readonly chosen: string | undefined;
+    readonly filings: readonly Filing[];
+    readonly content: ReportedStatement | null;
+  }
+
   let table = $state<ReturnType<typeof DataTable>>();
 
   const t = $derived(words.t.statements);
-  const accession = $derived(chosen ?? newest);
-  let statements = $derived(load(company, statement));
+  const latest = new Latest(
+    // New files do not change the question, but its answer.
+    () => ({ company, statement, chosen, used }),
+    async (asked): Promise<Answer> => {
+      const [listed, content] = await Promise.all([
+        backend.filings(asked.company),
+        backend.reportedStatement(asked.company, asked.statement, asked.chosen),
+      ]);
+      return { statement: asked.statement, chosen: asked.chosen, filings: listed, content };
+    },
+    (answer) => {
+      ({ filings } = answer);
+      if (answer.chosen === undefined) newest = answer.content?.filing.accession;
+      // The files behind the number are new ones.
+      if (answer.content && panel.cellIn(idOf(answer.content, answer.statement))) panel.close();
+    },
+  );
+  const answer = $derived(latest.answer);
 
-  async function load(id: string, name: StatementName): Promise<readonly ReportedStatement[]> {
-    const [listed, all] = await Promise.all([backend.filings(id), backend.reportedStatements(id, name)]);
-    filings = listed;
-    newest = all[0]?.filing.accession;
-    return all;
-  }
+  const idOf = ({ filing }: ReportedStatement, name: StatementName): string => `${filing.accession} ${name}`;
 
   function retry(): void {
     onretry();
-    statements = load(company, statement);
+    latest.retry();
   }
 
   function check(shown: ReportedStatement, id: string, cell: Cell, figure: Figure): Checked {
@@ -67,34 +90,34 @@
   }
 </script>
 
-{#await statements}
-  <TableShape label={words.t.preparing} />
-{:then all}
-  {const shown = $derived(all.find(({ filing }) => filing.accession === accession))}
-  {#if shown}
-    {const id = $derived(`${shown.filing.accession} ${statement}`)}
-    {#key id}
-      <DataTable
-        bind:this={table}
-        label={t[statement]}
-        {...reportedTable(shown, words.t, words.format)}
-        marked={panel.cellIn(id)}
-        oncheck={(cell: Cell, figure: Figure) => {
-          panel.toggle(check(shown, id, cell, figure));
-        }}
-        onmove={(cell: Cell, figure: Figure) => {
-          panel.follow(check(shown, id, cell, figure));
-        }}
-      />
-    {/key}
-  {:else}
-    <p>{accession === undefined ? t.none : t.notInFiling}</p>
-  {/if}
-{:catch}
+{#if latest.isBroken}
   <Notice>
     {words.t.problems.data}
     {#snippet action()}
       <Button onclick={retry}>{words.t.problems.retry}</Button>
     {/snippet}
   </Notice>
-{/await}
+{:else if !answer}
+  <TableShape label={words.t.preparing} />
+{:else if answer.content}
+  {const shown = $derived(answer.content)}
+  {const id = $derived(idOf(shown, answer.statement))}
+  {#key id}
+    <!-- Filings are in English in every language of the app. -->
+    <h2 lang="en" class="font-semibold">{shown.title}</h2>
+    <DataTable
+      bind:this={table}
+      label={t[answer.statement]}
+      {...reportedTable(shown, words.t, words.format)}
+      marked={panel.cellIn(id)}
+      oncheck={(cell: Cell, figure: Figure) => {
+        panel.toggle(check(shown, id, cell, figure));
+      }}
+      onmove={(cell: Cell, figure: Figure) => {
+        panel.follow(check(shown, id, cell, figure));
+      }}
+    />
+  {/key}
+{:else}
+  <p>{answer.chosen === undefined ? t.none : t.notInFiling}</p>
+{/if}

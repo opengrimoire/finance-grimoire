@@ -308,7 +308,7 @@ export const ANSWERS = {
   refresh_list: listState,
   companies: array(companyStatus),
   filings: array(filing),
-  reported_statements: array(reportedStatement),
+  reported_statement: nullable(reportedStatement),
   recent_companies: array(id),
   page_part: integer,
   page_sections: array(section),

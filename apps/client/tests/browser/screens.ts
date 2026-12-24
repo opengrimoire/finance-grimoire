@@ -118,6 +118,14 @@ export const SCREENS: readonly Screen[] = [
   },
   { name: "reported", open: openReported },
   {
+    name: "reported-quarters",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page);
+      await page.getByRole("radio", { name: /As reported|Como se reportó/u }).click();
+      await numberCell(page, "15,956").waitFor();
+    },
+  },
+  {
     name: "source",
     open: async (page: Page): Promise<void> => {
       await openReported(page);
