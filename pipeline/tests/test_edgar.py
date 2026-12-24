@@ -1,5 +1,7 @@
 import hashlib
+import io
 import json
+import zipfile
 from collections.abc import Callable
 
 import pytest
@@ -102,3 +104,17 @@ def test_the_script_of_the_network_is_not_part_of_the_page(config: Config, fake_
     file = archive.fetch(filing)["a.htm"]
     assert (archive.folder(filing) / "a.htm").read_bytes() == page
     assert file.sha256 == hashlib.sha256(page).hexdigest()
+
+
+def test_a_data_file_that_the_server_cannot_give_comes_from_the_compressed_one(
+    config: Config, fake_client: MakeClient
+) -> None:
+    answers = filing_answers()
+    lost = answers.pop("aapl-20170930_pre.xml")
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as archive:
+        archive.writestr("aapl-20170930_pre.xml", lost)
+    answers["0000320193-17-000070-xbrl.zip"] = packed.getvalue()
+    files = Archive(config, fake_client(answers)).fetch(FILING)
+    assert files["aapl-20170930_pre.xml"].sha256 == hashlib.sha256(lost).hexdigest()
+    assert files["aapl-20170930_pre.xml"].url.endswith("/0000320193-17-000070-xbrl.zip")

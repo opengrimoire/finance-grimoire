@@ -2,15 +2,18 @@
 
 import hashlib
 import html
+import io
 import json
+import logging
 import re
+import zipfile
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 from fg_pipeline.config import Config
-from fg_pipeline.web import Client, write_atomically
+from fg_pipeline.web import Client, DownloadError, write_atomically
 
 REPORT_FORMS = frozenset({"10-K", "10-Q", "10-K/A", "10-Q/A", "10-KT", "10-QT"})
 MANIFEST = "manifest.json"
@@ -24,6 +27,8 @@ _ADDED_SCRIPT = re.compile(
     rb"<script type=\"text/javascript\"\s+src=\"/[^\"<>]*\"></script>(?=</body>)", re.IGNORECASE
 )
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_DATA_TYPE = "EX-101."
+_log = logging.getLogger(__name__)
 
 
 class ArchiveError(Exception):
@@ -161,7 +166,7 @@ def is_needed(type_: str) -> bool:
     bool
         True for reports, annual reports to shareholders and XBRL files.
     """
-    return type_ in REPORT_FORMS or type_.startswith(("EX-13", "EX-101."))
+    return type_ in REPORT_FORMS or type_.startswith(("EX-13", _DATA_TYPE))
 
 
 class Archive:
@@ -297,12 +302,32 @@ class Archive:
             if name not in stored and path.exists():
                 body = path.read_bytes()
             else:
-                body = self._client.save(url, path, _without_added_script)
+                url, body = self._download(filing, name, type_)
             files[name] = StoredFile(name, type_, url, hashlib.sha256(body).hexdigest(), len(body))
         # The manifest comes last, so it always lists every file of the filing.
         manifest = {"filing": asdict(filing), "files": [asdict(file) for file in files.values()]}
         write_atomically(folder / MANIFEST, json.dumps(manifest, indent=1).encode())
         return files
+
+    def _download(self, filing: Filing, name: str, type_: str) -> tuple[str, bytes]:
+        """Save one file and return its address with its content.
+
+        The SEC cannot serve a few old data files, but it also has them in one compressed file per filing.
+        """
+        url = self.url(filing, name)
+        path = self.folder(filing) / name
+        try:
+            return url, self._client.save(url, path, _without_added_script)
+        except DownloadError as error:
+            if not type_.startswith(_DATA_TYPE):
+                raise
+            packed = self.url(filing, f"{filing.accession}-xbrl.zip")
+            _log.warning("%s. It comes from %s", error, packed)
+            body = _unpack(self._client.get(packed), name, self._config.network.max_file_bytes)
+            if body is None:
+                raise
+            write_atomically(path, body)
+            return packed, body
 
     def stored(self, filing: Filing) -> dict[str, StoredFile]:
         """Read which files of a filing are on disk.
@@ -322,6 +347,16 @@ class Archive:
             return {}
         manifest = json.loads(path.read_text(encoding="utf-8"))
         return {file["name"]: StoredFile(**file) for file in manifest["files"]}
+
+
+def _unpack(packed: bytes, name: str, limit: int) -> bytes | None:
+    """Return one file of a compressed file, or None. A file can claim any size, so it has a limit."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(packed)) as archive, archive.open(name) as file:
+            body = file.read(limit + 1)
+    except (KeyError, zipfile.BadZipFile):
+        return None
+    return body if len(body) <= limit else None
 
 
 def _without_added_script(page: bytes) -> bytes:
