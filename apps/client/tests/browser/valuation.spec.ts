@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import findProblems from "./axe";
 import { choose } from "./company";
+import { putCompanies } from "./list";
 import { openValuation, TYPED_PRICE, typePrice } from "./valuation";
 
 const price = (page: Page, value: string) => page.getByRole("button", { name: `Price of NFLX ${value}` });
@@ -71,12 +72,12 @@ test("a text that is not a price says what to write", async ({ page }) => {
   await expect(page.getByText("Write a number such as 123.45.")).toBeHidden();
 });
 
-test("a price that could not be stored changes nothing", async ({ page }) => {
+test("a price that the core refuses changes nothing", async ({ page }) => {
   await openValuation(page, "Netflix");
   // The core of the tests knows only one price.
   await field(page).fill("99");
   await use(page).click();
-  await expect(page.getByText("The app could not store this price.")).toBeVisible();
+  await expect(page.getByText("The app cannot use this price for this day.")).toBeVisible();
   await expect(price(page, "60.93")).toBeVisible();
   await expect(field(page)).toHaveValue("99");
 });
@@ -97,4 +98,15 @@ test("a company without a price still takes a typed one", async ({ page }) => {
   await page.getByRole("textbox", { name: "Price of AAPL" }).fill(TYPED_PRICE.value);
   await use(page).click();
   await expect(page.getByRole("button", { name: "Price of AAPL 123.45" })).toBeVisible();
+});
+
+test("new data of the company does not clear what the user types", async ({ page }) => {
+  await openValuation(page, "Netflix");
+  await choose(page, "Day", TYPED_PRICE.day);
+  await field(page).fill("98.7");
+  await putCompanies(page, [
+    { id: "nflx", ready: true, profile: null, size: 0, done: 0, used: 1, step: { name: "idle" } },
+  ]);
+  await expect(field(page)).toHaveValue("98.7");
+  await expect(page.getByRole("combobox", { name: "Day" })).toHaveText(TYPED_PRICE.day);
 });

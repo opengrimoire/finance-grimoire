@@ -176,6 +176,24 @@ struct Cover {
     counts: Vec<Option<Figure>>,
 }
 
+impl Cover {
+    /// Tells whether another first page has the same numbers of shares.
+    fn has_counts_of(&self, other: &Self) -> bool {
+        let numbers = |cover: &Self| -> Vec<Option<Decimal>> {
+            let counts = cover.counts.iter();
+            counts
+                .map(|count| Some(count.as_ref()?.number()?.0))
+                .collect()
+        };
+        numbers(self) == numbers(other)
+    }
+}
+
+/// Tells whether a value can be the price of a share.
+fn is_price(value: Decimal) -> bool {
+    value > Decimal::ZERO && value <= HIGHEST_PRICE && value.normalize().scale() <= PRICE_DECIMALS
+}
+
 /// The shares and prices of one company. It has everything that a value needs, so it can be stored.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Market {
@@ -246,12 +264,7 @@ impl Market {
         if given != tickers(&self.classes) {
             return Err(TypedPriceError::Shares);
         }
-        let is_price = |value: &Decimal| {
-            *value > Decimal::ZERO
-                && *value <= HIGHEST_PRICE
-                && value.normalize().scale() <= PRICE_DECIMALS
-        };
-        if !values.values().all(is_price) {
+        if !values.values().copied().all(is_price) {
             return Err(TypedPriceError::Value);
         }
         if self.last_quote().is_some_and(|last| day <= last.day) {
@@ -272,7 +285,8 @@ impl Market {
     /// Returns the prices that count now: the ones that the user typed if they are of a later day than the
     /// newest ones of the SEC, and those otherwise.
     ///
-    /// Typed prices only count if every listed class has one.
+    /// Typed prices only count if every listed class has one that [`Self::typed`] accepts. They can come from
+    /// another version of the app.
     #[must_use]
     pub fn current(&self, typed: Option<Quote>) -> Option<Quote> {
         let last = self.last_quote();
@@ -282,6 +296,7 @@ impl Market {
                 let priced: BTreeSet<&str> =
                     typed.prices.iter().map(|one| one.ticker.as_str()).collect();
                 priced == tickers(&self.classes)
+                    && typed.prices.iter().all(|one| is_price(one.value))
             })
             .or_else(|| last.cloned())
     }
@@ -335,6 +350,14 @@ impl Market {
         let Some(newest) = newest else {
             return missing(Missing::NotReported);
         };
+        // The splits count from the first filing with this count, because an amendment repeats it as it was.
+        let since = self
+            .covers
+            .iter()
+            .filter(|cover| cover.day == newest.day && cover.has_counts_of(newest))
+            .map(|cover| cover.filed)
+            .min()
+            .unwrap_or(newest.filed);
         let mut values = Vec::new();
         for (class, count) in self.classes.iter().zip(&newest.counts) {
             let price = self.price(class, quote);
@@ -344,7 +367,7 @@ impl Market {
             let splits = self
                 .splits
                 .iter()
-                .filter(|split| split.date > newest.filed && split.date <= quote.day)
+                .filter(|split| split.date > since && split.date <= quote.day)
                 .map(|split| split.figure());
             let inputs = [price.figure(), count.clone()]
                 .into_iter()

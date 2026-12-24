@@ -223,6 +223,8 @@ export const es: Texts = {
     remove: "Quitar el precio escrito",
     wrong: "Escribe un número como 123.45.",
     notStored: "La aplicación no pudo guardar este precio.",
+    notRemoved: "La aplicación no pudo quitar este precio.",
+    refused: "La aplicación no puede usar este precio para este día.",
   },
   statements: {
     label: "Estado financiero",

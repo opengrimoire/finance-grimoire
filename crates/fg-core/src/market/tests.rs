@@ -186,6 +186,32 @@ fn the_split_of_apple_does_not_change_its_value() {
 }
 
 #[test]
+fn an_amendment_with_the_old_count_does_not_hide_a_split() {
+    let old = (date(2020, 7, 17), "100");
+    let company = Simple::new(
+        &[
+            (date(2020, 7, 31), old.0, old.1),
+            (date(2020, 9, 10), old.0, old.1),
+        ],
+        &[(date(2020, 9, 11), "10")],
+        vec![split(date(2020, 8, 31), 4)],
+    );
+    let value = since(&company.market(), date(2020, 9, 11));
+    assert_eq!((splits_of(&value), amount(&value)), (1, number("4000")));
+    // An amendment that corrects the count has the number of its own day.
+    let company = Simple::new(
+        &[
+            (date(2020, 7, 31), old.0, old.1),
+            (date(2020, 9, 10), old.0, "404"),
+        ],
+        &[(date(2020, 9, 11), "10")],
+        vec![split(date(2020, 8, 31), 4)],
+    );
+    let value = since(&company.market(), date(2020, 9, 11));
+    assert_eq!((splits_of(&value), amount(&value)), (0, number("4040")));
+}
+
+#[test]
 fn the_two_splits_of_nvidia_do_not_change_its_value() {
     let nvidia = Simple::new(
         &[
@@ -370,12 +396,13 @@ fn a_typed_price_counts_only_after_the_last_known_day() {
         vec![split(date(2020, 5, 10), 2)],
     );
     let market = company.market();
-    let typed = |ticker: &str, day| {
+    let of = |ticker: &str, day, value: &str| {
         Quote::new(vec![Price {
             origin: PriceOrigin::Typed,
-            ..price(ticker, day, "6")
+            ..price(ticker, day, value)
         }])
     };
+    let typed = |ticker: &str, day| of(ticker, day, "6");
     let current = |typed| market.current(typed).expect("a price");
     assert_eq!(current(None).day(), date(2020, 4, 30));
     assert_eq!(
@@ -391,6 +418,9 @@ fn a_typed_price_counts_only_after_the_last_known_day() {
         typed("ACME", date(2020, 4, 30)),
         typed("ACME", date(2020, 4, 1)),
         typed("OTHER", date(2020, 5, 9)),
+        // Another program can change what the device stores.
+        of("ACME", date(2020, 5, 9), "-6"),
+        of("ACME", date(2020, 5, 9), "0"),
     ] {
         assert_eq!(current(ignored).day(), date(2020, 4, 30));
     }

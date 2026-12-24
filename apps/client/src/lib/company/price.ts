@@ -7,7 +7,7 @@ const MOST_DECIMALS = 8;
 const HIGHEST = 100_000_000;
 
 /** Digits with an optional sign of dollars and commas between the thousands. */
-const PRICE = /^\$?\s*(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/u;
+const PRICE = /^\$?\s*(\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.(\d+))?$/u;
 
 /** Reads a price that a user typed, or returns nothing if it is not one. */
 export function readPrice(text: string): Decimal | undefined {

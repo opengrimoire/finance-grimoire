@@ -34,6 +34,9 @@ def test_the_price_of_an_old_share_on_the_day_of_the_split_is_left_out() -> None
     assert [price.value for price in without_old_split_days(old, [SPLIT])] == [1200, 1210, 121]
     right = prices("1200", "1210", None, None, "119", "121")
     assert without_old_split_days(right, [SPLIT]) == right
+    # Without a later price, the price before tells which share it is.
+    assert without_old_split_days(old[:-1], [SPLIT]) == old[:-2]
+    assert without_old_split_days(right[:-1], [SPLIT]) == right[:-1]
 
 
 def test_a_split_that_the_prices_do_not_show_stops_the_build() -> None:

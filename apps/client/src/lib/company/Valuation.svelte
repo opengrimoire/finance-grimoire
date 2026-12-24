@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { Backend, Figure, Worth } from "$lib/backend";
+  import { type Backend, CoreError, type Figure, type Worth } from "$lib/backend";
   import CheckButton from "$lib/figure/CheckButton.svelte";
   import Button from "$lib/parts/Button.svelte";
   import Notice from "$lib/parts/Notice.svelte";
@@ -33,7 +33,10 @@
   let content = $state<HTMLElement>();
   /** The core stores or removes a price. */
   let isSaving = $state(false);
-  let isNotStored = $state(false);
+  /** Why the last change did not work. */
+  let problem = $state<string>();
+  /** The user left the company, so a late answer changes nothing. */
+  let isGone = false;
   /** The user tried to use the texts as they are, so the wrong ones say it. */
   let isChecked = $state(false);
 
@@ -48,16 +51,25 @@
   const answer = $derived(latest.answer);
   const typedDay = $derived(answer?.prices.find(isTyped)?.period.end);
   const days = $derived(answer ? daysToType(answer.sec_day, dayOf(new Date()), MOST_DAYS) : []);
+  /** What the user chose and typed since the last change. New data of the company does not touch it. */
+  let chosenDay = $state<string>();
+  let drafts = $state.raw<Readonly<Record<string, string>>>({});
+  const typedInList = $derived(days.find((one) => one === typedDay));
   /** The day of the form. It starts at the typed price, or at the last day. */
-  let day = $derived(typedDay !== undefined && days.includes(typedDay) ? typedDay : days[0]);
-  /** What the fields have, by symbol. */
-  let texts = $derived<Readonly<Record<string, string>>>(
-    Object.fromEntries(
-      (answer?.prices ?? []).flatMap((price) =>
-        price.state === "price" && isTyped(price) ? [[price.ticker, price.value]] : [],
+  const day = $derived(days.find((one) => one === chosenDay) ?? typedInList ?? days[0]);
+  /** What the fields have, by symbol. A price of a day that the list does not have is not for another day. */
+  const texts = $derived<Readonly<Record<string, string>>>({
+    ...Object.fromEntries(
+      (typedInList === undefined ? [] : (answer?.prices ?? [])).flatMap((price) =>
+        price.state === "price" ? [[price.ticker, price.value]] : [],
       ),
     ),
-  );
+    ...drafts,
+  });
+
+  $effect(() => () => {
+    isGone = true;
+  });
 
   function isTyped(figure: Figure): boolean {
     return figure.state === "price" && figure.origin.name === "typed";
@@ -84,19 +96,26 @@
 
   const isMarked = (row: string): boolean => panel.cellIn(TABLE)?.row === row;
 
-  /** Changes the typed price and shows what the core answers. */
-  async function save(change: () => Promise<Worth>): Promise<boolean> {
+  /** Changes the typed price and shows what the core answers, or what to say about an error. */
+  async function save(
+    change: () => Promise<Worth>,
+    sayProblem: (error: unknown) => string,
+  ): Promise<boolean> {
     if (isSaving) return false;
     isSaving = true;
-    isNotStored = false;
+    problem = undefined;
     try {
       const next = await change();
+      if (isGone) return false;
       panel.renew(TABLE);
       latest.answer = next;
+      chosenDay = undefined;
+      drafts = {};
+      isChecked = false;
       return true;
     } catch (error) {
       console.error(error);
-      isNotStored = true;
+      problem = sayProblem(error);
       return false;
     } finally {
       isSaving = false;
@@ -117,12 +136,18 @@
       return;
     }
     const chosen = day;
-    if (await save(() => backend.typePrices(company, chosen, values))) isChecked = false;
+    await save(
+      () => backend.typePrices(company, chosen, values),
+      (error) => (error instanceof CoreError && error.kind === "wrong_price" ? t.refused : t.notStored),
+    );
   }
 
   async function remove(): Promise<void> {
-    if (!(await save(() => backend.removeTypedPrices(company)))) return;
-    isChecked = false;
+    const isRemoved = await save(
+      () => backend.removeTypedPrices(company),
+      () => t.notRemoved,
+    );
+    if (!isRemoved) return;
     // The button is gone.
     await tick();
     content?.focus({ preventScroll: true });
@@ -200,37 +225,41 @@
         <p>{t.none}</p>
       {/if}
     </div>
+    {#if problem !== undefined}
+      <Notice>{problem}</Notice>
+    {/if}
     {#if day !== undefined}
       <div role="group" aria-label={t.another} class="flex flex-wrap items-start gap-x-3 gap-y-2">
         <Select
           label={t.day}
           options={days.map((value) => ({ value, label: words.format.date(value) }))}
           value={day}
-          onselect={(value) => (day = value)}
+          onselect={(value) => (chosenDay = value)}
         />
-        {#each answer.tickers as ticker (ticker)}
+        {#each answer.tickers as ticker, position (ticker)}
           {const text = $derived(texts[ticker] ?? "")}
-          <div class="w-48">
-            <TextField
-              label={answer.sec_day === null ? words.t.source.priceOf(ticker) : t.newer(ticker)}
-              bind:value={() => text, (value) => (texts = { ...texts, [ticker]: value })}
-              unit="USD"
-              inputmode="decimal"
-              error={isChecked && readPrice(text) === undefined ? t.wrong : undefined}
-              onkeydown={(event) => {
-                if (event.key === "Enter" && !event.isComposing) void use(answer.tickers);
-              }}
-            />
+          <!-- The button stays beside the last field, below the line of the labels. -->
+          <div class="flex gap-x-3">
+            <div class="w-48">
+              <TextField
+                label={answer.sec_day === null ? words.t.source.priceOf(ticker) : t.newer(ticker)}
+                bind:value={() => text, (value) => (drafts = { ...drafts, [ticker]: value })}
+                unit="USD"
+                inputmode="decimal"
+                error={isChecked && readPrice(text) === undefined ? t.wrong : undefined}
+                onkeydown={(event) => {
+                  if (event.key === "Enter" && !event.isComposing) void use(answer.tickers);
+                }}
+              />
+            </div>
+            {#if position === answer.tickers.length - 1}
+              <div class="mt-[calc(1lh+var(--spacing))]">
+                <Button pending={isSaving} onclick={() => void use(answer.tickers)}>{t.use}</Button>
+              </div>
+            {/if}
           </div>
         {/each}
-        <!-- The button stands beside the fields, below the line of their labels. -->
-        <div class="mt-[calc(1lh+var(--spacing))]">
-          <Button pending={isSaving} onclick={() => void use(answer.tickers)}>{t.use}</Button>
-        </div>
       </div>
-      {#if isNotStored}
-        <Notice>{t.notStored}</Notice>
-      {/if}
     {/if}
   {/if}
 </div>

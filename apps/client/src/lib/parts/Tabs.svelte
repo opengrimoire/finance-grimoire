@@ -63,7 +63,7 @@
         aria-controls={tab.value === value ? panel : undefined}
         tabindex={tab.value === value ? 0 : -1}
         class={[
-          "min-h-control shrink-0 border-b-2 pt-0.5 -outline-offset-2",
+          "min-h-control -mx-1 shrink-0 border-b-2 px-1 pt-0.5 -outline-offset-2",
           tab.value === value ? "border-accent font-semibold text-text" : "border-transparent",
           tab.unavailable !== undefined && "cursor-default text-text-3",
           tab.value !== value && tab.unavailable === undefined && "text-text-2 hover:text-text",

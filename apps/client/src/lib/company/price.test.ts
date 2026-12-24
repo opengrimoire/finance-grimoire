@@ -13,12 +13,23 @@ describe("a typed price", () => {
     expect(readPrice(text)).toBe(value);
   });
 
-  it.each(["", "abc", "0", "0.00", "-5", "1,5", "12,34.5", "1.2.3", "1e5", ".5", "0.123456789", "100000001"])(
-    "is not %s",
-    (text) => {
-      expect(readPrice(text)).toBeUndefined();
-    },
-  );
+  it.each([
+    "",
+    "abc",
+    "0",
+    "0.00",
+    "-5",
+    "1,5",
+    "12,34.5",
+    "1.2.3",
+    "1e5",
+    ".5",
+    "0.123456789",
+    "100000001",
+    "0,123",
+  ])("is not %s", (text) => {
+    expect(readPrice(text)).toBeUndefined();
+  });
 });
 
 describe("the days for a typed price", () => {

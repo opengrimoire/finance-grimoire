@@ -233,6 +233,9 @@ export const en = {
     remove: "Remove the typed price",
     wrong: "Write a number such as 123.45.",
     notStored: "The app could not store this price.",
+    notRemoved: "The app could not remove this price.",
+    /** The core knows a rule that the form does not. */
+    refused: "The app cannot use this price for this day.",
   },
   statements: {
     label: "Statement",

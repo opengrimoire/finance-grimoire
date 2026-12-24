@@ -129,7 +129,8 @@ def load_splits(path: Path = SPLITS_FILE) -> list[Split]:
 def without_old_split_days(prices: Sequence[Price], splits: Sequence[Split]) -> list[Price]:
     """Leave out the price of the first day after a split when it is still for the old shares.
 
-    On that day the files mostly have the price of an old share. The next price tells which one it is.
+    On that day the files mostly have the price of an old share. The next price tells which one it is,
+    or the price before when there is no next one yet.
 
     Parameters
     ----------
@@ -152,7 +153,15 @@ def without_old_split_days(prices: Sequence[Price], splits: Sequence[Split]) -> 
     for split in splits:
         before = next((price for price in reversed(kept) if price.day < split.day), None)
         after = next((price for price in kept if price.day > split.day), None)
-        if before is None or after is None:
+        if before is None:
+            continue
+        if after is None:
+            # The newest price is on this day, so only the price before can tell.
+            kept = [
+                price
+                for price in kept
+                if price.day != split.day or _is_split(before.value, price.value, split.ratio)
+            ]
             continue
         if not _is_split(before.value, after.value, split.ratio):
             raise MarketError(f"{after.ticker} does not show its split of {split.day}")
