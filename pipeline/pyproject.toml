@@ -22,6 +22,8 @@ ignore-until-fixed = ["GHSA-rr9w-vmjp-9cg9"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = ["real: needs the original filings on this machine. `pnpm run check:data` runs it."]
+addopts = "-m 'not real'"
 
 [tool.mypy]
 strict = true
@@ -45,3 +47,5 @@ convention = "numpy"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "D"]
+# The objects of Arelle have no useful types. Only these files touch them.
+"src/fg_pipeline/{facts,report,statements}.py" = ["ANN401"]

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <link:roleRef roleURI="http://example.com/role/income" xlink:type="simple" xlink:href="small-20260926.xsd#income"/>
+  <link:presentationLink xlink:type="extended" xlink:role="http://example.com/role/income">
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_IncomeStatementAbstract" xlink:label="top"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_Revenues" xlink:label="Revenues"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="top" xlink:to="Revenues" order="1" preferredLabel="http://www.xbrl.org/2003/role/label"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_CostOfRevenue" xlink:label="CostOfRevenue"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="top" xlink:to="CostOfRevenue" order="2" preferredLabel="http://www.xbrl.org/2003/role/label"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_RestructuringCharges" xlink:label="RestructuringCharges"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="top" xlink:to="RestructuringCharges" order="3" preferredLabel="http://www.xbrl.org/2003/role/label"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_NonoperatingIncomeExpense" xlink:label="NonoperatingIncomeExpense"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="top" xlink:to="NonoperatingIncomeExpense" order="4" preferredLabel="http://www.xbrl.org/2003/role/label"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_IncomeTaxExpenseBenefit" xlink:label="IncomeTaxExpenseBenefit"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="top" xlink:to="IncomeTaxExpenseBenefit" order="5" preferredLabel="http://www.xbrl.org/2009/role/negatedLabel"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_NetIncomeLoss" xlink:label="NetIncomeLoss"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="top" xlink:to="NetIncomeLoss" order="6" preferredLabel="http://www.xbrl.org/2003/role/totalLabel"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_EarningsPerShareBasic" xlink:label="EarningsPerShareBasic"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="top" xlink:to="EarningsPerShareBasic" order="7" preferredLabel="http://www.xbrl.org/2003/role/label"/>
+  </link:presentationLink>
+</link:linkbase>

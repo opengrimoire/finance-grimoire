@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A stand-in for the US GAAP taxonomy, with only the tags of the small report. -->
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xbrli="http://www.xbrl.org/2003/instance" targetNamespace="http://fasb.org/us-gaap/2026" elementFormDefault="qualified">
+  <xsd:import namespace="http://www.xbrl.org/2003/instance" schemaLocation="http://www.xbrl.org/2003/xbrl-instance-2003-12-31.xsd"/>
+  <xsd:element name="IncomeStatementAbstract" id="us-gaap_IncomeStatementAbstract" type="xbrli:stringItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="true" nillable="true"/>
+  <xsd:element name="Revenues" id="us-gaap_Revenues" type="xbrli:monetaryItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="CostOfRevenue" id="us-gaap_CostOfRevenue" type="xbrli:monetaryItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="NonoperatingIncomeExpense" id="us-gaap_NonoperatingIncomeExpense" type="xbrli:monetaryItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="RestructuringCharges" id="us-gaap_RestructuringCharges" type="xbrli:monetaryItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="IncomeTaxExpenseBenefit" id="us-gaap_IncomeTaxExpenseBenefit" type="xbrli:monetaryItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="NetIncomeLoss" id="us-gaap_NetIncomeLoss" type="xbrli:monetaryItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="EarningsPerShareBasic" id="us-gaap_EarningsPerShareBasic" type="xbrli:decimalItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="ConcentrationRiskNumber" id="us-gaap_ConcentrationRiskNumber" type="xbrli:decimalItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="ImpairmentOfInvestments" id="us-gaap_ImpairmentOfInvestments" type="xbrli:monetaryItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="RevenueRecognitionPolicyTextBlock" id="us-gaap_RevenueRecognitionPolicyTextBlock" type="xbrli:stringItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="DocumentFiscalPeriodFocus" id="us-gaap_DocumentFiscalPeriodFocus" type="xbrli:stringItemType" substitutionGroup="xbrli:item" xbrli:periodType="duration" abstract="false" nillable="true"/>
+  <xsd:element name="Assets" id="us-gaap_Assets" type="xbrli:monetaryItemType" substitutionGroup="xbrli:item" xbrli:periodType="instant" abstract="false" nillable="true"/>
+</xsd:schema>

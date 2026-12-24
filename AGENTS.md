@@ -116,6 +116,7 @@ You need Node, Rust, `uv`, `cargo-audit` and the [system libraries of Tauri](htt
 | `pnpm run validate` | Runs every check: format, repository rules, lint, types, tests, builds, licenses and audits |
 | `pnpm run format` | Formats Rust, TypeScript, Svelte and Python |
 | `pnpm run test` | Runs all tests. `test:rust`, `test:web`, `test:browser` and `test:pipeline` run one part. |
+| `pnpm run check:data` | Runs the tests that need the original filings. It downloads missing ones. It is not part of `validate`. |
 | `pnpm run shots` | Saves screenshots of the interface with fixture data, by screen, width, theme and language, in `~/.cache/finance-grimoire/shots` |
 | `pnpm run shots:app` | Saves one screenshot of the real app on a virtual display |
 | `pnpm run check:rules` | Finds colors outside the token file, native controls, texts outside the catalogs and wrong commit messages |
