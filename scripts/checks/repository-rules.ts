@@ -110,6 +110,8 @@ export function checkTemplate(file: string, source: string): Problem[] {
     problems.push({ file, line: lineAt(source, node.start), message });
   };
   visit(parse(source, { modern: true }).fragment, (node) => {
+    // A style has units and names, never a text.
+    if (node.type === "StyleDirective") return false;
     if (node.type === "RegularElement" && node.name === "select") add(node, "native select");
     if (["Text", "ExpressionTag", "HtmlTag"].includes(node.type) && showsLiteralText(node)) {
       add(node, "text outside the catalogs");

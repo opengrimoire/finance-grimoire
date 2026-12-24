@@ -6,8 +6,8 @@ import { fixturePages } from "./vite.fixtures.ts";
 
 /** Must match `devUrl` in `src-tauri/tauri.conf.json`. */
 const DEV_PORT = 1430;
-/** The page with all parts, for development and tests. A release never has it. */
-const PARTS = "src/dev/parts.html";
+/** Pages with all parts and a large table, for development and tests. A release never has them. */
+const DEV_PAGES = ["src/dev/parts.html", "src/dev/table.html"];
 
 export default defineConfig(({ mode }) => ({
   plugins: [tailwindcss(), svelte(), fixturePages()],
@@ -18,6 +18,6 @@ export default defineConfig(({ mode }) => ({
   build: {
     target: ["safari17", "chrome120"],
     assetsInlineLimit: 0,
-    rolldownOptions: { input: mode === "fixtures" ? ["index.html", PARTS] : ["index.html"] },
+    rolldownOptions: { input: mode === "fixtures" ? ["index.html", ...DEV_PAGES] : ["index.html"] },
   },
 }));

@@ -1,0 +1,312 @@
+<script lang="ts">
+  import { tick, untrack } from "svelte";
+  import type { Figure } from "$lib/backend";
+  import Amount from "$lib/figure/Amount.svelte";
+  import { rowStyle } from "$lib/format/format";
+  import { words } from "$lib/texts/index.svelte";
+  import { isInRange, moveInGrid, type Position, rangeOf, toTabSeparated } from "./grid";
+  import type { Cell, Column, Row } from "./table";
+
+  interface Props {
+    /** Name of the table for a screen reader. */
+    label: string;
+    /** Oldest period first. The table opens at the newest one. */
+    columns: readonly Column[];
+    rows: readonly Row[];
+    /** Power of ten that money and shares are divided by. */
+    scale: number;
+    /** The number that is being checked. */
+    marked?: Cell | undefined;
+    /** The user wants to check a number, or to know why there is none. */
+    oncheck: (cell: Cell, figure: Figure) => void;
+    /** The keyboard moved to another number. */
+    onmove?: ((cell: Cell, figure: Figure) => void) | undefined;
+  }
+
+  const { label, columns, rows, scale, marked, oncheck, onmove }: Props = $props();
+
+  const id = $props.id();
+  let scroller = $state<HTMLElement>();
+  let table = $state<HTMLTableElement>();
+  let labelWidth = $state(0);
+  let headHeight = $state(0);
+  let before = $state(false);
+  let after = $state(false);
+
+  /** The cell that has the focus, or gets it with the Tab key. A label has no column. */
+  let active = $state.raw<{ row: string; column?: string | undefined }>();
+  /** Where a range starts. The active cell is its other end. */
+  let anchor = $state.raw<Position>();
+
+  const figures = $derived(rows.flatMap((row) => row.figures));
+  const unit = $derived(words.format.tableUnit(figures, scale));
+  const styles = $derived(rows.map((row) => rowStyle(row.figures, scale)));
+  const headings = $derived(rows.map((row) => row.figures.length === 0));
+
+  /** Place of the active cell. It is the newest number of the first line until the user chooses one. */
+  const at = $derived.by((): Position => {
+    const first = Math.max(0, headings.indexOf(false));
+    const row = rows.findIndex(({ key }) => key === active?.row);
+    if (row === -1) return { row: first, column: headings[first] === false ? columns.length : 0 };
+    if (active?.column === undefined || headings[row] === true) return { row, column: 0 };
+    const column = columns.findIndex(({ key }) => key === active?.column);
+    return { row, column: column === -1 ? columns.length : column + 1 };
+  });
+  const range = $derived(
+    anchor && (anchor.row !== at.row || anchor.column !== at.column) ? rangeOf(anchor, at) : undefined,
+  );
+
+  /** Puts the keyboard back on the active cell, for example after a panel closed. */
+  export function focus(): void {
+    elementAt(at)?.focus({ preventScroll: true });
+    reveal(at);
+  }
+
+  const elementAt = ({ row, column }: Position): HTMLElement | undefined =>
+    table?.tBodies[0]?.rows[row]?.cells[column];
+
+  function positionOf(target: EventTarget | null): Position | undefined {
+    const cell =
+      target instanceof Element ? target.closest<HTMLTableCellElement>("tbody th, tbody td") : null;
+    const row = cell?.closest("tr")?.sectionRowIndex;
+    return cell && row !== undefined ? { row, column: cell.cellIndex } : undefined;
+  }
+
+  function numberAt({ row, column }: Position): { cell: Cell; figure: Figure } | undefined {
+    const [line, period] = [rows[row], columns[column - 1]];
+    const figure = line?.figures[column - 1];
+    return line && period && figure ? { cell: { row: line.key, column: period.key }, figure } : undefined;
+  }
+
+  /** Scrolls only as far as needed. The header and the labels cover a part of the scroll area. */
+  function reveal(position: Position): void {
+    const cell = elementAt(position)?.getBoundingClientRect();
+    const area = scroller?.getBoundingClientRect();
+    if (!cell || !area || !scroller) return;
+    const top = area.top + headHeight;
+    const bottom = area.top + scroller.clientHeight;
+    if (cell.top < top) scroller.scrollTop -= top - cell.top;
+    else if (cell.bottom > bottom) scroller.scrollTop += cell.bottom - bottom;
+    if (position.column === 0) return;
+    const left = area.left + labelWidth;
+    const right = area.left + scroller.clientWidth;
+    if (cell.left < left) scroller.scrollLeft -= left - cell.left;
+    else if (cell.right > right) scroller.scrollLeft += cell.right - right;
+  }
+
+  function go(to: Position, extend: boolean): void {
+    if (!extend) anchor = undefined;
+    else anchor ??= at;
+    active = { row: rows[to.row]?.key ?? "", column: columns[to.column - 1]?.key };
+    elementAt(to)?.focus({ preventScroll: true });
+    reveal(to);
+  }
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.altKey || event.metaKey) return;
+    if (event.key === "Enter" && !event.ctrlKey) {
+      const found = numberAt(at);
+      if (!found) return;
+      event.preventDefault();
+      oncheck(found.cell, found.figure);
+      return;
+    }
+    if (event.ctrlKey && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      const last = { row: rows.length - 1, column: columns.length };
+      if (!headings.includes(false)) return;
+      go({ ...last, row: headings.lastIndexOf(false) }, false);
+      anchor = { row: 0, column: 0 };
+      return;
+    }
+    const rowHeight = elementAt(at)?.offsetHeight ?? 1;
+    const page = Math.max(1, Math.floor(((scroller?.clientHeight ?? 0) - headHeight) / rowHeight) - 1);
+    const to = moveInGrid(event.key, event.ctrlKey, at, { headings, columns: columns.length, page });
+    if (!to) return;
+    event.preventDefault();
+    if (to.row === at.row && to.column === at.column) return;
+    go(to, event.shiftKey);
+    const found = numberAt(to);
+    if (found && !event.shiftKey) onmove?.(found.cell, found.figure);
+  }
+
+  function onmousedown(event: MouseEvent): void {
+    // The browser would select text up to here. Shift selects cells instead.
+    if (event.shiftKey && positionOf(event.target)) event.preventDefault();
+  }
+
+  function onclick(event: MouseEvent): void {
+    const to = positionOf(event.target);
+    if (!to) return;
+    // The user selected a part of the text with the pointer.
+    if (!event.shiftKey && getSelection()?.isCollapsed === false) return;
+    const column = headings[to.row] === true ? 0 : to.column;
+    go({ row: to.row, column }, event.shiftKey);
+    const found = event.shiftKey ? undefined : numberAt({ row: to.row, column });
+    if (found) oncheck(found.cell, found.figure);
+  }
+
+  function oncopy(event: ClipboardEvent): void {
+    if (getSelection()?.isCollapsed === false || !event.clipboardData) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", copied());
+  }
+
+  /** The chosen cells as a spreadsheet reads them. With the labels, the periods come too. */
+  function copied(): string {
+    const { top, bottom, left, right } = range ?? rangeOf(at, at);
+    const lines = rows.slice(top, bottom + 1).map((row, index) => {
+      const style = styles[top + index] ?? { scale };
+      const numbers = columns.map((_, column) => {
+        const figure = row.figures[column];
+        return figure ? words.format.plain(figure, style) : "";
+      });
+      return [row.label, ...numbers].slice(left, right + 1);
+    });
+    if (left > 0 || right === 0) return toTabSeparated(lines);
+    const periods = columns.map(({ over, name }) => (over === undefined ? name : `${over} ${name}`));
+    return toTabSeparated([[unit, ...periods].slice(0, right + 1), ...lines]);
+  }
+
+  function measure(): void {
+    if (!scroller) return;
+    before = scroller.scrollLeft > 1;
+    after = scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1;
+  }
+
+  // The newest period is at the right, so the table opens there and stays there when its space changes.
+  const periods = $derived(columns.map(({ key }) => key).join("\n"));
+  $effect(() => {
+    const element = scroller;
+    if (!element || !table || periods === "") return;
+    element.scrollLeft = element.scrollWidth;
+    measure();
+    const observer = new ResizeObserver(() => {
+      if (!after) element.scrollLeft = element.scrollWidth;
+      const cell = untrack(() => marked);
+      if (cell) {
+        const row = rows.findIndex(({ key }) => key === cell.row);
+        const column = columns.findIndex(({ key }) => key === cell.column);
+        if (row !== -1 && column !== -1) reveal({ row, column: column + 1 });
+      }
+      void tick().then(measure);
+    });
+    observer.observe(element);
+    observer.observe(table);
+    return () => {
+      observer.disconnect();
+    };
+  });
+
+  /** Draws the border of a range at the cells of its edge. */
+  function edges(position: Position): string | undefined {
+    if (!range || !isInRange(position, range)) return undefined;
+    const line = (x: number, y: number): string =>
+      `inset ${String(x)}px ${String(y)}px 0 var(--color-accent)`;
+    const sides = [
+      position.row === range.top && line(0, 1),
+      position.row === range.bottom && line(0, -1),
+      position.column === range.left && line(1, 0),
+      position.column === range.right && line(-1, 0),
+    ].filter((side) => side !== false);
+    return sides.length === 0 ? undefined : sides.join(", ");
+  }
+</script>
+
+<div class="@container flex min-h-0 min-w-0 flex-col">
+  {#if unit !== ""}
+    <p id="{id}-unit" class="pb-2 text-note text-text-2">{unit}</p>
+  {/if}
+  <div class="relative flex min-h-0 w-fit max-w-full flex-col">
+    <div bind:this={scroller} class="min-h-0 overflow-auto overscroll-x-contain" onscroll={measure}>
+      <table
+        bind:this={table}
+        role="grid"
+        aria-label={label}
+        aria-describedby={unit === "" ? undefined : `${id}-unit`}
+        aria-multiselectable="true"
+        class="w-max border-separate border-spacing-0 text-body tabular-nums"
+        {onkeydown}
+        {onmousedown}
+        {onclick}
+        {oncopy}
+      >
+        <thead bind:offsetHeight={headHeight}>
+          <tr>
+            <td
+              bind:offsetWidth={labelWidth}
+              class="sticky top-0 left-0 z-20 border-b border-rule-strong bg-surface"
+            ></td>
+            {#each columns as column (column.key)}
+              <th
+                scope="col"
+                class="sticky top-0 z-10 min-w-22 border-b border-rule-strong bg-surface px-2 pb-1 text-right align-bottom font-normal whitespace-nowrap text-text-2"
+              >
+                {#if column.over !== undefined}<span class="block text-note">{column.over}</span>{/if}
+                {column.name}
+              </th>
+            {/each}
+          </tr>
+        </thead>
+        <tbody>
+          {#each rows as row, index (row.key)}
+            {const edge = $derived(row.total === true && "border-t border-rule")}
+            <tr class="group">
+              <th
+                scope="row"
+                tabindex={at.row === index && at.column === 0 ? 0 : -1}
+                aria-selected={range && isInRange({ row: index, column: 0 }, range) ? true : undefined}
+                style:padding-left="{row.depth}rem"
+                style:box-shadow={edges({ row: index, column: 0 })}
+                class={[
+                  "sticky left-0 z-10 h-row w-80 max-w-[min(24rem,45cqw)] min-w-40 bg-surface py-1 pr-4 text-left align-bottom -outline-offset-2 group-hover:bg-hover",
+                  row.total === true || headings[index] === true ? "font-semibold" : "font-normal",
+                  range && isInRange({ row: index, column: 0 }, range) && "bg-hover",
+                  edge,
+                ]}
+              >
+                {row.label}
+              </th>
+              {#if headings[index] === true}
+                <td colspan={columns.length} class={["group-hover:bg-hover", edge]}></td>
+              {:else}
+                {#each row.figures as figure, order (columns[order]?.key)}
+                  {const position = $derived({ row: index, column: order + 1 })}
+                  {const isMarked = $derived(
+                    marked?.row === row.key && marked.column === columns[order]?.key,
+                  )}
+                  {const isChosen = $derived(range !== undefined && isInRange(position, range))}
+                  <td
+                    tabindex={at.row === index && at.column === order + 1 ? 0 : -1}
+                    aria-current={isMarked ? "true" : undefined}
+                    aria-selected={isChosen ? true : undefined}
+                    style:box-shadow={isMarked ? "inset 0 -2px 0 var(--color-rule-strong)" : edges(position)}
+                    class={[
+                      "h-row cursor-pointer px-2 py-1 text-right align-bottom whitespace-nowrap -outline-offset-2 decoration-1 underline-offset-3 hover:underline",
+                      isMarked ? "bg-marker" : ["group-hover:bg-hover", isChosen && "bg-hover"],
+                      row.total === true && "font-semibold",
+                      edge,
+                    ]}
+                  >
+                    <Amount {figure} style={styles[index] ?? { scale }} />
+                  </td>
+                {/each}
+              {/if}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    {#if before}
+      <div
+        class="pointer-events-none absolute inset-y-0 z-10 w-6 bg-linear-to-r from-surface to-transparent"
+        style:left="{labelWidth}px"
+      ></div>
+    {/if}
+    {#if after}
+      <div
+        class="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-linear-to-l from-surface to-transparent"
+      ></div>
+    {/if}
+  </div>
+</div>

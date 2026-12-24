@@ -31,6 +31,7 @@ describe("repository rules", () => {
       [],
     );
     expect(messages("apps/client/src/A.svelte", "<p>Net sales</p>")).toHaveLength(1);
+    expect(messages("apps/client/src/A.svelte", `<p style:left="{a}px"></p>`)).toEqual([]);
     expect(messages("apps/client/src/A.svelte", '<button aria-label="Close"></button>')).toHaveLength(1);
     expect(messages("apps/client/src/A.svelte", '{#if a}<p title="No {a}">1</p>{/if}')).toHaveLength(1);
     expect(messages("apps/client/src/A.svelte", '<p class="x" title={t.close}>{t.sales}</p>')).toEqual([]);

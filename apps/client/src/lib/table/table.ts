@@ -1,0 +1,27 @@
+import type { Figure } from "$lib/backend";
+
+/** A period of a table. */
+export interface Column {
+  readonly key: string;
+  /** Small line above the name, for example "Year to". */
+  readonly over?: string | undefined;
+  readonly name: string;
+}
+
+/** A line of a table. */
+export interface Row {
+  readonly key: string;
+  readonly label: string;
+  /** Steps of indent. */
+  readonly depth: number;
+  /** A total is heavier and has a thin rule above. */
+  readonly total?: boolean | undefined;
+  /** One figure per column, or none when the row is only a heading. */
+  readonly figures: readonly Figure[];
+}
+
+/** Names a number by its row and column, so it stays the same number when the table changes. */
+export interface Cell {
+  readonly row: string;
+  readonly column: string;
+}
