@@ -6,24 +6,21 @@ use std::process::ExitCode;
 
 use fg_core::fact::Statement;
 use fg_core::standard::Span;
-use fg_data::company::CompanyFolder;
+use fg_data::batch::Batch;
 use fg_data::rows::read_facts;
 use fg_data::rules::{RulesError, read_companies, read_rules};
 use fg_publish::compare::compare;
 use fg_publish::explain::{Explanations, report};
 use fg_publish::pack::Published;
-use fg_publish::prepare::prepare_company;
 use fg_publish::signing::keys::{SecretKey, read_public};
 use fg_publish::signing::root::{is_test, newest_root, read_root, sign_root};
 use fg_publish::signing::site::{Site, megabytes, undo};
 use fg_publish::signing::{SigningError, Validity, expiry, password};
 use fg_publish::source::Source;
 use fg_publish::table::Table;
-use fg_updates::catalog::Batch;
 use jiff::Timestamp;
 
 const USAGE: &str = "Usage:
-  fg-publish prepare <folder from the pipeline> <new folder>
   fg-publish table <folder of the rules> <folder of all companies> <company> <income|balance|cash_flow> <year|quarter|last_twelve_months>
   fg-publish trace <folder of the rules> <folder of all companies> <company> <measure> <fiscal year>
   fg-publish gaps <folder of the rules> <folder of all companies> [company]...
@@ -55,10 +52,6 @@ fn main() -> ExitCode {
 
 fn run(words: &[&str]) -> Result<String, Box<dyn Error>> {
     match words {
-        ["prepare", source, target] => {
-            let pages = prepare_company(Path::new(source), &CompanyFolder::new(*target))?;
-            Ok(format!("{target}: {pages} pages"))
-        }
         ["table", rules, companies, company, statement, span] => {
             let statement = Statement::from_name(statement).ok_or(USAGE)?;
             let wanted = match *span {

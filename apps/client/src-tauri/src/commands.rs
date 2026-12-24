@@ -2,9 +2,9 @@
 
 use fg_core::fact::Statement;
 use fg_core::reported::{ReportedStatement, reported_statement};
-use fg_data::company::Filing;
+use fg_data::company::{Company, CompanyError, Filing};
 use fg_data::library::Library;
-use fg_data::rows::{RowError, read_facts, read_lines};
+use fg_data::rows::RowError;
 use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
 use fg_updates::updates::{ListState, Updates};
 use serde::Serialize;
@@ -43,6 +43,15 @@ pub enum CommandError {
 impl From<UserDataError> for CommandError {
     fn from(error: UserDataError) -> Self {
         Self::UserData(error.to_string())
+    }
+}
+
+impl From<CompanyError> for CommandError {
+    fn from(error: CompanyError) -> Self {
+        match error {
+            CompanyError::Missing(company) => Self::UnknownCompany(company),
+            other => Self::Unreadable(other.to_string()),
+        }
     }
 }
 
@@ -160,20 +169,15 @@ fn find_page(
     document: &str,
 ) -> Result<(), CommandError> {
     library
-        .company(company)
-        .ok_or_else(|| CommandError::UnknownCompany(company.to_owned()))?
-        .read_page(accession, document)
+        .read(company, |company| company.read_page(accession, document))?
         .map(|_| ())
         .map_err(|error| CommandError::Unreadable(error.to_string()))
 }
 
 fn read_filings(library: &Library, company: &str) -> Result<Vec<Filing>, CommandError> {
-    let folder = library
-        .company(company)
-        .ok_or_else(|| CommandError::UnknownCompany(company.to_owned()))?;
-    folder
-        .read_filings()
-        .map_err(|error| CommandError::Unreadable(error.to_string()))
+    Ok(library.read(company, |company| {
+        company.filings().into_iter().cloned().collect()
+    })?)
 }
 
 fn read_statements(
@@ -181,16 +185,15 @@ fn read_statements(
     company: &str,
     statement: Statement,
 ) -> Result<Vec<ReportedStatement>, CommandError> {
-    let filings = read_filings(library, company)?;
-    let folder = library
-        .company(company)
-        .ok_or_else(|| CommandError::UnknownCompany(company.to_owned()))?;
-    let facts = read_facts(&folder.facts())?;
-    let lines = read_lines(&folder.lines())?;
-    Ok(filings
-        .iter()
-        .filter_map(|filing| reported_statement(&facts, &lines, &filing.accession, statement))
-        .collect())
+    let read = |company: &Company| -> Result<_, RowError> {
+        let (facts, lines) = (company.facts()?, company.lines()?);
+        Ok(company
+            .filings()
+            .into_iter()
+            .filter_map(|filing| reported_statement(&facts, &lines, &filing.accession, statement))
+            .collect())
+    };
+    Ok(library.read(company, read)??)
 }
 
 #[cfg(test)]
@@ -288,7 +291,6 @@ mod tests {
     #[test]
     fn a_number_that_can_be_marked_exists_in_its_page() {
         let library = library();
-        let folder = library.company("aapl").expect("a company");
         let mut marked = 0;
         for statement in Statement::ALL {
             let shown = read_statements(&library, "aapl", statement).expect("a statement");
@@ -301,8 +303,11 @@ mod tests {
                     continue;
                 };
                 let place = source.place;
-                let page = folder
-                    .read_page(&place.accession, &place.document)
+                let page = library
+                    .read("aapl", |company| {
+                        company.read_page(&place.accession, &place.document)
+                    })
+                    .expect("a company")
                     .expect("a page");
                 let Some(anchor) = place.anchor else {
                     assert_eq!(place.kind, PlaceKind::Statement);

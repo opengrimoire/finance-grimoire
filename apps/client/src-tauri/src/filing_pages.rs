@@ -1,7 +1,8 @@
 //! Serves the pages of filings to a frame that can do nothing but show them.
 
-use fg_data::company::PageError;
+use fg_data::company::CompanyError;
 use fg_data::library::Library;
+use fg_data::pages::PageError;
 use tauri::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderValue, REFERRER_POLICY,
     X_CONTENT_TYPE_OPTIONS,
@@ -30,16 +31,16 @@ fn read(library: &Library, path: &str) -> Result<Vec<u8>, StatusCode> {
     let [company, accession, document] = parts[..] else {
         return Err(StatusCode::NOT_FOUND);
     };
-    let folder = library.company(company).ok_or(StatusCode::NOT_FOUND)?;
-    folder
-        .read_page(accession, document)
+    let page = library
+        .read(company, |company| company.read_page(accession, document))
         .map_err(|error| match error {
-            PageError::Name => StatusCode::NOT_FOUND,
-            PageError::Read(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                StatusCode::NOT_FOUND
-            }
-            PageError::Read(_) | PageError::TooLarge => StatusCode::INTERNAL_SERVER_ERROR,
-        })
+            CompanyError::Missing(_) => StatusCode::NOT_FOUND,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        })?;
+    page.map_err(|error| match error {
+        PageError::Missing => StatusCode::NOT_FOUND,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    })
 }
 
 fn response(status: StatusCode, content_type: &'static str, body: Vec<u8>) -> Response<Vec<u8>> {
@@ -60,7 +61,7 @@ fn response(status: StatusCode, content_type: &'static str, body: Vec<u8>) -> Re
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::path::Path;
 
     use super::*;
 
@@ -84,25 +85,22 @@ mod tests {
 
     #[test]
     fn only_pages_of_filings_are_served() {
-        let folder = std::env::temp_dir().join(format!("fg-pages-{}", std::process::id()));
-        let pages = folder.join("aapl/pages").join(ACCESSION);
-        fs::create_dir_all(&pages).expect("a folder");
-        let page = zstd::encode_all(&b"<html><head></head><body>1</body></html>"[..], 1);
-        fs::write(pages.join("a.htm.zst"), page.expect("a compressed page")).expect("a page");
-        let library = Library::new(&folder);
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/companies");
+        let library = Library::new(fixtures);
 
-        let good = respond(&library, &format!("/aapl/{ACCESSION}/a.htm"));
+        let good = respond(&library, &format!("/aapl/{ACCESSION}/aapl-20260926.htm"));
         assert_eq!(good.status(), StatusCode::OK);
-        assert!(good.body().ends_with(b"<body>1</body></html>"));
+        assert!(good.body().trim_ascii_end().ends_with(b"</html>"));
         assert_eq!(good.headers()[CONTENT_TYPE], "text/html; charset=utf-8");
 
         for path in [
             "/".to_owned(),
-            format!("/aapl/{ACCESSION}/b.htm"),
-            format!("/aapl/{ACCESSION}/a.htm/"),
-            format!("/../aapl/{ACCESSION}/a.htm"),
-            format!("/aapl/{ACCESSION}/..%2Fa.htm"),
-            format!("/aapl/{ACCESSION}/../{ACCESSION}/a.htm"),
+            format!("/aapl/{ACCESSION}/none.htm"),
+            format!("/aapl/{ACCESSION}/aapl-20260926.htm/"),
+            format!("/none/{ACCESSION}/aapl-20260926.htm"),
+            format!("/../aapl/{ACCESSION}/aapl-20260926.htm"),
+            format!("/aapl/{ACCESSION}/..%2Faapl-20260926.htm"),
+            format!("/aapl/{ACCESSION}/../{ACCESSION}/aapl-20260926.htm"),
         ] {
             let bad = respond(&library, &path);
             assert_eq!(bad.status(), StatusCode::NOT_FOUND, "{path}");

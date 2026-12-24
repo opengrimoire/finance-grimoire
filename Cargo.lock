@@ -1355,9 +1355,11 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
+ "tar",
  "thiserror 2.0.24",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
+ "url",
  "zstd",
 ]
 
@@ -1436,7 +1438,6 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-opener",
  "thiserror 2.0.24",
- "zstd",
 ]
 
 [[package]]

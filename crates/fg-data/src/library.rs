@@ -1,29 +1,47 @@
 //! All companies on the device.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::{fs, io};
 
-use crate::company::CompanyFolder;
+use crate::company::{Company, CompanyError};
 use crate::files::is_device;
 
 /// The folder with one folder for each company.
+///
+/// Every copy shares the same locks. Windows does not replace or delete an open file, so a change of a
+/// company waits until nobody reads it.
 #[derive(Clone, Debug)]
-pub struct Library(PathBuf);
+pub struct Library {
+    path: PathBuf,
+    locks: Arc<Mutex<BTreeMap<String, Arc<RwLock<()>>>>>,
+}
 
 impl Library {
     /// Names the folder. It does not need to exist.
     #[must_use]
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self(path.into())
+        Self {
+            path: path.into(),
+            locks: Arc::default(),
+        }
     }
 
-    /// Lists the identifiers of the companies that have data, in order.
+    /// Returns the folder itself.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Lists the identifiers of the companies that are complete, in order. A damaged company is also in
+    /// the list, so that opening it can say what is wrong.
     ///
     /// # Errors
     ///
     /// Fails if the folder exists and cannot be read.
     pub fn companies(&self) -> io::Result<Vec<String>> {
-        let entries = match fs::read_dir(&self.0) {
+        let entries = match fs::read_dir(&self.path) {
             Ok(entries) => entries,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(error),
@@ -32,9 +50,8 @@ impl Library {
         for entry in entries {
             let name = entry?.file_name();
             if let Some(name) = name.to_str()
-                && self
-                    .company(name)
-                    .is_some_and(|company| company.facts().is_file())
+                && let Some(folder) = self.folder(name)
+                && !matches!(Company::open(folder), Ok(None))
             {
                 names.push(name.to_owned());
             }
@@ -43,11 +60,43 @@ impl Library {
         Ok(names)
     }
 
+    /// Reads a company. It does not change until the job ends.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its list of files is damaged.
+    pub fn read<T>(&self, id: &str, job: impl FnOnce(&Company) -> T) -> Result<T, CompanyError> {
+        let missing = || CompanyError::Missing(id.to_owned());
+        let folder = self.folder(id).ok_or_else(missing)?;
+        let lock = self.lock(id);
+        let _reading = lock.read().unwrap_or_else(PoisonError::into_inner);
+        Ok(job(&Company::open(folder)?.ok_or_else(missing)?))
+    }
+
+    /// Changes the folder of a company while nobody reads it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the text is not an identifier.
+    pub fn change<T>(&self, id: &str, job: impl FnOnce(&Path) -> T) -> Result<T, CompanyError> {
+        let folder = self
+            .folder(id)
+            .ok_or_else(|| CompanyError::Missing(id.to_owned()))?;
+        let lock = self.lock(id);
+        let _changing = lock.write().unwrap_or_else(PoisonError::into_inner);
+        Ok(job(&folder))
+    }
+
     /// Returns the folder of a company, or none if the text cannot be an identifier. The text can come
     /// from a web address, so it must not lead outside the library.
     #[must_use]
-    pub fn company(&self, id: &str) -> Option<CompanyFolder> {
-        is_id(id).then(|| CompanyFolder::new(self.0.join(id)))
+    pub fn folder(&self, id: &str) -> Option<PathBuf> {
+        is_id(id).then(|| self.path.join(id))
+    }
+
+    fn lock(&self, id: &str) -> Arc<RwLock<()>> {
+        let mut locks = self.locks.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(locks.entry(id.to_owned()).or_default())
     }
 }
 
@@ -68,12 +117,14 @@ mod tests {
     #[test]
     fn an_identifier_stays_inside_the_library() {
         let library = Library::new("data");
-        let company = library.company("brk-b").expect("a valid identifier");
-        assert_eq!(company.path(), PathBuf::from("data").join("brk-b"));
+        assert_eq!(
+            library.folder("brk-b"),
+            Some(PathBuf::from("data").join("brk-b"))
+        );
         for id in [
             "", "..", "a/b", "a\\b", "AAPL", "/etc", "-a", "a.b", "a:b", "nul",
         ] {
-            assert!(library.company(id).is_none(), "{id}");
+            assert!(library.folder(id).is_none(), "{id}");
         }
     }
 

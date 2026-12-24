@@ -16,7 +16,7 @@ Labels such as **Decided** and **Proposed** are explained in [AGENTS.md](../AGEN
 | --- | --- | --- |
 | `pipeline/` | Python | Runs Arelle on original filings. It writes raw facts, the order of statement lines, and the places of older numbers. Nothing else. |
 | `crates/fg-core` | Rust | Types, periods, standardized measures, formulas, ratios and forecast. No input or output. |
-| `crates/fg-data` | Rust | Parquet, filing text, local index and queries |
+| `crates/fg-data` | Rust | Files of a company, Parquet, filing text, local index and queries |
 | `crates/fg-updates` | Rust | Signed list, downloads and verification |
 | `crates/fg-publish` | Rust | Maintainer tool: clean pages, packing, cross-check and signing. It never ships. |
 | `apps/client` | Svelte and Rust | Interface and a thin Tauri command layer |
@@ -82,6 +82,8 @@ Never highlight a guess.
 - **User data** is in its own SQLite database with migrations, because it will sync later. Never mix the two databases.
 - **Market-wide screens** will use one shared file with only standardized measures, so that nobody needs the files of every company.
 - **No DuckDB in the first version.** Queries stay behind one interface, so that it can be added on the desktop later.
+
+**On the device,** each company has one folder with the published files, unchanged and under the same names. The file `installed.json` lists them and is written last, so a company is there completely or not at all. The app reads a page directly from the `tar` and never unpacks it.
 
 **Open:** when to merge old batches.
 

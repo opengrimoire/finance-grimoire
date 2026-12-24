@@ -1,24 +1,39 @@
-//! Prepares the small company of the pipeline fixtures.
+//! Publishes the small company of the pipeline fixtures and opens it as the app does.
 
 mod common;
 
 use std::fs;
+use std::path::Path;
 
-use fg_data::company::CompanyFolder;
-use fg_data::rows::read_facts;
+use fg_data::batch::Batch;
+use fg_data::company::Company;
+use fg_publish::pack::{PackError, Published};
 use fg_publish::page::PageError;
-use fg_publish::prepare::{PrepareError, prepare_company};
+use fg_publish::prepare::PrepareError;
 
 use common::{company, empty_folder};
+
+const COMPANY: &str = "source";
+
+fn publish(folder: &Path) -> Result<Batch, PrepareError> {
+    match Published::new(folder.join("published")).add(folder, COMPANY, &[], 1) {
+        Ok(batch) => Ok(batch.expect("new filings")),
+        Err(PackError::Prepare(error)) => Err(error),
+        Err(error) => panic!("{error}"),
+    }
+}
 
 #[test]
 fn every_place_can_be_opened() {
     let folder = empty_folder("complete");
-    let source = company(&folder, |page| page);
-    let target = CompanyFolder::new(folder.join("target"));
-    prepare_company(&source, &target).expect("a complete company");
-    for fact in read_facts(&target.facts()).expect("facts") {
-        let page = target
+    company(&folder, |page| page);
+    let batch = publish(&folder).expect("a complete company");
+    let files = folder.join("published").join(batch.folder());
+    let company = Company::install(files, vec![batch]).expect("an installed company");
+    let facts = company.facts().expect("facts");
+    assert!(!facts.is_empty() && !company.lines().expect("lines").is_empty());
+    for fact in facts {
+        let page = company
             .read_page(&fact.place.accession, &fact.place.document)
             .expect("a page");
         let page = String::from_utf8(page).expect("text");
@@ -30,7 +45,7 @@ fn every_place_can_be_opened() {
             );
         }
     }
-    let list = fs::read_to_string(target.filings()).expect("the list");
+    let list = serde_json::to_string(company.batches()).expect("the list");
     assert!(
         !list.contains("folder"),
         "a local path must not be published: {list}"
@@ -40,9 +55,8 @@ fn every_place_can_be_opened() {
 #[test]
 fn a_number_without_its_element_stops_the_work() {
     let folder = empty_folder("incomplete");
-    let source = company(&folder, |page| page.replace("<ix:nonFraction", "<b"));
-    let target = CompanyFolder::new(folder.join("target"));
-    let error = prepare_company(&source, &target).expect_err("a missing element");
+    company(&folder, |page| page.replace("<ix:nonFraction", "<b"));
+    let error = publish(&folder).expect_err("a missing element");
     assert!(
         matches!(
             &error,
@@ -53,15 +67,14 @@ fn a_number_without_its_element_stops_the_work() {
         ),
         "{error}"
     );
-    assert!(!target.facts().exists(), "the facts come last");
+    assert!(!folder.join("published").exists(), "nothing is published");
 }
 
 #[test]
 fn another_number_at_a_place_stops_the_work() {
     let folder = empty_folder("other");
-    let source = company(&folder, |page| page.replace("<td>-", "<td>7"));
-    let error = prepare_company(&source, &CompanyFolder::new(folder.join("target")))
-        .expect_err("another number");
+    company(&folder, |page| page.replace("<td>-", "<td>7"));
+    let error = publish(&folder).expect_err("another number");
     assert!(
         matches!(&error, PrepareError::OtherNumber { shown, .. } if shown == "7"),
         "{error}"
@@ -72,7 +85,13 @@ fn another_number_at_a_place_stops_the_work() {
 fn a_fact_of_an_unknown_document_stops_the_work() {
     let folder = empty_folder("unknown");
     let source = company(&folder, |page| page);
-    fs::write(source.join("filings.json"), "[]").expect("the list");
-    let error = prepare_company(&source, &CompanyFolder::new(folder.join("target")));
+    let list = source.join("filings.json");
+    let text = fs::read_to_string(&list).expect("the list");
+    let document = "a10-k20179302017.htm";
+    assert!(text.contains(document));
+    let originals = folder.join("0000320193-17-000070");
+    fs::copy(originals.join(document), originals.join("other.htm")).expect("a copy");
+    fs::write(&list, text.replace(document, "other.htm")).expect("the list");
+    let error = publish(&folder);
     assert!(matches!(error, Err(PrepareError::UnknownDocument(_))));
 }

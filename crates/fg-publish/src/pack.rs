@@ -7,18 +7,17 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use fg_core::fact::FilingKey;
-use fg_data::company::CompanyFolder;
+use fg_data::batch::{
+    Batch, DataFile, FileKind, SCHEMA_VERSION, batch_folder, folder_number, page_name,
+};
 use fg_data::hash::sha256;
 use fg_data::rows::{RowError, read_facts, read_lines};
-use fg_updates::catalog::{
-    Batch, Catalog, CatalogError, DataFile, FileKind, SCHEMA_VERSION, batch_folder, folder_number,
-    page_name,
-};
+use fg_updates::catalog::{Catalog, CatalogError};
 use fg_updates::layout::{CATALOG, RULES};
 use thiserror::Error;
 
 use crate::columns::copy_rows;
-use crate::prepare::{PackedPage, PrepareError, make_pages, read, source_filings, write};
+use crate::prepare::{PackedPage, PrepareError, SourceFolder, make_pages, read, write};
 
 const FILE_MODE: u32 = 0o644;
 
@@ -171,8 +170,8 @@ impl Published {
         published: &[Batch],
         number: u32,
     ) -> Result<Option<Batch>, PackError> {
-        let source = CompanyFolder::new(source.join(company));
-        let filings = source_filings(&source)?;
+        let source = SourceFolder::new(source, company);
+        let filings = source.filings()?;
         let known: BTreeSet<&str> = published
             .iter()
             .flat_map(|batch| &batch.filings)
@@ -240,7 +239,7 @@ impl Published {
         company: &str,
         published: &[Batch],
     ) -> Result<BTreeSet<String>, PackError> {
-        let source = CompanyFolder::new(source.join(company));
+        let source = SourceFolder::new(source, company);
         let (facts, lines) = (read_facts(&source.facts())?, read_lines(&source.lines())?);
         let facts = by_filing(&facts, |fact| &fact.filing);
         let lines = by_filing(&lines, |line| &line.filing);

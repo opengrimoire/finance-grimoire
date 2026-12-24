@@ -5,8 +5,9 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use fg_data::batch::Batch;
 use fg_data::hash::sha256;
-use fg_updates::catalog::{Batch, Catalog, CatalogError};
+use fg_updates::catalog::{Catalog, CatalogError};
 use fg_updates::layout::{CATALOG, METADATA, RULES, TARGETS, signed_files};
 use serde::de::DeserializeOwned;
 use tough::editor::RepositoryEditor;

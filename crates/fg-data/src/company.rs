@@ -1,30 +1,42 @@
-//! The folder of one company on the device.
+//! One company on the device. Its folder has the published files as they are, and `installed.json`.
+//!
+//! The list in `installed.json` is written last and in one step, so a company is there completely or not at
+//! all.
 
-use std::fs::File;
-use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
+use fg_core::fact::{Fact, Line};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::files::is_device;
+use crate::batch::{Batch, BatchError, DataFile, FileKind, SCHEMA_VERSION, page_name};
+use crate::files::{is_device, write_atomically};
+use crate::pages::{PageError, read_page};
+use crate::rows::{RowError, read_facts, read_lines};
 
-/// Largest page that the app opens. A compressed file can claim any size, so it needs a limit.
-const MAX_PAGE_BYTES: u64 = 128 * 1024 * 1024;
-const VIEWER_STYLE: &str = include_str!("viewer_style.css");
+/// Form of `installed.json`. An app does not read a file with a higher number.
+const INSTALLED_VERSION: u32 = 1;
+const INSTALLED: &str = "installed.json";
 
-/// Why the page of a filing could not be opened.
+/// Why a company cannot be opened.
 #[derive(Debug, Error)]
-pub enum PageError {
-    /// The name cannot be the name of a filing or of a document.
-    #[error("the name of the page is not valid")]
-    Name,
-    /// The file is missing or damaged.
-    #[error("the page cannot be read")]
-    Read(#[from] io::Error),
-    /// The page is larger than the app accepts.
-    #[error("the page is too large")]
-    TooLarge,
+pub enum CompanyError {
+    /// The company is not on the device.
+    #[error("the company {0} is not on this device")]
+    Missing(String),
+    /// A newer app wrote the files.
+    #[error("the data needs a newer version of the app")]
+    Newer,
+    /// The list of files cannot be read or written.
+    #[error("the list of files cannot be read or written: {0}")]
+    File(#[from] io::Error),
+    /// The list of files has another shape than expected.
+    #[error("the list of files is damaged: {0}")]
+    Json(#[from] serde_json::Error),
+    /// The list names something that is not safe or not complete.
+    #[error("the list of files is damaged: {0}")]
+    Batch(#[from] BatchError),
 }
 
 /// A document of a filing that the app can show.
@@ -60,99 +72,155 @@ pub struct Filing {
     pub documents: Vec<Document>,
 }
 
-/// Paths of the files of one company.
-#[derive(Clone, Debug)]
-pub struct CompanyFolder(PathBuf);
-
-impl CompanyFolder {
-    /// Names the folder. It does not need to exist.
-    #[must_use]
-    pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self(path.into())
-    }
-
-    /// Returns the folder itself.
-    #[must_use]
-    pub fn path(&self) -> &Path {
-        &self.0
-    }
-
-    /// Returns the file with all facts.
-    #[must_use]
-    pub fn facts(&self) -> PathBuf {
-        self.0.join("facts.parquet")
-    }
-
-    /// Returns the file with the lines of each statement.
-    #[must_use]
-    pub fn lines(&self) -> PathBuf {
-        self.0.join("lines.parquet")
-    }
-
-    /// Returns the list of filings.
-    #[must_use]
-    pub fn filings(&self) -> PathBuf {
-        self.0.join("filings.json")
-    }
-
-    /// Reads the list of filings, with the newest first.
-    ///
-    /// # Errors
-    ///
-    /// Fails if the file is missing or has another shape than expected.
-    pub fn read_filings(&self) -> Result<Vec<Filing>, io::Error> {
-        let mut filings: Vec<Filing> =
-            serde_json::from_reader(BufReader::new(File::open(self.filings())?))?;
-        filings.sort_by(|a, b| (b.filed, &b.accession).cmp(&(a.filed, &a.accession)));
-        Ok(filings)
-    }
-
-    /// Returns the compressed page of one document.
-    ///
-    /// # Errors
-    ///
-    /// Fails if a name could lead outside the folder. The names can come from a web address.
-    pub fn page(&self, accession: &str, document: &str) -> Result<PathBuf, PageError> {
-        if !is_accession(accession) || !is_file_name(document) {
-            return Err(PageError::Name);
-        }
-        Ok(self
-            .0
-            .join("pages")
-            .join(accession)
-            .join(format!("{document}.zst")))
-    }
-
-    /// Reads a page and adds the style of the marker.
-    ///
-    /// # Errors
-    ///
-    /// Fails if the page does not exist, is damaged or is too large.
-    pub fn read_page(&self, accession: &str, document: &str) -> Result<Vec<u8>, PageError> {
-        let file = File::open(self.page(accession, document)?)?;
-        let mut page = Vec::new();
-        zstd::Decoder::new(file)?
-            .take(MAX_PAGE_BYTES + 1)
-            .read_to_end(&mut page)?;
-        if u64::try_from(page.len()).map_or(true, |size| size > MAX_PAGE_BYTES) {
-            return Err(PageError::TooLarge);
-        }
-        Ok(with_viewer_style(page))
-    }
+/// Content of `installed.json`.
+#[derive(Debug, Serialize, Deserialize)]
+struct Installed {
+    version: u32,
+    batches: Vec<Batch>,
 }
 
-/// Adds our style at the end of the head. A clean page has exactly one, and it comes first.
-fn with_viewer_style(page: Vec<u8>) -> Vec<u8> {
-    const END: &[u8] = b"</head>";
-    let Some(position) = page.windows(END.len()).position(|part| part == END) else {
-        return page;
-    };
-    let style = format!("<style>{VIEWER_STYLE}</style>");
-    let mut styled = Vec::with_capacity(page.len() + style.len());
-    styled.extend_from_slice(&page[..position]);
-    styled.extend_from_slice(style.as_bytes());
-    styled.extend_from_slice(&page[position..]);
-    styled
+/// Only the version, which never changes its place.
+#[derive(Deserialize)]
+struct Version {
+    version: u32,
+}
+
+/// A company that is completely on the device.
+#[derive(Clone, Debug)]
+pub struct Company {
+    folder: PathBuf,
+    batches: Vec<Batch>,
+}
+
+impl Company {
+    /// Opens a company. Returns nothing if it is not on the device, also when a download is not complete.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the list of files is damaged, or if it comes from a newer app.
+    pub fn open(folder: impl Into<PathBuf>) -> Result<Option<Self>, CompanyError> {
+        let folder = folder.into();
+        let text = match fs::read(folder.join(INSTALLED)) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        let Version { version } = serde_json::from_slice(&text)?;
+        if version > INSTALLED_VERSION {
+            return Err(CompanyError::Newer);
+        }
+        let Installed { batches, .. } = serde_json::from_slice(&text)?;
+        for batch in &batches {
+            batch.check()?;
+            if batch.schema > SCHEMA_VERSION {
+                return Err(CompanyError::Newer);
+            }
+        }
+        Ok(Some(Self { folder, batches }))
+    }
+
+    /// Makes a company visible, after all its files are in the folder and verified.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a batch is not right or the list cannot be written.
+    pub fn install(folder: impl Into<PathBuf>, batches: Vec<Batch>) -> Result<Self, CompanyError> {
+        let folder = folder.into();
+        for batch in &batches {
+            batch.check()?;
+        }
+        let installed = Installed {
+            version: INSTALLED_VERSION,
+            batches,
+        };
+        write_atomically(&folder.join(INSTALLED), &serde_json::to_vec(&installed)?)?;
+        Ok(Self {
+            folder,
+            batches: installed.batches,
+        })
+    }
+
+    /// Hides a company, before its files go. Nothing happens if it is not there.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the list of files cannot be removed.
+    pub fn uninstall(folder: &Path) -> io::Result<()> {
+        match fs::remove_file(folder.join(INSTALLED)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    /// Returns the batches, oldest first.
+    #[must_use]
+    pub fn batches(&self) -> &[Batch] {
+        &self.batches
+    }
+
+    /// Returns the place of a file.
+    #[must_use]
+    pub fn path(&self, file: &DataFile) -> PathBuf {
+        self.folder.join(&file.name)
+    }
+
+    /// Lists the filings, with the newest first.
+    #[must_use]
+    pub fn filings(&self) -> Vec<&Filing> {
+        let mut filings: Vec<&Filing> = self.batches.iter().flat_map(|one| &one.filings).collect();
+        filings.sort_by(|a, b| (b.filed, &b.accession).cmp(&(a.filed, &a.accession)));
+        filings
+    }
+
+    /// Reads the facts of all filings.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a file is missing or damaged.
+    pub fn facts(&self) -> Result<Vec<Fact>, RowError> {
+        self.rows(FileKind::Facts, read_facts)
+    }
+
+    /// Reads the lines of all statements.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a file is missing or damaged.
+    pub fn lines(&self) -> Result<Vec<Line>, RowError> {
+        self.rows(FileKind::Lines, read_lines)
+    }
+
+    fn rows<T>(
+        &self,
+        kind: FileKind,
+        read: impl Fn(&Path) -> Result<Vec<T>, RowError>,
+    ) -> Result<Vec<T>, RowError> {
+        let mut rows = Vec::new();
+        for file in self.batches.iter().filter_map(|batch| batch.file(kind)) {
+            rows.extend(read(&self.path(file))?);
+        }
+        Ok(rows)
+    }
+
+    /// Reads the page of a document. The names can come from a web address.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company has no such document, or if its page is damaged or too large.
+    pub fn read_page(&self, accession: &str, document: &str) -> Result<Vec<u8>, PageError> {
+        let pages = self
+            .batches
+            .iter()
+            .find(|batch| {
+                batch.filings.iter().any(|filing| {
+                    filing.accession == accession
+                        && filing.documents.iter().any(|one| one.name == document)
+                })
+            })
+            .and_then(|batch| batch.file(FileKind::Pages))
+            .ok_or(PageError::Missing)?;
+        read_page(&self.path(pages), &page_name(accession, document))
+    }
 }
 
 /// Tells whether a text has the form `0000320193-26-000026`.
@@ -185,46 +253,39 @@ pub fn is_file_name(name: &str) -> bool {
 mod tests {
     use super::*;
 
-    const ACCESSION: &str = "0000320193-26-000026";
-
     #[test]
-    fn a_page_stays_inside_the_folder() {
-        let folder = CompanyFolder::new("aapl");
-        let page = folder
-            .page(ACCESSION, "aapl-20260926.htm")
-            .expect("a valid name");
-        assert_eq!(
-            page,
-            Path::new("aapl/pages")
-                .join(ACCESSION)
-                .join("aapl-20260926.htm.zst")
-        );
-        for (accession, document) in [
-            ("..", "a.htm"),
-            ("0000320193-26-00002/", "a.htm"),
-            (ACCESSION, ""),
-            (ACCESSION, "../a.htm"),
-            (ACCESSION, "..\\a.htm"),
-            (ACCESSION, ".hidden"),
-            (ACCESSION, "a.htm:stream"),
-            (ACCESSION, "/etc/passwd"),
-            (ACCESSION, "aux.htm"),
+    fn a_name_stays_inside_the_folder() {
+        assert!(is_accession("0000320193-26-000026"));
+        assert!(!is_accession("..") && !is_accession("0000320193-26-00002/"));
+        assert!(is_file_name("aapl-20260926.htm"));
+        for name in [
+            "",
+            "../a.htm",
+            "..\\a.htm",
+            ".hidden",
+            "a.htm:stream",
+            "/etc/passwd",
+            "aux.htm",
         ] {
-            assert!(
-                matches!(folder.page(accession, document), Err(PageError::Name)),
-                "{document}"
-            );
+            assert!(!is_file_name(name), "{name}");
         }
     }
 
     #[test]
-    fn the_style_goes_into_the_head() {
-        let page = with_viewer_style(b"<html><head></head><body>&lt;/head></body></html>".to_vec());
-        let page = String::from_utf8(page).expect("text");
-        assert!(page.starts_with("<html><head><style>/* Added"), "{page}");
-        assert!(
-            page.ends_with("</style></head><body>&lt;/head></body></html>"),
-            "{page}"
-        );
+    fn a_company_needs_its_list_of_files() {
+        let folder = std::env::temp_dir().join(format!("fg-company-{}", std::process::id()));
+        fs::create_dir_all(&folder).expect("a folder");
+        fs::write(folder.join("acme-1-facts.parquet"), "half").expect("a file");
+        assert!(Company::open(&folder).expect("no error").is_none());
+        for (text, newer) in [("{", false), (r#"{"version": 2}"#, true)] {
+            fs::write(folder.join(INSTALLED), text).expect("a file");
+            let error = Company::open(&folder).expect_err("another form");
+            assert_eq!(matches!(error, CompanyError::Newer), newer, "{error}");
+        }
+        for _ in 0..2 {
+            Company::uninstall(&folder).expect("no error");
+        }
+        assert!(Company::open(&folder).expect("no error").is_none());
+        fs::remove_dir_all(folder).expect("the folder can go");
     }
 }

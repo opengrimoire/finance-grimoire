@@ -1,4 +1,4 @@
-//! Makes the files of one company as the app has them on the device.
+//! Makes the pages of a company from what the pipeline wrote.
 
 use std::collections::BTreeMap;
 use std::panic::resume_unwind;
@@ -7,9 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{io, thread};
 
 use fg_core::fact::{Fact, PlaceKind};
-use fg_data::company::{CompanyFolder, Filing};
+use fg_data::company::Filing;
 use fg_data::files::write_atomically;
-use fg_data::rows::{RowError, read_facts};
 use serde::Deserialize;
 use thiserror::Error;
 
@@ -33,12 +32,6 @@ pub enum PrepareError {
     /// The list of filings has another shape than expected.
     #[error("the list of filings is not valid: {0}")]
     Filings(#[from] serde_json::Error),
-    /// The facts cannot be read.
-    #[error("the facts are not valid: {0}")]
-    Facts(#[from] RowError),
-    /// A name in the list could lead outside the folder.
-    #[error("the name of the document {0} is not valid")]
-    Name(String),
     /// A page cannot show one of its numbers.
     #[error("{accession}/{document}: {source}")]
     Page {
@@ -64,6 +57,41 @@ pub enum PrepareError {
     UnknownDocument(String),
 }
 
+/// Files that the pipeline wrote for one company.
+#[derive(Clone, Debug)]
+pub struct SourceFolder(PathBuf);
+
+impl SourceFolder {
+    /// Names the folder of a company inside the folder of all companies.
+    #[must_use]
+    pub fn new(companies: &Path, company: &str) -> Self {
+        Self(companies.join(company))
+    }
+
+    /// Returns the file with all facts.
+    #[must_use]
+    pub fn facts(&self) -> PathBuf {
+        self.0.join("facts.parquet")
+    }
+
+    /// Returns the file with the lines of each statement.
+    #[must_use]
+    pub fn lines(&self) -> PathBuf {
+        self.0.join("lines.parquet")
+    }
+
+    /// Reads the list of filings, oldest first.
+    pub(crate) fn filings(&self) -> Result<Vec<SourceFiling>, PrepareError> {
+        let text = read(&self.0.join("filings.json"))?;
+        let mut filings: Vec<SourceFiling> = serde_json::from_slice(&text)?;
+        filings.sort_by(|one, other| {
+            let order = |entry: &SourceFiling| (entry.filing.filed, entry.filing.accession.clone());
+            order(one).cmp(&order(other))
+        });
+        Ok(filings)
+    }
+}
+
 /// An entry of the list that the pipeline writes.
 #[derive(Debug, Deserialize)]
 pub(crate) struct SourceFiling {
@@ -84,49 +112,12 @@ pub(crate) struct PackedPage {
     pub content: Vec<u8>,
 }
 
-/// Prepares one company and returns how many pages it has.
-///
-/// `source` is a folder that the pipeline wrote. `target` is created or updated.
-///
-/// # Errors
-///
-/// Fails if a file is missing, if any known place is not in its page exactly once, or if the page shows
-/// another number there.
-pub fn prepare_company(source: &Path, target: &CompanyFolder) -> Result<usize, PrepareError> {
-    let source = CompanyFolder::new(source);
-    let filings = source_filings(&source)?;
-    let pages = make_pages(
-        &filings.iter().collect::<Vec<_>>(),
-        read_facts(&source.facts())?,
-    )?;
-    for page in &pages {
-        let path = target
-            .page(&page.accession, &page.document)
-            .map_err(|_| PrepareError::Name(page.document.clone()))?;
-        write(&path, &page.content)?;
-    }
-    let filings: Vec<Filing> = filings.into_iter().map(|entry| entry.filing).collect();
-    write(&target.filings(), &serde_json::to_vec(&filings)?)?;
-    write(&target.lines(), &read(&source.lines())?)?;
-    write(&target.facts(), &read(&source.facts())?)?;
-    Ok(pages.len())
-}
-
-/// Reads the list of filings that the pipeline wrote, oldest first.
-pub(crate) fn source_filings(source: &CompanyFolder) -> Result<Vec<SourceFiling>, PrepareError> {
-    let mut filings: Vec<SourceFiling> = serde_json::from_slice(&read(&source.filings())?)?;
-    filings.sort_by(|one, other| {
-        let order = |entry: &SourceFiling| (entry.filing.filed, entry.filing.accession.clone());
-        order(one).cmp(&order(other))
-    });
-    Ok(filings)
-}
-
 /// Makes the pages of some filings, in their order. The facts tell which places the pages need.
 ///
 /// # Errors
 ///
-/// Fails like [`prepare_company`], and if a fact points at a document of another filing.
+/// Fails if any known place is not in its page exactly once, if the page shows another number there, or if a
+/// fact points at a document of another filing.
 pub(crate) fn make_pages(
     filings: &[&SourceFiling],
     facts: Vec<Fact>,

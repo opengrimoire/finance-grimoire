@@ -6,8 +6,8 @@ use tough::schema::{RoleType, Root, Signed};
 use url::Url;
 
 use crate::TEST_MARK;
-use crate::catalog::batch_folder;
 use crate::layout::{METADATA, TARGETS};
+use fg_data::batch::batch_folder;
 
 /// Folder of the page inside a source for tests.
 const TEST_PAGE: &str = "page/";

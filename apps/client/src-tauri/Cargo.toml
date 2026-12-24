@@ -26,7 +26,6 @@ thiserror.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
-zstd.workspace = true
 
 [lints]
 workspace = true

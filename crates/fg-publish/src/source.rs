@@ -7,10 +7,11 @@ use fg_core::fact::{Fact, Line};
 use fg_core::measures::Measures;
 use fg_core::split::Split;
 use fg_core::standard::Standardizer;
-use fg_data::company::CompanyFolder;
 use fg_data::rows::{RowError, read_facts, read_lines};
 use fg_data::rules::{RulesError, read_companies, read_measures, read_splits};
 use thiserror::Error;
+
+use crate::prepare::SourceFolder;
 
 /// Why a company could not be read.
 #[derive(Debug, Error)]
@@ -58,7 +59,7 @@ impl Source {
             .into_iter()
             .find(|company| company.id == id)
             .ok_or_else(|| SourceError::Company(id.to_owned()))?;
-        let folder = CompanyFolder::new(companies.join(id));
+        let folder = SourceFolder::new(companies, id);
         Ok(Self {
             company: company.id,
             measures: read_measures(&rules.join("measures.toml"))?,
