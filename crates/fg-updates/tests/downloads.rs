@@ -5,7 +5,7 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use common::server::Answer;
@@ -13,6 +13,7 @@ use common::{COMPANY, Scene, later};
 use fg_data::batch::{FileKind, file_name};
 use fg_data::company::Company;
 use fg_data::library::Library;
+use fg_publish::signing::site::undo;
 use fg_updates::downloads::{CompanyStatus, DownloadSettings, Downloads, Step};
 use fg_updates::updates::{Problem, Updates};
 use fg_updates::web::WebSettings;
@@ -26,6 +27,8 @@ struct App {
     library: Library,
     folder: PathBuf,
     job: JoinHandle<()>,
+    /// It is gone when nothing in the app runs any more. Then the lock of the device is free.
+    updates: Weak<Updates>,
 }
 
 impl Drop for App {
@@ -52,14 +55,31 @@ impl App {
             .expect("valid rules");
         let folder = data.join("companies");
         let library = Library::new(folder.clone());
-        let downloads = Downloads::new(Arc::new(updates), library.clone(), settings);
+        let updates = Arc::new(updates);
+        let watched = Arc::downgrade(&updates);
+        let downloads = Downloads::new(updates, library.clone(), settings);
         let worker = downloads.clone();
         Self {
             job: tokio::spawn(async move { worker.run().await }),
             folder: folder.join(COMPANY),
             downloads,
             library,
+            updates: watched,
         }
+    }
+
+    /// Closes the app and waits until its last job with files has ended.
+    async fn close(self) {
+        let updates = self.updates.clone();
+        drop(self);
+        let closed = async {
+            while updates.strong_count() > 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(PATIENCE, closed)
+            .await
+            .expect("the app closes in time");
     }
 
     /// Opens an app that has the newest list.
@@ -192,7 +212,7 @@ async fn a_closed_app_goes_on_at_its_next_start() {
     scene.server.answer("lines", Answer::Cut(500));
     app.downloads.start(COMPANY).await;
     app.until_failed(Problem::Connection).await;
-    drop(app);
+    app.close().await;
 
     scene.server.repair();
     let app = App::open(&scene, quick()).await;
@@ -298,7 +318,7 @@ async fn a_cancelled_download_leaves_nothing() {
         pause: PATIENCE,
         ..quick()
     };
-    drop(app);
+    app.close().await;
     let app = App::open(&scene, settings).await;
     scene.server.answer("lines", Answer::Cut(10));
     app.downloads.start(COMPANY).await;
@@ -313,7 +333,7 @@ async fn a_cancelled_download_leaves_nothing() {
 #[tokio::test]
 async fn a_full_disk_is_known_before_the_download() {
     let scene = Scene::new("downloads-space").await;
-    drop(App::with_list(&scene).await);
+    App::with_list(&scene).await.close().await;
     let settings = DownloadSettings {
         spare: i64::MAX.unsigned_abs(),
         ..quick()
@@ -386,7 +406,7 @@ async fn a_stop_in_every_phase_leaves_a_whole_company() {
     app.until_ready().await;
     let new = read_all(&app.folder);
     let folder = app.folder.clone();
-    drop(app);
+    app.close().await;
 
     let name = |kind| file_name(COMPANY, 2, kind);
     let half = |name: &str| new[name][..new[name].len() / 2].to_vec();
@@ -447,6 +467,7 @@ async fn a_stop_in_every_phase_leaves_a_whole_company() {
             app.check();
             assert!(read_all(&folder) == new, "{phase}");
         }
+        app.close().await;
     }
 }
 
@@ -472,7 +493,7 @@ async fn a_damaged_file_comes_again() {
     let app = App::with_list(&scene).await;
     app.downloads.start(COMPANY).await;
     app.until_ready().await;
-    drop(app);
+    app.close().await;
     let app = App::open(&scene, quick()).await;
     fs::remove_file(app.folder.join(format!("{COMPANY}-1-lines.parquet"))).expect("a file");
     scene.server.repair();
@@ -526,7 +547,7 @@ async fn an_expired_list_brings_nothing_new() {
 }
 
 #[tokio::test]
-async fn a_withdrawn_batch_goes_without_a_download() {
+async fn a_withdrawn_batch_goes_and_the_others_stay() {
     let scene = Scene::new("downloads-withdrawn").await;
     let app = App::with_list(&scene).await;
     app.downloads.start(COMPANY).await;
@@ -555,4 +576,69 @@ async fn a_withdrawn_batch_goes_without_a_download() {
     app.check();
     let requests = scene.server.requests();
     assert!(!requests.iter().any(|one| one.starts_with("/releases/")));
+}
+
+#[tokio::test]
+async fn a_company_goes_with_its_only_batch() {
+    let scene = Scene::new("downloads-only-batch").await;
+    let app = App::with_list(&scene).await;
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    let mut catalog = scene.published.catalog().expect("a catalog");
+    catalog.companies.clear();
+    scene
+        .published
+        .write_list(&catalog, &scene.rules())
+        .expect("a list");
+    scene.sign(&common::in_a_month()).await;
+    app.downloads.refresh().await;
+    let mut state = app.downloads.watch();
+    let gone = state.wait_for(Vec::is_empty);
+    let gone = tokio::time::timeout(PATIENCE, gone).await;
+    gone.expect("in time").expect("the app is open");
+    assert!(app.files().is_empty());
+}
+
+#[tokio::test]
+async fn an_undone_renewal_brings_the_old_batch_back() {
+    let scene = Scene::new("downloads-undo").await;
+    scene.pack(COMPANY);
+    scene.sign(&common::in_a_month()).await;
+    let app = App::with_list(&scene).await;
+    app.downloads.start(COMPANY).await;
+    app.until_ready().await;
+    assert_eq!(app.files(), installed(2));
+
+    undo(&scene.published, &scene.site, 1).expect("the old catalog");
+    scene.sign(&common::in_a_month()).await;
+    scene.server.answer("/releases/", Answer::Status(500));
+    app.downloads.refresh().await;
+    let found = app.until_failed(Problem::Server).await;
+    assert!(!found.ready, "nobody sees the bad batch");
+    scene.server.repair();
+    app.downloads.refresh().await;
+    app.until_ready().await;
+    assert_eq!(app.files(), installed(1));
+    app.check();
+}
+
+#[tokio::test]
+async fn a_second_app_goes_on_with_the_list_of_the_first() {
+    let scene = Scene::new("downloads-second").await;
+    let first = App::with_list(&scene).await;
+    let second = App::open(&scene, quick()).await;
+    scene.pack(COMPANY);
+    scene.sign(&common::in_a_month()).await;
+    first.downloads.refresh().await;
+    first.downloads.start(COMPANY).await;
+    first.until_ready().await;
+    first.close().await;
+
+    scene.server.die_after(0);
+    let state = second.downloads.refresh().await;
+    assert_eq!(state.problem, Some(Problem::Connection));
+    assert_eq!(state.list.expect("a list").version, 2);
+    second.until_ready().await;
+    assert_eq!(second.files(), installed(2));
+    second.check();
 }

@@ -32,7 +32,8 @@ pub async fn follow(index: Arc<Index>, downloads: Downloads) {
     }
 }
 
-async fn repair(downloads: &Downloads, company: &str) {
+/// Removes the damaged files of a company, if there are any.
+pub async fn repair(downloads: &Downloads, company: &str) {
     if let Err(problem) = downloads.repair(company).await {
         eprintln!("the damaged files of {company} are still there: {problem:?}");
     }

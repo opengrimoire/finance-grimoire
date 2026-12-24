@@ -77,8 +77,7 @@ impl Desk {
             }
             let batch = self.published.add(&self.folder, name, &[], number);
             let batch = batch.expect("a batch").expect("new filings");
-            catalog.companies.remove(*name);
-            catalog.add(name, batch);
+            catalog.renew(name, batch);
         }
         self.published
             .write_list(&catalog, &self.rules())
@@ -158,6 +157,15 @@ async fn a_list_is_signed_and_renewed() {
     let review = desk.sign(false).await.expect("a signature");
     assert_eq!(review.version, 2);
     assert!(review.new.is_empty() && review.changed.is_empty());
+    assert!(review.unchecked.is_empty(), "these numbers were checked");
+
+    fs::write(desk.rules().join("splits.toml"), "new").expect("a file");
+    let catalog = desk.published.catalog().expect("a catalog");
+    desk.published
+        .write_list(&catalog, &desk.rules())
+        .expect("a list");
+    let review = desk.review().expect("a review");
+    assert_eq!((review.new.len(), review.unchecked.len()), (0, 1));
     assert!(!desk.folder.join("page.new").exists());
 }
 
@@ -198,9 +206,10 @@ async fn filings_disappear_only_on_purpose_and_numbers_never_go_back() {
 
     let catalog = undo(&desk.published, &desk.site, 1).expect("the old catalog");
     assert_eq!((catalog.last_batch, catalog.companies.len()), (2, 1));
-    let refused = desk.sign(false).await;
-    // Both companies have the same filings, so nothing disappears here.
-    assert!(refused.expect("version 3").withdrawn.is_empty());
+    let review = desk.sign(false).await.expect("version 3");
+    // Both companies have the same filings, so no filing disappears here.
+    assert!(review.withdrawn.is_empty() && review.unchecked.is_empty());
+    assert_eq!(Vec::from_iter(review.removed), ["other, batch-2"]);
 
     let mut empty = catalog.clone();
     empty.companies.clear();
@@ -216,15 +225,23 @@ async fn filings_disappear_only_on_purpose_and_numbers_never_go_back() {
     // The batch of the first version may come back, and a new one gets a new number.
     undo(&desk.published, &desk.site, 2).expect("the old catalog");
     let review = desk.sign(false).await.expect("version 5");
-    assert_eq!(review.new.len(), 2);
+    assert_eq!((review.new.len(), review.unchecked.len()), (2, 0));
     desk.pack(&["third"]);
     assert_eq!(desk.published.catalog().expect("a catalog").last_batch, 3);
 
-    let list = desk.published.list().join(CATALOG);
-    let text = fs::read_to_string(&list).expect("a file");
+    desk.sign(false).await.expect("version 6");
+
+    // An old copy of the catalog comes back after the folder of the last batch is gone.
+    let old = desk.site.catalog(5).expect("a catalog");
     fs::remove_dir_all(desk.folder.join("published/batch-3")).expect("a folder");
-    fs::write(&list, text.replace("\"last_batch\":3", "\"last_batch\":1")).expect("a file");
-    assert!(desk.review().is_err());
+    fs::write(
+        desk.published.list().join(CATALOG),
+        serde_json::to_vec(&old).expect("a text"),
+    )
+    .expect("a file");
+    let error = desk.review().expect_err("an old catalog");
+    let is_old = matches!(error, SigningError::OldCatalog { now: 2, signed: 3 });
+    assert!(is_old, "{error}");
 }
 
 #[tokio::test]

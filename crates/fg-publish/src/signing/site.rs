@@ -41,6 +41,11 @@ pub struct Review {
     pub new: BTreeMap<String, (usize, u64)>,
     /// Filings that were signed before and are not in the new list.
     pub withdrawn: BTreeSet<String>,
+    /// Batches that every device removes when it reads the new list.
+    pub removed: BTreeSet<String>,
+    /// Companies that need the comparison with the SEC. The other ones have only batches that were signed
+    /// before, and the same rules as in the last list.
+    pub unchecked: Vec<String>,
     /// Files of the list that change.
     pub changed: Vec<&'static str>,
     /// Number of data files.
@@ -70,6 +75,9 @@ impl fmt::Display for Review {
         }
         for filing in &self.withdrawn {
             writeln!(formatter, "WITHDRAWN: {filing}")?;
+        }
+        for batch in &self.removed {
+            writeln!(formatter, "REMOVED FROM EVERY DEVICE: {batch}")?;
         }
         let changed = if self.changed.is_empty() {
             "none, this only renews the date".to_owned()
@@ -190,6 +198,7 @@ impl Site {
                 signed: signed.last_batch,
             });
         }
+        let mut unsigned = BTreeSet::new();
         for (company, batches) in &catalog.companies {
             let before = signed.companies.get(company).map_or(&[][..], Vec::as_slice);
             for batch in batches {
@@ -198,13 +207,15 @@ impl Site {
                 match before.iter().find(|old| old.number == batch.number) {
                     Some(old) if old == batch => {}
                     Some(_) => return Err(changed_batch(company, batch)),
-                    // The number is used, so everybody who has the old list would refuse these files.
-                    None if batch.number <= signed.last_batch
-                        && !self.was_signed(company, batch)? =>
-                    {
-                        return Err(changed_batch(company, batch));
-                    }
+                    // A number that is used can only come back with the same files, because everybody who
+                    // has the old list would refuse other ones, so everybody who has the old list would refuse these files.
                     None => {
+                        if !self.was_signed(company, batch)? {
+                            if batch.number <= signed.last_batch {
+                                return Err(changed_batch(company, batch));
+                            }
+                            unsigned.insert(company);
+                        }
                         let new = review.new.entry(company.clone()).or_default();
                         new.0 += batch.filings.len();
                         new.1 += batch.size();
@@ -222,6 +233,21 @@ impl Site {
             if last.as_ref().and_then(|last| last.files.get(name)) != Some(&content) {
                 review.changed.push(name);
             }
+        }
+        let has_other_rules = review.changed.iter().any(|name| *name != CATALOG);
+        review.unchecked = catalog
+            .companies
+            .keys()
+            .filter(|company| has_other_rules || unsigned.contains(company))
+            .cloned()
+            .collect();
+        for (company, batches) in &signed.companies {
+            let gone = batches
+                .iter()
+                .filter(|batch| catalog.is_withdrawn(company, batch));
+            review
+                .removed
+                .extend(gone.map(|batch| format!("{company}, {}", batch.folder())));
         }
         Ok(review)
     }

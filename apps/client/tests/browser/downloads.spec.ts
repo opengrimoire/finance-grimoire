@@ -52,7 +52,9 @@ test("a failed download says why, and goes on only when another try can help", a
   await putCompanies(page, [nvidia({ step: { name: "failed", problem: "newer_app" } })]);
   const row = page.getByRole("listitem").filter({ hasText: "NVDA" });
   await expect(row).toContainText("newer version of the app");
-  await expect(row.getByRole("button")).toHaveCount(1);
+  await expect(row.getByRole("button", { name: "Try again, NVDA" })).toHaveCount(0);
+  await row.getByRole("button", { name: "Cancel, NVDA" }).click();
+  await expect(page.getByRole("button", { name: "NVDA Download, 5.3 MB" })).toBeFocused();
   await putCompanies(page, [nvidia({ step: { name: "failed", problem: "connection" } })]);
   await expect(row).toContainText("The connection was lost");
   await row.getByRole("button", { name: "Try again, NVDA" }).click();

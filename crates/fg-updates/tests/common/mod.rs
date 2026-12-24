@@ -103,8 +103,7 @@ impl Scene {
         }
         fs::rename(source, target).expect("a new name");
         let batch = self.published.add(&self.folder, id, &[], number);
-        catalog.companies.remove(id);
-        catalog.add(id, batch.expect("a batch").expect("new filings"));
+        catalog.renew(id, batch.expect("a batch").expect("new filings"));
         self.published
             .write_list(&catalog, &self.rules())
             .expect("a list");
@@ -173,6 +172,7 @@ pub fn web() -> Web {
         loopback: true,
         connect: Duration::from_secs(5),
         silence: Duration::from_secs(5),
+        ..WebSettings::default()
     })
     .expect("a client")
 }

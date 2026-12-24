@@ -8,6 +8,7 @@ use std::time::Duration;
 use common::server::Answer;
 use common::{Scene, later};
 use fg_data::rules::Rules;
+use fg_publish::signing::keys::SecretKey;
 use fg_updates::updates::{Problem, Updates};
 use fg_updates::web::WebSettings;
 
@@ -93,4 +94,30 @@ async fn a_server_without_the_data_and_a_build_without_a_root_are_clear() {
         .expect("valid rules");
     assert_eq!(updates.refresh().await.problem, Some(Problem::NoSource));
     assert!(!scene.folder.join("none").exists(), "nothing to store");
+}
+
+#[tokio::test]
+async fn a_replaced_key_stops_the_list_of_an_open_app() {
+    let scene = Scene::new("updates-replaced").await;
+    let updates = device(&scene).await;
+    assert_eq!(updates.refresh().await.problem, None);
+    let next = SecretKey::make().expect("a key");
+    scene.root(&next).await;
+    let state = updates.refresh().await;
+    assert_eq!(state.problem, Some(Problem::Signature));
+    assert!(state.list.expect("the same list").revoked);
+}
+
+#[tokio::test]
+async fn a_list_that_takes_too_long_is_a_problem_of_the_connection() {
+    let scene = Scene::new("updates-slow").await;
+    let settings = WebSettings {
+        list: Duration::ZERO,
+        ..WebSettings::default()
+    };
+    let source = scene.source(scene.first_root());
+    let updates = Updates::open(scene.folder.join("app"), Some(source), settings)
+        .await
+        .expect("valid rules");
+    assert_eq!(updates.refresh().await.problem, Some(Problem::Connection));
 }

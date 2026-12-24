@@ -3,11 +3,12 @@
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
+use std::time::Duration;
 
 use fg_data::rules::{Rules, RulesError};
 use jiff::Timestamp;
 use serde::Serialize;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OnceCell};
 
 use crate::device::DeviceLock;
 use crate::list::{List, ListError, ListStore};
@@ -121,6 +122,10 @@ pub struct Updates {
     built_in: Arc<Rules>,
     current: RwLock<Current>,
     turn: Mutex<()>,
+    /// Longest time to get a list.
+    patience: Duration,
+    /// Set when this app read the list while no other copy could change it.
+    caught_up: OnceCell<()>,
 }
 
 impl Updates {
@@ -170,6 +175,8 @@ impl Updates {
             built_in: Arc::new(Rules::built_in()?),
             current: RwLock::new(current),
             turn: Mutex::new(()),
+            patience: settings.list,
+            caught_up: OnceCell::new(),
         })
     }
 
@@ -227,10 +234,51 @@ impl Updates {
     async fn fetch(&self) -> Result<List, Problem> {
         let (store, web) = self.source.as_ref().ok_or(Problem::NoSource)?;
         self.may_change()?;
-        store.refresh(web).await.map_err(|error| {
-            eprintln!("{error}");
-            Problem::from(&error)
-        })
+        self.catch_up().await;
+        let Ok(result) = tokio::time::timeout(self.patience, store.refresh(web)).await else {
+            eprintln!("the server needs too long for the list of data");
+            return Err(Problem::Connection);
+        };
+        match result {
+            Ok(list) => Ok(list),
+            Err(error) => {
+                eprintln!("{error}");
+                // The answer can have a new root that refuses the list in use.
+                self.reopen(store).await;
+                Err((&error).into())
+            }
+        }
+    }
+
+    /// Reads the list again after another copy of the app closed, because that copy could have a newer
+    /// one. This happens once. Returns whether it happened now.
+    pub(crate) async fn catch_up(&self) -> bool {
+        let Some((store, _)) = &self.source else {
+            return false;
+        };
+        if self.caught_up.initialized() || self.may_change().is_err() {
+            return false;
+        }
+        let mut is_now = false;
+        self.caught_up
+            .get_or_init(|| async {
+                self.reopen(store).await;
+                is_now = true;
+            })
+            .await;
+        is_now
+    }
+
+    /// Uses the list as it is on the device now. One that cannot be read changes nothing.
+    async fn reopen(&self, store: &ListStore) {
+        match store.open().await {
+            Ok(Some(list)) => {
+                let mut current = self.current.write().unwrap_or_else(PoisonError::into_inner);
+                current.list = Some(Arc::new(list));
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!("{error}"),
+        }
     }
 
     /// Returns the source and the way to it.

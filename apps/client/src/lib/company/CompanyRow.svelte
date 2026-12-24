@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CompanyStatus, Problem } from "$lib/backend";
   import type { Companies } from "$lib/data/companies.svelte";
-  import { canRetry } from "$lib/data/notice";
+  import { canGiveUp, canRetry } from "$lib/data/notice";
   import Button from "$lib/parts/Button.svelte";
   import { words } from "$lib/texts/index.svelte";
 
@@ -33,12 +33,18 @@
       return texts.progress(words.format.size(company.done), words.format.size(company.size));
     return "";
   });
-  const action = $derived.by(() => {
-    if (isActive) return { label: texts.cancel, run: cancel };
-    if (step.name === "failed")
-      return canRetry(step.problem) ? { label: words.t.problems.retry, run: download } : undefined;
+  const actions = $derived.by(() => {
+    const cancelling = { label: texts.cancel, run: cancel };
+    if (isActive) return [cancelling];
+    if (step.name === "failed") {
+      const retrying = { label: words.t.problems.retry, run: download };
+      return [
+        ...(canRetry(step.problem) ? [retrying] : []),
+        ...(canGiveUp(step.problem) ? [cancelling] : []),
+      ];
+    }
     const isOld = company.ready && company.size > 0;
-    return isOld ? { label: texts.update(words.format.size(company.size)), run: download } : undefined;
+    return isOld ? [{ label: texts.update(words.format.size(company.size)), run: download }] : [];
   });
 
   let opener = $state<HTMLButtonElement>();
@@ -81,7 +87,7 @@
         <div class="h-full bg-accent" style:width="{(100 * company.done) / Math.max(1, company.size)}%"></div>
       </div>
     {/if}
-    {#if action}
+    {#each actions as action (action.label)}
       <Button
         kind="quiet"
         aria-label={texts.actionOf(action.label, name)}
@@ -93,7 +99,7 @@
       >
         {action.label}
       </Button>
-    {/if}
+    {/each}
   </div>
   <!-- It is always here, because a screen reader ignores an area that appears together with its text. -->
   <p aria-live="polite" class="max-w-prose px-3 text-text-2 not-empty:pb-2">{failure}</p>

@@ -179,7 +179,8 @@ impl Downloads {
     /// Does the work, one company after the other. It never ends, and the app calls it once.
     pub async fn run(&self) {
         loop {
-            let changed = std::mem::take(&mut lock(&self.0.queue).changed);
+            let is_newer = self.0.updates.catch_up().await;
+            let changed = std::mem::take(&mut lock(&self.0.queue).changed) || is_newer;
             if changed {
                 self.away(Self::tidy).await;
                 self.away(Self::look).await;
@@ -517,13 +518,19 @@ impl Downloads {
             return;
         }
         let list = self.0.updates.list();
+        let catalog = list
+            .as_ref()
+            .filter(|list| !list.revoked)
+            .map(|list| &list.catalog);
         for company in self.names(list.as_deref()) {
-            let batches = list
-                .as_ref()
-                .filter(|list| !list.revoked)
-                .and_then(|list| list.catalog.companies.get(&company))
+            let batches = catalog
+                .and_then(|catalog| catalog.companies.get(&company))
                 .filter(|batches| is_readable(batches));
             let is_wanted = self.within(&company, |shelf| {
+                if let Some(catalog) = catalog {
+                    let is_withdrawn = |batch: &Batch| catalog.is_withdrawn(&company, batch);
+                    shelf.withdraw(is_withdrawn, batches.is_some())?;
+                }
                 let stock = shelf.look(batches.map(Vec::as_slice));
                 if let Some(batches) = batches
                     && stock.ready

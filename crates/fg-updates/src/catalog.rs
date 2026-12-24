@@ -45,6 +45,10 @@ pub struct Catalog {
     pub last_batch: u32,
     /// Batches of each company, oldest first.
     pub companies: BTreeMap<String, Vec<Batch>>,
+    /// Hashes of the files of good batches that a newer batch replaced. A device keeps them until it has
+    /// the newer one. A batch that is neither here nor in `companies` was withdrawn.
+    #[serde(default)]
+    pub replaced: BTreeSet<String>,
 }
 
 impl Default for Catalog {
@@ -53,6 +57,7 @@ impl Default for Catalog {
             version: CATALOG_VERSION,
             last_batch: 0,
             companies: BTreeMap::new(),
+            replaced: BTreeSet::new(),
         }
     }
 }
@@ -120,6 +125,32 @@ impl Catalog {
             .or_default()
             .push(batch);
     }
+
+    /// Replaces all batches of a company with a new one that has the same filings.
+    pub fn renew(&mut self, company: &str, batch: Batch) {
+        let old = self.companies.remove(company).unwrap_or_default();
+        self.replaced.extend(
+            old.into_iter()
+                .flat_map(|batch| batch.files)
+                .map(|file| file.sha256),
+        );
+        self.add(company, batch);
+    }
+
+    /// Tells whether a batch on a device may not be used any more. This is also so for a batch that this
+    /// catalog never had, for example from a stolen key.
+    #[must_use]
+    pub fn is_withdrawn(&self, company: &str, batch: &Batch) -> bool {
+        let is_listed = self
+            .companies
+            .get(company)
+            .is_some_and(|batches| batches.contains(batch));
+        let is_replaced = batch
+            .files
+            .iter()
+            .all(|file| self.replaced.contains(&file.sha256));
+        !is_listed && !is_replaced
+    }
 }
 
 #[cfg(test)]
@@ -168,6 +199,7 @@ mod tests {
                     batch(3, "0000000001-26-000002"),
                 ],
             )]),
+            replaced: BTreeSet::new(),
         }
     }
 
@@ -232,6 +264,32 @@ mod tests {
         catalog.add("acme", Batch { number: 5, ..batch });
         assert_eq!(catalog.next_number(), 6);
         assert_eq!(parse(&catalog).expect("valid"), catalog);
+    }
+
+    #[test]
+    fn a_replaced_batch_is_not_a_withdrawn_one() {
+        let mut catalog = catalog();
+        let old = catalog.companies["acme"].clone();
+        let mut new = old[1].clone();
+        new.number = 5;
+        for file in &mut new.files {
+            file.sha256 = sha256(b"new");
+        }
+        assert!(!catalog.is_withdrawn("acme", &old[0]));
+        assert!(catalog.is_withdrawn("acme", &new) && catalog.is_withdrawn("other", &old[0]));
+        catalog.renew("acme", new.clone());
+        let known = [&old[0], &old[1], &new];
+        assert!(
+            !known
+                .iter()
+                .any(|batch| catalog.is_withdrawn("acme", batch))
+        );
+        assert_eq!(catalog.companies["acme"].len(), 1);
+
+        // A catalog from before this field knows no replaced batches.
+        let text = r#"{"version": 1, "last_batch": 1, "companies": {}}"#;
+        let older = Catalog::parse(text.as_bytes()).expect("valid");
+        assert!(older.replaced.is_empty());
     }
 
     #[test]

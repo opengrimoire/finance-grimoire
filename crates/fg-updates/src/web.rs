@@ -73,6 +73,8 @@ pub struct WebSettings {
     pub connect: Duration,
     /// Longest time without any new byte.
     pub silence: Duration,
+    /// Longest time for the whole list. A download of a company has no such limit.
+    pub list: Duration,
 }
 
 impl Default for WebSettings {
@@ -81,6 +83,7 @@ impl Default for WebSettings {
             loopback: false,
             connect: Duration::from_secs(15),
             silence: Duration::from_secs(30),
+            list: Duration::from_secs(120),
         }
     }
 }

@@ -236,8 +236,10 @@ fn sign(
 ) -> Result<String, Box<dyn Error>> {
     let review = site.review(published, rules)?;
     let catalog = published.catalog()?;
-    let wanted: Vec<String> = catalog.companies.keys().cloned().collect();
     for (company, batches) in &catalog.companies {
+        if !review.unchecked.contains(company) {
+            continue;
+        }
         let outdated = published.outdated(companies, company, batches)?;
         if !outdated.is_empty() {
             return Err(format!(
@@ -247,9 +249,17 @@ fn sign(
             .into());
         }
     }
-    compare_all(rules, companies, &wanted)?;
+    compare_all(rules, companies, &review.unchecked)?;
     println!("{review}");
-    println!("Comparison with the SEC: every difference has a reason");
+    match review.unchecked.len() {
+        0 => {
+            println!("Comparison with the SEC: not needed, because all numbers were signed before")
+        }
+        count => println!(
+            "Comparison with the SEC: every difference has a reason, in {count} of {} companies",
+            catalog.companies.len()
+        ),
+    }
     if !review.withdrawn.is_empty() && !withdraw {
         return Err(SigningError::Withdrawn(review.withdrawn.len()).into());
     }
@@ -326,9 +336,10 @@ fn pack(
                     files.join(", ")
                 );
                 if renew {
-                    catalog.companies.remove(&company);
+                    catalog.renew(&company, batch);
+                } else {
+                    catalog.add(&company, batch);
                 }
-                catalog.add(&company, batch);
             }
             None => println!("{company}: nothing new"),
         }

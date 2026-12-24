@@ -85,7 +85,7 @@ Never highlight a guess.
 
 **On the device,** each company has one folder with the published files, unchanged and under the same names. The file `installed.json` lists them and is written last, so a company is there completely or not at all. The app reads a page directly from the `tar` and never unpacks it.
 
-The app calculates a company once, when it arrives, and keeps the result in the index. The index remembers which files, which rules and which version of the app gave its rows. When one of them changes, the app calculates that company again. Before it does, it checks the hash of each file. A file that changed on the device is removed, and the company offers its download again. A damaged index is deleted and made again, and if the disk refuses it, the index stays in memory until the app closes. `INDEX_VERSION` in `fg-data` must grow with every change of the tables or of the calculation, and a test asks for it.
+The app calculates a company once, when it arrives, and keeps the result in the index. The index remembers which files, which rules and which version of the app gave its rows. When one of them changes, the app calculates that company again. Before it does, it checks the hash of the files with the numbers. It checks all files when a page cannot be read. A file that changed on the device is removed, and the company offers its download again. A damaged index is deleted and made again, and if the disk refuses it, the index stays in memory until the app closes. `INDEX_VERSION` in `fg-data` must grow with every change of the tables or of the calculation, and a test asks for it.
 
 **Open:** when to merge old batches.
 
@@ -121,7 +121,8 @@ The app calculates a company once, when it arrives, and keeps the result in the 
 **How the app checks the list:**
 
 - `FG_TRUSTED_ROOT` names the root file at build time. A release build stops without a root, and with a root that was made for tests. A development build without a root works and cannot download data.
-- The app stores the newest root and the last good list in one file, `list/list.json`, and replaces it in one step. A failed or refused update never changes the stored list.
+- The app stores the newest root and the last good list in one file, `list/list.json`, and replaces it in one step. A failed or refused update never changes the stored list. If the update brought a new root that does not accept the stored list, the app stops downloads with that list at once.
+- A new list has two minutes to arrive. After that, the app says that there is no connection.
 - The app checks the stored list again at each start. Without a network it uses that list, also when the list has expired.
 - The rules for companies, measures and splits come with the list. The app also has a copy from its own build, for the time before the first list.
 - Only one open copy of the app changes the data. A second copy shows the data and says why it cannot get more.
@@ -134,7 +135,8 @@ The app calculates a company once, when it arrives, and keeps the result in the 
 - A file arrives as `<name>.part`. The app goes on from there after a lost connection or a closed app. It checks the size and the hash before it gives the file its name.
 - An empty file named `wanted` marks a company that the user asked for. After a restart the app puts it in the queue again.
 - The app checks the free space before each file and keeps 200 MB free.
-- When the maintainer withdraws a batch, the app removes it without a new download.
+- The catalog lists the batches in use, and the hashes of the good batches that a newer one replaced. The app keeps a replaced batch until the newer one is complete. It removes any other batch at once, because the maintainer withdrew it or a stolen key signed it. A company without a batch after that comes again by itself.
+- When another copy of the app closes, the copy that stays open reads the stored list again before it changes anything.
 
 **Proposed:** a signed list is valid for 90 days and the root for three years (`data/publishing.toml`). A shorter time warns people sooner when somebody holds back new lists, but the maintainer must sign more often.
 

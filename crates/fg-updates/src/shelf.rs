@@ -160,6 +160,38 @@ impl<'a> Shelf<'a> {
         Ok(())
     }
 
+    /// Stops the use of withdrawn batches. The other ones stay, and a company without any goes.
+    ///
+    /// With `is_offered`, the list still has the company, so a company that goes comes again by itself.
+    pub fn withdraw(
+        &self,
+        is_withdrawn: impl Fn(&Batch) -> bool,
+        is_offered: bool,
+    ) -> Result<(), Problem> {
+        // A damaged company cannot be opened, and a newer app takes care of its own ones.
+        let Ok(Some(installed)) = Company::open(self.folder) else {
+            return Ok(());
+        };
+        let own = installed.batches();
+        let kept: Vec<Batch> = own
+            .iter()
+            .filter(|one| !is_withdrawn(one))
+            .cloned()
+            .collect();
+        if kept.len() == own.len() {
+            return Ok(());
+        }
+        eprintln!("{} loses a batch that was withdrawn", self.company);
+        if !kept.is_empty() {
+            return self.install(&kept);
+        }
+        // The wish comes first, so a stop in the middle does not lose it.
+        let removed = if is_offered { self.want() } else { Ok(()) };
+        removed
+            .and_then(|()| Company::uninstall(self.folder))
+            .map_err(|error| self.failed(&error))
+    }
+
     /// Forgets a download that is not complete. A company that is there stays.
     pub fn discard(&self) -> io::Result<()> {
         remove(&self.folder.join(WANTED))?;

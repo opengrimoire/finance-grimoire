@@ -13,6 +13,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, State, Url};
 use thiserror::Error;
 
+use crate::numbers::repair;
 use crate::window;
 
 /// Hosts of the pages that a link can open.
@@ -185,14 +186,25 @@ pub fn reported_statements(
 }
 
 /// Tells whether the page of a filing can be read. The frame that shows it cannot tell.
-#[tauri::command(async)]
-pub fn check_page(
+///
+/// A damaged file is removed, so that the row of the company offers its download again.
+#[tauri::command]
+pub async fn check_page(
     library: State<'_, Library>,
+    downloads: State<'_, Downloads>,
     company: String,
     accession: String,
     document: String,
 ) -> Result<(), CommandError> {
-    find_page(&library, &company, &accession, &document)
+    let (library, id) = (library.inner().clone(), company.clone());
+    let job = move || find_page(&library, &id, &accession, &document);
+    let found = tauri::async_runtime::spawn_blocking(job)
+        .await
+        .map_err(|error| CommandError::Unreadable(error.to_string()))?;
+    if let Err(CommandError::Unreadable(_)) = &found {
+        repair(&downloads, &company).await;
+    }
+    found
 }
 
 fn find_page(

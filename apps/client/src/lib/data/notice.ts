@@ -14,3 +14,6 @@ export function noticeOf({ list, problem }: ListState): Problem | undefined {
 }
 
 export const canRetry = (problem: Problem): boolean => !FINAL.includes(problem);
+
+/** Tells whether a failed download can be forgotten. A second app may change nothing. */
+export const canGiveUp = (problem: Problem): boolean => problem !== "other_app";
