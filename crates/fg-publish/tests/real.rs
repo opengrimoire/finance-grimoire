@@ -1,6 +1,8 @@
 //! Checks the published files of all companies as the app uses them. The files are not in the repository,
 //! so `pnpm run check:data` starts these tests.
 
+mod page;
+
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -8,8 +10,9 @@ use std::time::{Duration, Instant};
 use std::{env, fs};
 
 use fg_core::calendar::Calendar;
-use fg_core::fact::Statement;
-use fg_core::figure::Shown;
+use fg_core::fact::{PlaceKind, Statement};
+use fg_core::figure::{Figure, Formula, Shown};
+use fg_core::reported::reported_statements;
 use fg_core::standard::{Periods, Standardized, Standardizer};
 use fg_data::company::Company;
 use fg_data::index::Index;
@@ -18,6 +21,8 @@ use fg_data::parts::Parts;
 use fg_data::rules::Rules;
 use fg_data::user::Language;
 use fg_publish::pack::Published;
+use page::printed;
+use rust_decimal::Decimal;
 
 /// Names the folder with the published files.
 const PUBLISHED: &str = "FG_PUBLISHED";
@@ -159,7 +164,10 @@ async fn the_index_opens_every_company_quickly_and_with_the_same_numbers() {
                 .await
                 .expect("a statement");
             let of_statement: Vec<usize> = (0..measures.len())
-                .filter(|place| measures[*place].statement == statement)
+                .filter(|place| {
+                    let measure = &measures[*place];
+                    measure.statement == statement || measure.also_in == Some(statement)
+                })
                 .collect();
             assert_eq!(shown.rows.len(), of_statement.len());
             for (row, place) in shown.rows.iter().zip(of_statement) {
@@ -286,4 +294,153 @@ fn a_filing_with_a_linked_table_of_contents_has_sections() {
         device.library.read(&id, read).expect("a company");
     }
     assert!(without.len() <= WITHOUT_SECTIONS, "{without:#?}");
+}
+
+/// How many numbers of the 20 companies the test below opens.
+const OPENED: usize = 200;
+/// One in so many numbers can have another sign on its page. Some companies give a cost without a sign
+/// in their data and print it in parentheses.
+const OTHER_SIGN: usize = 50;
+/// The same numbers each time, so a failure can be repeated.
+const SEED: u64 = 20_261_224;
+
+/// The data files keep this many decimals, so a quotient has no more.
+const DECIMALS: u32 = 8;
+
+/// Chooses numbers in an order that looks random and is always the same.
+struct Choice(u64);
+
+impl Choice {
+    /// The generator SplitMix64.
+    fn below(&mut self, limit: usize) -> usize {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut mixed = self.0;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        mixed ^= mixed >> 31;
+        usize::try_from(mixed % limit as u64).expect("below a small limit")
+    }
+}
+
+/// Repeats the calculation of a figure from the inputs that the source panel shows.
+fn repeat(formula: Formula, inputs: &[Figure]) -> Option<Decimal> {
+    let numbers: Vec<Decimal> = inputs
+        .iter()
+        .map(|input| input.number().map_or(Decimal::ZERO, |(value, _)| value))
+        .collect();
+    let (first, others) = numbers.split_first()?;
+    let quotient = || first.checked_div(others.iter().product());
+    match formula {
+        Formula::Sum => Some(numbers.iter().sum()),
+        Formula::Difference => Some(first - others.iter().sum::<Decimal>()),
+        Formula::Product => Some(numbers.iter().product::<Decimal>().round_dp(DECIMALS)),
+        Formula::Quotient => Some(quotient()?.round_dp(DECIMALS)),
+        Formula::Change => Some((quotient()? - Decimal::ONE).round_dp(DECIMALS)),
+    }
+}
+
+/// Follows the inputs of a figure to a reported one, as a person does in the source panel. Returns nothing
+/// for a number from outside the filings.
+fn follow<'a>(mut figure: &'a Figure, choice: &mut Choice) -> Option<&'a Figure> {
+    loop {
+        match figure {
+            Figure::Reported { .. } => return Some(figure),
+            Figure::Calculated {
+                value,
+                formula,
+                inputs,
+                ..
+            } => {
+                let again = repeat(*formula, inputs).expect("a result");
+                assert_eq!(again.normalize(), value.normalize(), "{figure:?}");
+                let with_number: Vec<&Figure> = inputs
+                    .iter()
+                    .filter(|input| input.number().is_some())
+                    .collect();
+                figure = with_number[choice.below(with_number.len())];
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// The main promise of the app: a click on any number opens the page where the same number is marked.
+#[test]
+#[ignore = "needs the published files"]
+fn the_marked_place_of_a_number_shows_the_same_number() {
+    let device = Device::new("places");
+    let companies = device.library.companies().expect("companies");
+    let mut choice = Choice(SEED);
+    let (mut opened, mut other_sign, mut only_table, mut outside) = (0, 0, 0, 0);
+    let mut wrong = Vec::new();
+    for id in &companies {
+        let read = |company: &Company| (company.facts(), company.lines());
+        let (facts, lines) = device.library.read(id, read).expect("a company");
+        let (facts, lines) = (facts.expect("facts"), lines.expect("lines"));
+        let standard = device.calculate(id);
+        let reported = reported_statements(&facts, &lines);
+        let has_number = |figure: &&Figure| figure.number().is_some();
+        let standard: Vec<&Figure> = standard
+            .columns
+            .iter()
+            .flat_map(|column| &column.figures)
+            .filter(has_number)
+            .collect();
+        let reported: Vec<&Figure> = reported
+            .iter()
+            .flat_map(|(_, statement)| &statement.rows)
+            .flat_map(|row| &row.figures)
+            .filter(has_number)
+            .collect();
+        let mut of_company = 0;
+        while of_company < OPENED / companies.len() {
+            // Half of the numbers are from the statements as the company wrote them.
+            let is_standard = of_company % 2 == 0;
+            let from = if is_standard { &standard } else { &reported };
+            let Some(figure) = follow(from[choice.below(from.len())], &mut choice) else {
+                outside += 1;
+                continue;
+            };
+            let Figure::Reported { value, source, .. } = figure else {
+                unreachable!("only a reported number ends the way");
+            };
+            let place = &source.place;
+            // Here the panel says that only the table is known, and it marks no number.
+            let (Some(anchor), false) = (&place.anchor, place.kind == PlaceKind::Statement) else {
+                only_table += 1;
+                continue;
+            };
+            let page = device
+                .library
+                .read(id, |company| {
+                    company.read_page(&place.accession, &place.document)
+                })
+                .expect("a company")
+                .expect("a page");
+            let parts = Parts::new(page);
+            let part = parts.part_of(anchor).expect("a known place");
+            let part = parts.render(part, Language::En, "").expect("a part");
+            let found = printed(&part, anchor).expect("a marked element");
+            let scale = Decimal::from_scientific(&format!("1e{}", source.scale)).expect("a power");
+            let is_same = found.digits.map(|digits| digits * scale) == Some(value.abs());
+            // A standardized number can have another sign, because all costs are positive there.
+            let has_sign =
+                is_standard || value.is_zero() || value.is_sign_negative() == found.is_negative;
+            other_sign += usize::from(is_same && !has_sign);
+            if !is_same {
+                wrong.push(format!("{id} {value} {source:?} shows {found:?}"));
+            }
+            of_company += 1;
+            opened += 1;
+        }
+    }
+    println!(
+        "{opened} numbers opened, {other_sign} with another sign. Not counted: {only_table} with only a table, {outside} from outside the filings"
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(
+        other_sign * OTHER_SIGN <= opened,
+        "{other_sign} have another sign"
+    );
+    assert_eq!(opened, OPENED);
 }

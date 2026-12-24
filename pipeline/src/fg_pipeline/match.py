@@ -367,25 +367,27 @@ def add_later_places(facts: Sequence[Fact], later: Iterable[Sequence[Fact]]) -> 
     Returns
     -------
     list of Fact
-        The same facts. The place of some is in a later filing.
+        The same facts. Some have the place in a later filing, and the scale that this filing uses there.
     """
     missing = {
         identity(fact) for fact in facts if fact.place.kind is PlaceKind.STATEMENT and fact.value is not None
     }
-    places: dict[tuple[object, ...], Place] = {}
+    marks: dict[tuple[object, ...], Fact] = {}
     for report in later:
         found: dict[tuple[object, ...], Fact] = {}
         for fact in report:
             key = identity(fact)
-            if fact.place.kind is not PlaceKind.INLINE or key not in missing or key in places:
+            if fact.place.kind is not PlaceKind.INLINE or key not in missing or key in marks:
                 continue
             # The same number can be marked several times. The one in a main statement is the clearest.
             if key not in found or (found[key].statement is None and fact.statement is not None):
                 found[key] = fact
-        places.update((key, replace(fact.place, kind=PlaceKind.LATER)) for key, fact in found.items())
+        marks.update(found)
     return [
-        replace(fact, place=places.get(identity(fact), fact.place))
-        if fact.place.kind is PlaceKind.STATEMENT and fact.value is not None
+        replace(fact, place=replace(mark.place, kind=PlaceKind.LATER), scale=mark.scale)
+        if fact.place.kind is PlaceKind.STATEMENT
+        and fact.value is not None
+        and (mark := marks.get(identity(fact))) is not None
         else fact
         for fact in facts
     ]

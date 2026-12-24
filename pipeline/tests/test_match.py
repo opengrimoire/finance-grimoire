@@ -215,11 +215,13 @@ def test_a_later_filing_can_mark_the_same_number() -> None:
         FACTS[0],
         namespace="http://fasb.org/us-gaap/2019-01-31",
         place=Place(PlaceKind.INLINE, accession, "new.htm", "f-7"),
+        scale=3,
     )
     main = replace(marked, statement=Statement.INCOME, place=replace(marked.place, anchor="f-9"))
     other = replace(marked, value=Decimal(1), place=replace(marked.place, anchor="f-8"))
     found = add_later_places(FACTS[:2], [[other, marked, main], [replace(main, place=UNKNOWN)]])
     assert found[0].place == Place(PlaceKind.LATER, accession, "new.htm", "f-9")
+    assert found[0].scale == 3
     assert found[1] == FACTS[1]
 
 

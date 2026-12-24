@@ -18,6 +18,8 @@ run({
     "real",
     "--",
     "--ignored",
+    // One of the tests measures time, so nothing runs beside it.
+    "--test-threads=1",
     "--nocapture",
   ],
 });
