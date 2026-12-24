@@ -114,6 +114,8 @@ Never highlight a guess.
 - A signature proves who published a file, not that the numbers are right. The links and hashes of the original filings cover that.
 - Plugins and code never travel through data distribution.
 
+**Proposed:** a signed list is valid for 90 days and the root for three years (`data/publishing.toml`). A shorter time warns people sooner when somebody holds back new lists, but the maintainer must sign more often.
+
 ## Filing viewer
 
 The page of a filing is untrusted, even when it is signed. The maintainer tool converts the marked numbers to plain elements and then cleans the page with an allow list. The app serves the page through its own protocol, in a frame with an empty `sandbox` attribute and a policy without scripts or network.

@@ -22,7 +22,7 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `reqwest`, `url` | MIT or Apache-2.0 | Downloads over HTTPS with `rustls` and the certificates of the operating system. HTTP/2, cookies, proxies of the system and automatic decompression are off. |
 | `tokio` | MIT | The asynchronous runtime that Tauri, `sqlx`, `tough` and `reqwest` share |
 | `tar` | MIT or Apache-2.0 | Joins the pages of a batch in one file, and opens it on the device. The headers have no dates and no owners, so the same pages give the same bytes. The support for extended attributes is off. |
-| `rustix` | Apache-2.0 or MIT | Asks Linux for the free space before a download. The standard library cannot do it. Other packages already bring it. |
+| `rustix` | Apache-2.0 or MIT | Asks Linux for the free space before a download, and hides the password in the terminal of the maintainer. The standard library can do neither. Other packages already bring it. |
 | `rust_decimal` | MIT | Exact numbers. It refuses a value that it cannot hold, so nothing is rounded. |
 | `jiff` | Unlicense or MIT | Dates without time zones |
 | `toml` | MIT or Apache-2.0 | Reads the lists of companies, measures and splits. People edit these files by hand, and TOML allows comments. |

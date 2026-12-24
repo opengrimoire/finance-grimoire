@@ -14,13 +14,12 @@ use fg_updates::catalog::{
     page_name,
 };
 use fg_updates::hash::sha256;
+use fg_updates::layout::{CATALOG, RULES};
 use thiserror::Error;
 
 use crate::columns::copy_rows;
 use crate::prepare::{PackedPage, PrepareError, make_pages, read, source_filings, write};
 
-/// Rules that the app needs beside the numbers. The list and the rules are published together.
-const RULES: [&str; 3] = ["companies.toml", "measures.toml", "splits.toml"];
 const FILE_MODE: u32 = 0o644;
 
 /// Why the files could not be written.
@@ -90,8 +89,10 @@ impl Published {
         self.0.join(batch_folder(number)).join(name)
     }
 
-    fn catalog_path(&self) -> PathBuf {
-        self.list().join("catalog.json")
+    /// Returns the place of the catalog.
+    #[must_use]
+    pub fn catalog_path(&self) -> PathBuf {
+        self.list().join(CATALOG)
     }
 
     /// Reads the catalog of the last run. Without one, the catalog is empty.

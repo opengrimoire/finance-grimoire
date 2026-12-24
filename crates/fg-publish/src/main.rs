@@ -8,14 +8,19 @@ use fg_core::fact::Statement;
 use fg_core::standard::Span;
 use fg_data::company::CompanyFolder;
 use fg_data::rows::read_facts;
-use fg_data::rules::{read_companies, read_rules};
+use fg_data::rules::{RulesError, read_companies, read_rules};
 use fg_publish::compare::compare;
 use fg_publish::explain::{Explanations, report};
 use fg_publish::pack::Published;
 use fg_publish::prepare::prepare_company;
+use fg_publish::signing::keys::{SecretKey, read_public};
+use fg_publish::signing::root::{is_test, newest_root, read_root, sign_root};
+use fg_publish::signing::site::{Site, megabytes, undo};
+use fg_publish::signing::{SigningError, Validity, expiry, password};
 use fg_publish::source::Source;
 use fg_publish::table::Table;
 use fg_updates::catalog::Batch;
+use jiff::Timestamp;
 
 const USAGE: &str = "Usage:
   fg-publish prepare <folder from the pipeline> <new folder>
@@ -25,7 +30,13 @@ const USAGE: &str = "Usage:
   fg-publish compare <folder of the rules> <folder of all companies> [company]...
   fg-publish pack [--renew] <folder of the rules> <folder of all companies> <published folder> [company]...
 
-Without a company, a command uses all companies of the rules.";
+  fg-publish new-key <new key file>
+  fg-publish test-keys <folder of the rules> <new folder>
+  fg-publish root <folder of the rules> <folder of the roots> <main key file> <public half of the publishing key>
+  fg-publish sign [--withdraw] <folder of the rules> <folder of all companies> <published folder> <page folder> <publishing key file>
+  fg-publish undo <published folder> <page folder> <version of the list>
+
+Without a company, a command uses all companies of the rules. Passwords are always typed.";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -73,24 +84,7 @@ fn run(words: &[&str]) -> Result<String, Box<dyn Error>> {
         }
         ["compare", rules, companies, wanted @ ..] => {
             let rules = Path::new(rules);
-            let explanations: Explanations = read_rules(&rules.join("differences.toml"))?;
-            let mut text = String::new();
-            let mut problems = 0;
-            for company in chosen(rules, wanted)? {
-                let source = Source::read(rules, Path::new(companies), &company)?;
-                let reference = read_facts(
-                    &Path::new(companies)
-                        .join(&company)
-                        .join("reference.parquet"),
-                )?;
-                let one = report(&company, &compare(&source, &reference), &explanations);
-                text.push_str(&one.text);
-                problems += one.problems;
-            }
-            if problems > 0 {
-                return Err(format!("{text}{problems} problems need a reason or a change").into());
-            }
-            Ok(text)
+            compare_all(rules, Path::new(companies), &chosen(rules, wanted)?)
         }
         ["pack", rest @ ..] => {
             let (renew, rest) = match rest {
@@ -108,8 +102,155 @@ fn run(words: &[&str]) -> Result<String, Box<dyn Error>> {
                 renew,
             )
         }
+        ["new-key", path] => {
+            let password = password::ask_new("Password for the new key")?;
+            let public = SecretKey::make()?.save(Path::new(path), &password)?;
+            Ok(format!(
+                "Private key: {path}\nPublic half: {}",
+                public.display()
+            ))
+        }
+        ["test-keys", rules, folder] => test_keys(Path::new(rules), Path::new(folder)),
+        ["root", rules, folder, main, publishing] => {
+            let publishing = read_public(Path::new(publishing))?;
+            let password = password::ask("Password of the main key")?;
+            let main = SecretKey::open(Path::new(main), &password)?;
+            let folder = Path::new(folder);
+            // A test root is only followed by a test root.
+            let test = match newest_root(folder)? {
+                Some((_, path)) => is_test(&read_root(&path)?),
+                None => false,
+            };
+            let expires = expiry(Timestamp::now(), validity(Path::new(rules))?.root_days)?;
+            let path = wait(sign_root(folder, &main, &publishing, &expires, test))??;
+            Ok(format!("{} is valid until {expires}", path.display()))
+        }
+        ["sign", rest @ ..] => {
+            let (withdraw, rest) = match rest {
+                ["--withdraw", rest @ ..] => (true, rest),
+                rest => (false, rest),
+            };
+            let [rules, companies, published, site, key] = rest else {
+                return Err(USAGE.into());
+            };
+            sign(
+                Path::new(rules),
+                Path::new(companies),
+                &Published::new(*published),
+                &Site::new(*site),
+                Path::new(key),
+                withdraw,
+            )
+        }
+        ["undo", published, site, version] => {
+            let catalog = undo(
+                &Published::new(*published),
+                &Site::new(*site),
+                version.parse()?,
+            )?;
+            let batches = catalog.companies.values().map(Vec::len).sum::<usize>();
+            Ok(format!(
+                "The catalog is the one of version {version}, with {batches} batches. Sign it now with --withdraw."
+            ))
+        }
         _ => Err(USAGE.into()),
     }
+}
+
+/// Compares some companies with the numbers of the SEC. A difference without a reason is an error.
+fn compare_all(
+    rules: &Path,
+    companies: &Path,
+    wanted: &[String],
+) -> Result<String, Box<dyn Error>> {
+    let explanations: Explanations = read_rules(&rules.join("differences.toml"))?;
+    let mut text = String::new();
+    let mut problems = 0;
+    for company in wanted {
+        let source = Source::read(rules, companies, company)?;
+        let reference = read_facts(&companies.join(company).join("reference.parquet"))?;
+        let one = report(company, &compare(&source, &reference), &explanations);
+        text.push_str(&one.text);
+        problems += one.problems;
+    }
+    if problems > 0 {
+        return Err(format!("{text}{problems} problems need a reason or a change").into());
+    }
+    Ok(text)
+}
+
+/// Makes both keys and a root that no release of the app accepts.
+fn test_keys(rules: &Path, folder: &Path) -> Result<String, Box<dyn Error>> {
+    if folder.exists() {
+        return Err(format!("{} already exists", folder.display()).into());
+    }
+    let password = password::ask_new("Password for both test keys")?;
+    let (main, publishing) = (SecretKey::make()?, SecretKey::make()?);
+    main.save(&folder.join("test-main.pem"), &password)?;
+    publishing.save(&folder.join("test-publishing.pem"), &password)?;
+    let expires = expiry(Timestamp::now(), validity(rules)?.root_days)?;
+    let root = wait(sign_root(
+        folder,
+        &main,
+        &publishing.public()?,
+        &expires,
+        true,
+    ))??;
+    Ok(format!(
+        "TEST KEYS in {}. No release of the app accepts {}.",
+        folder.display(),
+        root.display()
+    ))
+}
+
+/// Checks everything, shows a summary, and signs after the password is typed.
+fn sign(
+    rules: &Path,
+    companies: &Path,
+    published: &Published,
+    site: &Site,
+    key: &Path,
+    withdraw: bool,
+) -> Result<String, Box<dyn Error>> {
+    let review = site.review(published, rules)?;
+    let catalog = published.catalog()?;
+    let wanted: Vec<String> = catalog.companies.keys().cloned().collect();
+    for (company, batches) in &catalog.companies {
+        let outdated = published.outdated(companies, company, batches)?;
+        if !outdated.is_empty() {
+            return Err(format!(
+                "{company}: {} published filings have other rows now. The comparison would not check them.",
+                outdated.len()
+            )
+            .into());
+        }
+    }
+    compare_all(rules, companies, &wanted)?;
+    println!("{review}");
+    println!("Comparison with the SEC: every difference has a reason");
+    if !review.withdrawn.is_empty() && !withdraw {
+        return Err(SigningError::Withdrawn(review.withdrawn.len()).into());
+    }
+    let password = password::ask("Password of the publishing key, to sign this list")?;
+    let key = SecretKey::open(key, &password)?;
+    let expires = expiry(Timestamp::now(), validity(rules)?.list_days)?;
+    wait(site.sign(published, &review, &key, &expires, withdraw))??;
+    Ok(format!(
+        "Version {} is signed and valid until {expires}",
+        review.version
+    ))
+}
+
+fn validity(rules: &Path) -> Result<Validity, RulesError> {
+    read_rules(&rules.join("publishing.toml"))
+}
+
+/// Runs one job of the signing library.
+fn wait<T>(job: impl Future<Output = T>) -> std::io::Result<T> {
+    Ok(tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(job))
 }
 
 /// Returns the wanted companies, or all of them.
@@ -154,7 +295,7 @@ fn pack(
                 let files: Vec<String> = batch
                     .files
                     .iter()
-                    .map(|file| format!("{:.2} MB {}", megabytes(file.size), file.kind.suffix()))
+                    .map(|file| format!("{} {}", megabytes(file.size), file.kind.suffix()))
                     .collect();
                 println!(
                     "{company}: {} filings in {}, {}",
@@ -172,10 +313,5 @@ fn pack(
     }
     published.write_list(&catalog, rules)?;
     let size: u64 = catalog.companies.values().flatten().map(Batch::size).sum();
-    Ok(format!("{:.2} MB in total", megabytes(size)))
-}
-
-/// Size for people. It is not exact.
-fn megabytes(bytes: u64) -> f64 {
-    bytes as f64 / 1e6
+    Ok(format!("{} in total", megabytes(size)))
 }

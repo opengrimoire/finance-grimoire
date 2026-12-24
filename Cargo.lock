@@ -1373,12 +1373,14 @@ dependencies = [
  "parquet",
  "pkcs8",
  "rust_decimal",
+ "rustix",
  "serde",
  "serde_json",
  "tar",
  "thiserror 2.0.24",
  "tokio",
  "tough",
+ "url",
  "zstd",
 ]
 

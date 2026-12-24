@@ -7,5 +7,6 @@ pub mod explain;
 pub mod pack;
 pub mod page;
 pub mod prepare;
+pub mod signing;
 pub mod source;
 pub mod table;
