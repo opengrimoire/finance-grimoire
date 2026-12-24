@@ -8,7 +8,8 @@
 #     A number counts only when the statement itself shows it. `origin = "note"` also accepts a note, and `origin = "cover"` reads the cover.
 #     `also` lists other names of the same line. `either_sign` is for a cost that some filings show as negative by mistake.
 #     `minus` turns the sign, `optional` marks a part that may be missing, and `dimensions` names one part of the company.
-#   formula: how to calculate it from other measures when the filing does not have it. Inputs in `optional` may be missing.
+#   none_when_absent: a statement without the line says that there was none of it in that time.
+#   formula: how to calculate it from other measures when the filing does not have it. Inputs in `optional` may be missing. `rest` says that the result is what the other lines leave of a total, so it also takes in a line that only some of the periods have.
 # exception: another rule for one company, with its reason and a filing that shows it. `tags` go before the usual ones, `only` drops the usual ones, and `absent` says that the company has no such item. Only an exception may use a tag that the company invented. `mistaken_unit` corrects filings that tag a number in millions as if it were a number of units: numbers smaller than `below` are multiplied by `factor`.
 #
 # All costs and payments are positive.
@@ -69,7 +70,7 @@ tags = [
 id = "other_operating_expenses"
 statement = "income"
 kind = "flow"
-formula = { plus = ["revenue"], minus = ["cost_of_revenue", "research_and_development", "selling_general_and_administrative", "operating_income"], optional = ["cost_of_revenue", "research_and_development", "selling_general_and_administrative"] }
+formula = { plus = ["revenue"], minus = ["cost_of_revenue", "research_and_development", "selling_general_and_administrative", "operating_income"], optional = ["cost_of_revenue", "research_and_development", "selling_general_and_administrative"], rest = true }
 
 [[measure]]
 id = "operating_income"
@@ -93,7 +94,7 @@ tags = [
 id = "other_non_operating_income"
 statement = "income"
 kind = "flow"
-formula = { plus = ["income_before_tax", "interest_expense"], minus = ["operating_income"], optional = ["interest_expense"] }
+formula = { plus = ["income_before_tax", "interest_expense"], minus = ["operating_income"], optional = ["interest_expense"], rest = true }
 
 [[measure]]
 id = "income_before_tax"
@@ -114,7 +115,7 @@ tags = ["IncomeTaxExpenseBenefit"]
 id = "other_income_after_tax"
 statement = "income"
 kind = "flow"
-formula = { plus = ["income_from_continuing_operations", "income_tax"], minus = ["income_before_tax"] }
+formula = { plus = ["income_from_continuing_operations", "income_tax"], minus = ["income_before_tax"], rest = true }
 
 [[measure]]
 id = "income_from_continuing_operations"
@@ -166,6 +167,7 @@ id = "preferred_dividends"
 statement = "income"
 kind = "flow"
 tags = ["PreferredStockDividendsIncomeStatementImpact"]
+none_when_absent = true
 
 [[measure]]
 id = "net_income_to_common"
@@ -274,7 +276,7 @@ tags = [
 id = "other_current_assets"
 statement = "balance"
 kind = "balance"
-formula = { plus = ["current_assets"], minus = ["cash", "short_term_investments", "receivables", "inventories"], optional = ["short_term_investments", "receivables", "inventories"] }
+formula = { plus = ["current_assets"], minus = ["cash", "short_term_investments", "receivables", "inventories"], optional = ["short_term_investments", "receivables", "inventories"], rest = true }
 
 [[measure]]
 id = "current_assets"
@@ -319,7 +321,7 @@ tags = ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"
 id = "other_non_current_assets"
 statement = "balance"
 kind = "balance"
-formula = { plus = ["assets"], minus = ["current_assets", "property_plant_and_equipment", "long_term_investments", "goodwill", "intangible_assets"], optional = ["long_term_investments", "goodwill", "intangible_assets"] }
+formula = { plus = ["assets"], minus = ["current_assets", "property_plant_and_equipment", "long_term_investments", "goodwill", "intangible_assets"], optional = ["long_term_investments", "goodwill", "intangible_assets"], rest = true }
 
 [[measure]]
 id = "assets"
@@ -367,7 +369,7 @@ tags = [
 id = "other_current_liabilities"
 statement = "balance"
 kind = "balance"
-formula = { plus = ["current_liabilities"], minus = ["payables", "short_term_debt"], optional = ["payables", "short_term_debt"] }
+formula = { plus = ["current_liabilities"], minus = ["payables", "short_term_debt"], optional = ["payables", "short_term_debt"], rest = true }
 
 [[measure]]
 id = "current_liabilities"
@@ -393,7 +395,7 @@ tags = [
 id = "other_non_current_liabilities"
 statement = "balance"
 kind = "balance"
-formula = { plus = ["liabilities"], minus = ["current_liabilities", "long_term_debt"], optional = ["long_term_debt"] }
+formula = { plus = ["liabilities"], minus = ["current_liabilities", "long_term_debt"], optional = ["long_term_debt"], rest = true }
 
 [[measure]]
 id = "liabilities"
@@ -475,7 +477,7 @@ tags = ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"]
 id = "other_operating_cash_flow"
 statement = "cash_flow"
 kind = "flow"
-formula = { plus = ["operating_cash_flow"], minus = ["net_income", "depreciation_and_amortization", "share_based_compensation"], optional = ["share_based_compensation"] }
+formula = { plus = ["operating_cash_flow"], minus = ["net_income", "depreciation_and_amortization", "share_based_compensation"], optional = ["share_based_compensation"], rest = true }
 
 [[measure]]
 id = "operating_cash_flow"
@@ -509,7 +511,7 @@ tags = [
 id = "other_investing_cash_flow"
 statement = "cash_flow"
 kind = "flow"
-formula = { plus = ["investing_cash_flow", "capital_expenditure", "acquisitions"], optional = ["acquisitions"] }
+formula = { plus = ["investing_cash_flow", "capital_expenditure", "acquisitions"], optional = ["acquisitions"], rest = true }
 
 [[measure]]
 id = "investing_cash_flow"
@@ -525,12 +527,14 @@ id = "dividends_paid"
 statement = "cash_flow"
 kind = "flow"
 tags = ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "PaymentsOfOrdinaryDividends"]
+none_when_absent = true
 
 [[measure]]
 id = "share_repurchases"
 statement = "cash_flow"
 kind = "flow"
 tags = ["PaymentsForRepurchaseOfCommonStock"]
+none_when_absent = true
 
 [[measure]]
 id = "net_borrowing"
@@ -580,7 +584,7 @@ tags = [
 id = "other_financing_cash_flow"
 statement = "cash_flow"
 kind = "flow"
-formula = { plus = ["financing_cash_flow", "dividends_paid", "share_repurchases"], minus = ["net_borrowing"], optional = ["dividends_paid", "share_repurchases", "net_borrowing"] }
+formula = { plus = ["financing_cash_flow", "dividends_paid", "share_repurchases"], minus = ["net_borrowing"], optional = ["dividends_paid", "share_repurchases", "net_borrowing"], rest = true }
 
 [[measure]]
 id = "financing_cash_flow"

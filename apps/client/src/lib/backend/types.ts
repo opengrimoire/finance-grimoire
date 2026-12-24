@@ -69,7 +69,7 @@ const simpleFigure = variant("state", {
   missing: object({
     state: oneOf("missing"),
     period,
-    reason: oneOf("not_reported", "basis_changed", "not_derivable"),
+    reason: oneOf("not_reported", "incomplete", "basis_changed", "not_derivable"),
   }),
   meaningless: object({ state: oneOf("meaningless"), period, reason: oneOf("negative_base") }),
   not_applicable: object({ state: oneOf("not_applicable"), period, reason: oneOf("no_such_item") }),

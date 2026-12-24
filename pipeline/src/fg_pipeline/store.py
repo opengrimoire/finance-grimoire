@@ -50,7 +50,7 @@ def write_facts(path: Path, reports: Iterable[tuple[Filing, str, Sequence[Fact]]
         for filing, standard, facts in reports
         for fact in facts
     ]
-    _write(path, FACT_SCHEMA, rows)
+    write_rows(path, FACT_SCHEMA, rows)
 
 
 def write_lines(path: Path, reports: Iterable[tuple[Filing, Sequence[Line]]]) -> None:
@@ -63,7 +63,7 @@ def write_lines(path: Path, reports: Iterable[tuple[Filing, Sequence[Line]]]) ->
     reports : iterable of tuple
         Each filing with its lines.
     """
-    _write(
+    write_rows(
         path,
         LINE_SCHEMA,
         [filing_columns(filing) | asdict(line) for filing, lines in reports for line in lines],
@@ -125,7 +125,18 @@ def read_lines(path: Path) -> list[Line]:
     ]
 
 
-def _write(path: Path, schema: pa.Schema, rows: list[dict[str, Any]]) -> None:
+def write_rows(path: Path, schema: pa.Schema, rows: list[dict[str, Any]]) -> None:
+    """Write rows to a Parquet file. The same rows give the same bytes.
+
+    Parameters
+    ----------
+    path : Path
+        File to create or replace.
+    schema : pyarrow.Schema
+        Columns of the file.
+    rows : list of dict
+        One value for each column.
+    """
     # A decimal that does not fit the column is an error here, never a rounded value.
     table = pa.Table.from_pylist(rows, schema=schema)
     content = pa.BufferOutputStream()

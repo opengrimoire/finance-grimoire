@@ -1,0 +1,64 @@
+"""Cuts the income statements of real filings into small test files.
+
+The tests of the periods use them, see ``crates/fg-data/tests/periods.rs``. The local data folder must
+have the companies. Start it with ``uv run --frozen python -I cut_fixtures.py`` in this folder.
+"""
+
+import sys
+from datetime import date
+from pathlib import Path
+
+import pyarrow.parquet as pq
+
+PIPELINE = Path(__file__).resolve().parent
+sys.path.insert(0, str(PIPELINE / "src"))
+
+from fg_pipeline.config import load_config  # noqa: E402
+from fg_pipeline.rows import FACT_SCHEMA, LINE_SCHEMA  # noqa: E402
+from fg_pipeline.store import write_rows  # noqa: E402
+
+TARGET = PIPELINE.parent / "crates/fg-data/tests/fixtures/periods"
+
+FILED = {
+    "aapl": (date(2016, 10, 1), date(2019, 12, 31)),
+    "dis": (date(2017, 11, 1), date(2019, 12, 31)),
+    "jnj": (date(2022, 2, 1), date(2025, 3, 31)),
+    "msft": (date(2016, 7, 1), date(2019, 9, 30)),
+    "nke": (date(2024, 7, 1), date(2025, 8, 31)),
+    "pfe": (date(2019, 2, 1), date(2022, 3, 31)),
+}
+"""First and last filing date of each company."""
+
+
+def cut(company: str, first: date, last: date) -> None:
+    """Write the income statements of one company.
+
+    Parameters
+    ----------
+    company : str
+        Identifier of the company.
+    first : date
+        Date of the first filing to keep.
+    last : date
+        Date of the last filing to keep.
+    """
+    source = load_config().data_dir / "companies" / company
+    lines = [
+        row
+        for row in pq.read_table(source / "lines.parquet", schema=LINE_SCHEMA).to_pylist()
+        if row["statement"] == "income" and first <= row["filed"] <= last
+    ]
+    shown = {(row["accession"], row["namespace"], row["tag"]) for row in lines}
+    facts = [
+        row
+        for row in pq.read_table(source / "facts.parquet", schema=FACT_SCHEMA).to_pylist()
+        if not row["dimensions"] and (row["accession"], row["namespace"], row["tag"]) in shown
+    ]
+    write_rows(TARGET / company / "lines.parquet", LINE_SCHEMA, lines)
+    write_rows(TARGET / company / "facts.parquet", FACT_SCHEMA, facts)
+    print(f"{company}: {len(facts)} facts, {len(lines)} lines")
+
+
+if __name__ == "__main__":
+    for company, (first, last) in FILED.items():
+        cut(company, first, last)

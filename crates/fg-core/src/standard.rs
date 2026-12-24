@@ -578,6 +578,18 @@ impl<'s, 'a> View<'s, 'a> {
             {
                 return self.shown(measure, reading);
             }
+            let [long, short] = to_date(slot);
+            if self.source.measures[measure].measure.none_when_absent
+                && let Some(whole) = self.reading(measure, long, longer)
+                && self.reading(measure, short, shorter).is_none()
+            {
+                let inputs = vec![self.shown(measure, whole).figure];
+                let id = &self.source.measures[measure].measure.id;
+                return Cell {
+                    figure: calculate(Formula::Difference, inputs, period, id),
+                    filing: Some(longer),
+                };
+            }
             let known = pairs
                 .iter()
                 .any(|&(longer, shorter, _)| self.path(measure, slot, longer, shorter).is_some());
@@ -586,7 +598,11 @@ impl<'s, 'a> View<'s, 'a> {
                 if known {
                     Missing::BasisChanged
                 } else {
-                    Missing::NotReported
+                    let sides = [
+                        self.reading(measure, long, longer),
+                        self.reading(measure, short, shorter),
+                    ];
+                    incomplete(sides.into_iter().flatten().map(|reading| reading.value))
                 },
             );
         };
@@ -716,7 +732,17 @@ impl<'s, 'a> View<'s, 'a> {
         }
         let mut cells = Vec::new();
         for (measure, entry) in self.source.measures.iter().enumerate() {
-            let parts: Vec<&Cell> = four.iter().map(|(_, cells)| &cells[measure]).collect();
+            let mut parts: Vec<&Cell> = four.iter().map(|(_, cells)| &cells[measure]).collect();
+            if entry.measure.none_when_absent {
+                let known: Vec<&Cell> = four
+                    .iter()
+                    .filter(|(_, cells)| !self.has_no_line(measure, cells))
+                    .map(|(_, cells)| &cells[measure])
+                    .collect();
+                if !known.is_empty() {
+                    parts = known;
+                }
+            }
             cells.push(match entry.measure.kind {
                 Kind::Balance => parts[0].clone(),
                 Kind::Average => Cell::missing(period, Missing::NotDerivable),
@@ -726,7 +752,24 @@ impl<'s, 'a> View<'s, 'a> {
         Some((period, cells))
     }
 
-    /// Adds four quarters of one measure, with the newest first.
+    /// Tells whether a quarter has the statement of a measure, but not the measure.
+    fn has_no_line(&self, measure: usize, cells: &[Cell]) -> bool {
+        let statement = self.source.measures[measure].measure.statement;
+        let missing = matches!(
+            cells[measure].figure,
+            Figure::Missing {
+                reason: Missing::NotReported,
+                ..
+            }
+        );
+        let mut others = self.source.measures.iter().zip(cells);
+        missing
+            && others.any(|(entry, cell)| {
+                entry.measure.statement == statement && cell.figure.number().is_some()
+            })
+    }
+
+    /// Adds the quarters of one measure in 12 months, with the newest first.
     fn year_of(&self, measure: usize, parts: &[&Cell], period: Period) -> Cell {
         if let Some(&Figure::NotApplicable { reason, .. }) = parts.first().map(|cell| &cell.figure)
         {
@@ -735,11 +778,18 @@ impl<'s, 'a> View<'s, 'a> {
                 filing: None,
             };
         }
-        let reason = parts.iter().find_map(|cell| match cell.figure {
+        let mut reasons = parts.iter().filter_map(|cell| match cell.figure {
             Figure::Missing { reason, .. } => Some(reason),
             _ => None,
         });
-        if let Some(reason) = reason {
+        if let Some(first) = reasons.next() {
+            let known = std::iter::once(first)
+                .chain(reasons)
+                .find(|reason| *reason != Missing::NotReported);
+            let reason = known.unwrap_or_else(|| {
+                let numbers = parts.iter().filter_map(|cell| cell.figure.number());
+                incomplete(numbers.map(|(value, _)| value))
+            });
             return Cell::missing(period, reason);
         }
         let filings: BTreeSet<usize> = parts.iter().filter_map(|cell| cell.filing).collect();
@@ -761,16 +811,15 @@ impl<'s, 'a> View<'s, 'a> {
         let mut figures: Vec<Figure> = cells.iter().map(|cell| cell.figure.clone()).collect();
         for &index in &self.source.order {
             let Measure { id, formula, .. } = &self.source.measures[index].measure;
-            if let Some(formula) = formula
-                && matches!(
-                    figures[index],
-                    Figure::Missing {
-                        reason: Missing::NotReported,
-                        ..
-                    }
-                )
-            {
-                figures[index] = self.combine(formula, &figures, period, id);
+            let (Some(formula), &Figure::Missing { reason, .. }) = (formula, &figures[index])
+            else {
+                continue;
+            };
+            if matches!(reason, Missing::NotReported | Missing::Incomplete) {
+                let result = self.combine(formula, &figures, period, id);
+                if reason == Missing::NotReported || result.number().is_some() {
+                    figures[index] = result;
+                }
             }
         }
         figures
@@ -801,7 +850,9 @@ impl<'s, 'a> View<'s, 'a> {
                     Some(&Figure::Missing { reason, .. }) => reason,
                     _ => Missing::NotReported,
                 };
-                if reason != Missing::NotReported || !formula.optional.contains(id) {
+                let absent = reason == Missing::NotReported
+                    || (formula.rest && reason == Missing::Incomplete);
+                if !absent || !formula.optional.contains(id) {
                     return Err(reason);
                 }
             }
@@ -823,6 +874,15 @@ impl<'s, 'a> View<'s, 'a> {
         };
         let inputs = first.into_iter().chain(minus).collect();
         calculate(Formula::Difference, inputs, period, id)
+    }
+}
+
+/// Says why a number is missing when no period has it, or only some of them. A zero is no number.
+fn incomplete(mut numbers: impl Iterator<Item = Decimal>) -> Missing {
+    if numbers.any(|value| !value.is_zero()) {
+        Missing::Incomplete
+    } else {
+        Missing::NotReported
     }
 }
 

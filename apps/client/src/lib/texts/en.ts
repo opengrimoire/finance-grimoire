@@ -43,6 +43,7 @@ export const en = {
   },
   reasons: {
     not_reported: "The filing has no number for this line and period.",
+    incomplete: "Only some of the periods that this result needs have the number.",
     basis_changed:
       "The company restated its numbers between the filings that this result needs, so they do not belong together.",
     not_derivable: "This number does not add up over time, and no filing gives it for this period.",

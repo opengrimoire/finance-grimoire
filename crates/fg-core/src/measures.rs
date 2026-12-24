@@ -175,6 +175,10 @@ pub struct Combination {
     /// Measures of both lists that may be missing. The result is right without them.
     #[serde(default)]
     pub optional: BTreeSet<String>,
+    /// The result is what the other lines leave of a total. It then takes in a line that only a part
+    /// of the time has, because that line is not shown.
+    #[serde(default)]
+    pub rest: bool,
 }
 
 /// One standardized measure.
@@ -193,6 +197,9 @@ pub struct Measure {
     /// Ways to read it from a filing, with the best one first.
     #[serde(default)]
     pub tags: Vec<Alternative>,
+    /// A statement without this line says that there was none of it, for example a dividend.
+    #[serde(default)]
+    pub none_when_absent: bool,
     /// How to calculate it when it cannot be read.
     #[serde(default)]
     pub formula: Option<Combination>,

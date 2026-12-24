@@ -35,6 +35,7 @@ fn measure(id: &str, kind: Kind, tags: &[&str]) -> Measure {
             .iter()
             .map(|tag| Alternative(vec![term(tag)]))
             .collect(),
+        none_when_absent: false,
         formula: None,
     }
 }
@@ -60,6 +61,7 @@ fn measures() -> Measures {
             plus: list(plus),
             minus: list(minus),
             optional: list(optional).into_iter().collect(),
+            rest: false,
         })
     };
     Measures {
@@ -705,4 +707,60 @@ fn quarters_in_a_note_do_not_replace_the_quarterly_report() {
     let first = Span::Quarter(1);
     assert_eq!(value(&result, 2020, first, "revenue"), Some(100));
     assert_eq!(value(&result, 2020, first, "costs"), Some(60));
+}
+
+/// Only the yearly report and the first quarter of the next year have the line of research.
+#[test]
+fn a_line_that_only_some_periods_have_is_not_taken_as_zero() {
+    let mut company = plain_year(2020).file(
+        "next",
+        date(2021, 5, 1),
+        &[(
+            months(2021, 1, 3),
+            &[
+                (REVENUE, 200),
+                (COSTS, 120),
+                (NET_INCOME, 60),
+                ("Research", 7),
+            ],
+        )],
+    );
+    let research = Company::default().file(
+        "year",
+        date(2021, 2, 1),
+        &[(months(2020, 1, 12), &[("Research", 40)])],
+    );
+    company.facts.extend(research.facts);
+    company.lines.extend(research.lines);
+
+    let mut rules = measures();
+    let (fourth, twelve) = (Span::Quarter(4), Span::LastTwelveMonths(1));
+    let result = company.known_at(&rules, &[], None);
+    for (year, span) in [(2020, fourth), (2021, twelve)] {
+        for id in ["research", "other"] {
+            assert_eq!(missing(&result, year, span, id), Some(Missing::Incomplete));
+        }
+    }
+    assert_eq!(value(&result, 2020, Span::Year, "other"), Some(60));
+
+    // What the shown lines leave of a total is still right.
+    let other = rules.position("other").expect("a measure");
+    if let Some(formula) = &mut rules.measures[other].formula {
+        formula.rest = true;
+    }
+    let result = company.known_at(&rules, &[], None);
+    assert_eq!(value(&result, 2020, fourth, "other"), Some(40));
+    assert_eq!(value(&result, 2021, twelve, "other"), Some(110));
+
+    // For some lines the company had none of it when the statement does not show them.
+    let line = rules.position("research").expect("a measure");
+    rules.measures[line].none_when_absent = true;
+    let result = company.known_at(&rules, &[], None);
+    assert_eq!(value(&result, 2020, fourth, "research"), Some(40));
+    assert_eq!(value(&result, 2021, twelve, "research"), Some(47));
+    assert_eq!(value(&result, 2021, twelve, "other"), Some(63));
+    assert_eq!(
+        missing(&result, 2020, Span::Quarter(3), "research"),
+        Some(Missing::NotReported)
+    );
 }

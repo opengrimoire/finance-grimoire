@@ -167,6 +167,7 @@ fn state(figure: &Figure) -> Option<&'static str> {
         Figure::NotApplicable { .. } => Some("(n/a)"),
         Figure::Missing { reason, .. } => Some(match reason {
             Missing::NotReported => "",
+            Missing::Incomplete => "(part)",
             Missing::BasisChanged => "(basis)",
             Missing::NotDerivable => "(average)",
         }),

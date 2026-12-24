@@ -27,7 +27,7 @@ addopts = "-m 'not real'"
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "cut_fixtures.py"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]

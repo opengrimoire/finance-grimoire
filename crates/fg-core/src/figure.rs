@@ -25,6 +25,8 @@ pub struct Source {
 pub enum Missing {
     /// The filing has no number for this line and period.
     NotReported,
+    /// Only some of the periods that the result adds or subtracts have the number.
+    Incomplete,
     /// A restatement lies between the filings that the result needs.
     BasisChanged,
     /// The number does not add up over time, for example earnings per share, and no filing gives it.

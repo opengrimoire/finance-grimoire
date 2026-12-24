@@ -43,6 +43,7 @@ export const es: Texts = {
   },
   reasons: {
     not_reported: "El documento no tiene un número para esta línea y este periodo.",
+    incomplete: "Solo algunos de los periodos que este resultado necesita tienen el número.",
     basis_changed:
       "La empresa reexpresó sus cifras entre los documentos que necesita este resultado, así que no se pueden combinar.",
     not_derivable: "Este número no se suma en el tiempo y ningún documento lo da para este periodo.",
