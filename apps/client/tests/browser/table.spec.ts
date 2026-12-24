@@ -140,7 +140,10 @@ test("a marked number stays visible when the table gets narrow", async ({ page }
   await page.setViewportSize({ width: 480, height: 560 });
   await expect(cell(page, 2, 36)).toBeInViewport({ ratio: 1 });
   // The width of a column depends on how the system draws the font. The labels are at most half a column wider than their share.
-  const [labels, column] = await Promise.all([cell(page, 8, 0).boundingBox(), cell(page, 8, 36).boundingBox()]);
+  const [labels, column] = await Promise.all([
+    cell(page, 8, 0).boundingBox(),
+    cell(page, 8, 36).boundingBox(),
+  ]);
   expect(labels?.width).toBeLessThanOrEqual(480 * 0.45 + (column?.width ?? 0) / 2);
 });
 
