@@ -37,6 +37,10 @@
   let before = $state(false);
   let after = $state(false);
   let below = $state(false);
+  /** The user left the table at its newest period. A change of size can move it, but does not change this. */
+  let staysAtEnd = true;
+  /** Widths of the table and of its area, for which the table is already in its place. */
+  let settled = { content: 0, area: 0 };
   /** Space that the scroll bars take. An engine with floating scroll bars has none. */
   let bars = $state.raw({ right: 0, bottom: 0 });
 
@@ -188,6 +192,21 @@
     };
   }
 
+  function onscroll(): void {
+    measure();
+    // The engine also scrolls when the size changes, before the table can take its place again.
+    if (scroller?.scrollWidth === settled.content && scroller.clientWidth === settled.area)
+      staysAtEnd = !after;
+  }
+
+  /** Puts the table at its newest period, unless the user chose another place. */
+  function settle(): void {
+    if (!scroller) return;
+    if (staysAtEnd) scroller.scrollLeft = scroller.scrollWidth;
+    settled = { content: scroller.scrollWidth, area: scroller.clientWidth };
+    measure();
+  }
+
   /** Gives the periods one width and the labels the rest, so that no period is cut. */
   function fit(): void {
     const heads = table?.tHead?.rows[0]?.cells;
@@ -213,17 +232,13 @@
     if (!element || !table || periods === "") return;
     fit();
     // The new widths apply before the browser paints.
-    void tick().then(() => {
-      element.scrollLeft = element.scrollWidth;
-      measure();
-    });
+    staysAtEnd = true;
+    void tick().then(settle);
     const observer = new ResizeObserver(() => {
-      const wasAtEnd = !after;
       fit();
       void tick().then(() => {
-        if (wasAtEnd) element.scrollLeft = element.scrollWidth;
+        settle();
         revealMarked();
-        measure();
       });
     });
     observer.observe(element);
@@ -260,7 +275,7 @@
       bind:this={scroller}
       class="min-h-0 snap-x snap-mandatory overflow-auto overscroll-x-contain pb-4"
       style:scroll-padding-left="{labelWidth}px"
-      onscroll={measure}
+      {onscroll}
     >
       <table
         bind:this={table}

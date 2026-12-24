@@ -14,6 +14,8 @@ const RULES: RunOptions = {
 export default async function findProblems(page: Page): Promise<string[]> {
   // The policy of the page forbids added scripts, but not what the test evaluates.
   await page.evaluate(source);
+  // A panel that still opens has not its final size, and a color that still changes has not its contrast.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((one) => one.finished)));
   const results = await page.evaluate<AxeResults, RunOptions>((options) => {
     const { axe } = window as unknown as { axe: { run: (options: RunOptions) => Promise<AxeResults> } };
     return axe.run(options);
