@@ -10,6 +10,19 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use thiserror::Error;
 
+use crate::hash::sha256;
+
+/// Form of the files that the app reads. An app refuses a file with a higher number.
+pub const RULES_VERSION: u32 = 1;
+/// Names of the files that the app needs beside the numbers.
+pub const RULES: [&str; 3] = ["companies.toml", "measures.toml", "splits.toml"];
+/// The same files as they were when this app was built.
+const BUILT_IN: [&str; 3] = [
+    include_str!("../../../data/companies.toml"),
+    include_str!("../../../data/measures.toml"),
+    include_str!("../../../data/splits.toml"),
+];
+
 /// Why one of the files could not be used.
 #[derive(Debug, Error)]
 pub enum RulesError {
@@ -29,6 +42,14 @@ pub enum RulesError {
         /// Where the mistake is.
         source: Box<toml::de::Error>,
     },
+    /// The file is for a newer app.
+    #[error("{path}: the file has version {version}, which needs a newer app")]
+    Newer {
+        /// The file.
+        path: PathBuf,
+        /// Its version.
+        version: u32,
+    },
     /// The rules contradict each other.
     #[error("{path}: {}", .mistakes.join("; "))]
     Mistakes {
@@ -43,6 +64,8 @@ pub enum RulesError {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Companies {
+    /// Form of the file.
+    pub version: u32,
     /// First fiscal year with all reports.
     pub first_fiscal_year: i16,
     /// In the order of the file.
@@ -109,8 +132,60 @@ pub struct ShareClass {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Splits {
+    #[serde(rename = "version")]
+    _version: u32,
     #[serde(default, rename = "split")]
     splits: Vec<Split>,
+}
+
+/// Only the version, which never changes its place.
+#[derive(Deserialize)]
+struct Version {
+    version: u32,
+}
+
+/// All files that the app needs beside the numbers.
+#[derive(Clone, Debug)]
+pub struct Rules {
+    /// The companies.
+    pub companies: Companies,
+    /// The measures, checked.
+    pub measures: Measures,
+    /// The splits.
+    pub splits: Vec<Split>,
+    /// Hash of the files. Numbers that were calculated with other rules are out of date.
+    pub hash: String,
+}
+
+impl Rules {
+    /// Understands the texts of the files, in the order of [`RULES`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if a text needs a newer app, has another shape than expected or contradicts itself.
+    pub fn parse(texts: [&str; 3]) -> Result<Self, RulesError> {
+        let [companies, measures, splits] = RULES.map(Path::new);
+        Ok(Self {
+            companies: parse_companies(companies, texts[0])?,
+            measures: parse_measures(measures, texts[1])?,
+            splits: parse_splits(splits, texts[2])?,
+            hash: sha256(
+                texts
+                    .map(|text| sha256(text.as_bytes()))
+                    .concat()
+                    .as_bytes(),
+            ),
+        })
+    }
+
+    /// Returns the rules of this build. The app uses them as long as it has no signed ones.
+    ///
+    /// # Errors
+    ///
+    /// Fails only if the build has wrong rules, which a test refuses.
+    pub fn built_in() -> Result<Self, RulesError> {
+        Self::parse(BUILT_IN)
+    }
 }
 
 /// Reads `companies.toml`.
@@ -119,7 +194,12 @@ struct Splits {
 ///
 /// Fails if the file cannot be read or has another shape than expected.
 pub fn read_companies(path: &Path) -> Result<Companies, RulesError> {
-    read_rules(path)
+    parse_companies(path, &read_text(path)?)
+}
+
+/// Understands the text of `companies.toml`. The path is only for messages.
+fn parse_companies(path: &Path, text: &str) -> Result<Companies, RulesError> {
+    parse_versioned(path, text)
 }
 
 /// Reads `measures.toml` and checks that its rules fit together.
@@ -128,7 +208,13 @@ pub fn read_companies(path: &Path) -> Result<Companies, RulesError> {
 ///
 /// Fails if the file cannot be read, has another shape than expected or contradicts itself.
 pub fn read_measures(path: &Path) -> Result<Measures, RulesError> {
-    let measures: Measures = read_rules(path)?;
+    parse_measures(path, &read_text(path)?)
+}
+
+/// Understands the text of `measures.toml` and checks that its rules fit together. The path is only for
+/// messages.
+fn parse_measures(path: &Path, text: &str) -> Result<Measures, RulesError> {
+    let measures: Measures = parse_versioned(path, text)?;
     measures
         .validate()
         .map_err(|mistakes| RulesError::Mistakes {
@@ -144,7 +230,12 @@ pub fn read_measures(path: &Path) -> Result<Measures, RulesError> {
 ///
 /// Fails if the file cannot be read or has another shape than expected.
 pub fn read_splits(path: &Path) -> Result<Vec<Split>, RulesError> {
-    Ok(read_rules::<Splits>(path)?.splits)
+    parse_splits(path, &read_text(path)?)
+}
+
+/// Understands the text of `splits.toml`. The path is only for messages.
+fn parse_splits(path: &Path, text: &str) -> Result<Vec<Split>, RulesError> {
+    Ok(parse_versioned::<Splits>(path, text)?.splits)
 }
 
 /// Reads any file of the rules.
@@ -153,11 +244,30 @@ pub fn read_splits(path: &Path) -> Result<Vec<Split>, RulesError> {
 ///
 /// Fails if the file cannot be read or has another shape than expected.
 pub fn read_rules<T: DeserializeOwned>(path: &Path) -> Result<T, RulesError> {
-    let text = fs::read_to_string(path).map_err(|source| RulesError::File {
+    parse(path, &read_text(path)?)
+}
+
+fn read_text(path: &Path) -> Result<String, RulesError> {
+    fs::read_to_string(path).map_err(|source| RulesError::File {
         path: path.to_owned(),
         source,
-    })?;
-    toml::from_str(&text).map_err(|source| RulesError::Shape {
+    })
+}
+
+/// Looks at the version first, because a newer form can have keys that this app does not know.
+fn parse_versioned<T: DeserializeOwned>(path: &Path, text: &str) -> Result<T, RulesError> {
+    let Version { version } = parse(path, text)?;
+    if version > RULES_VERSION {
+        return Err(RulesError::Newer {
+            path: path.to_owned(),
+            version,
+        });
+    }
+    parse(path, text)
+}
+
+fn parse<T: DeserializeOwned>(path: &Path, text: &str) -> Result<T, RulesError> {
+    toml::from_str(text).map_err(|source| RulesError::Shape {
         path: path.to_owned(),
         source: Box::new(source),
     })
@@ -168,7 +278,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use super::{RulesError, read_companies, read_measures, read_splits};
+    use super::{BUILT_IN, Rules, RulesError, read_companies, read_measures, read_splits};
 
     fn rules(name: &str) -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -221,11 +331,36 @@ mod tests {
     }
 
     #[test]
+    fn the_rules_of_the_build_are_valid() {
+        let rules = Rules::built_in().expect("valid rules");
+        assert_eq!(rules.hash.len(), 64);
+        let mut texts = BUILT_IN;
+        texts[2] = "version = 1\n";
+        assert_ne!(Rules::parse(texts).expect("valid rules").hash, rules.hash);
+    }
+
+    #[test]
     fn a_misspelled_key_is_an_error() {
         let text =
             "version = 1\n[[measure]]\nid = \"revenue\"\nstatment = \"income\"\nkind = \"flow\"\n";
         let result = with_file("shape", text, read_measures);
         assert!(matches!(result, Err(RulesError::Shape { .. })));
+    }
+
+    #[test]
+    fn newer_rules_are_recognized_even_if_their_form_changed() {
+        let text = "version = 2
+[new]
+key = 1
+";
+        let results = [
+            with_file("newer-a", text, |path| read_companies(path).err()),
+            with_file("newer-b", text, |path| read_measures(path).err()),
+            with_file("newer-c", text, |path| read_splits(path).err()),
+        ];
+        for result in results {
+            assert!(matches!(result, Some(RulesError::Newer { version: 2, .. })));
+        }
     }
 
     #[test]

@@ -2,13 +2,21 @@
 
 mod commands;
 mod filing_pages;
+mod folders;
 mod window;
+
+use std::path::Path;
 
 use fg_data::library::Library;
 use fg_data::user::{Settings, UserData, UserDataError};
-use tauri::{AppHandle, Manager};
+use fg_updates::updates::Updates;
+use fg_updates::web::WebSettings;
+use folders::Folders;
+use tauri::Manager;
 
-/// Name of the database with the choices of the user, in the data folder of the app.
+/// Folder with the downloaded companies.
+const COMPANIES: &str = "companies";
+/// Database with the choices of the user.
 const USER_DATABASE: &str = "user.sqlite";
 
 /// Starts the app and blocks until its window closes.
@@ -19,8 +27,15 @@ const USER_DATABASE: &str = "user.sqlite";
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         .setup(|app| {
-            app.manage(Library::new(commands::library_folder(app.handle())?));
-            let (data, settings) = tauri::async_runtime::block_on(open_user_data(app.handle()))?;
+            let source = folders::source()?;
+            let folders = Folders::find(app.handle(), source.as_ref())?;
+            app.manage(Library::new(folders.data.join(COMPANIES)));
+            app.manage(tauri::async_runtime::block_on(Updates::open(
+                folders.data,
+                source,
+                WebSettings::default(),
+            ))?);
+            let (data, settings) = tauri::async_runtime::block_on(open_user_data(&folders.user))?;
             app.manage(data);
             window::create(app.handle(), settings.theme, settings.window)?;
             Ok(())
@@ -36,6 +51,7 @@ pub fn run() -> tauri::Result<()> {
         )
         .invoke_handler(tauri::generate_handler![
             commands::companies,
+            commands::refresh_list,
             commands::filings,
             commands::reported_statements,
             commands::check_page,
@@ -49,8 +65,8 @@ pub fn run() -> tauri::Result<()> {
 
 /// Opens and reads the choices of the user. The app also works without the file, and the interface says
 /// that nothing is kept.
-async fn open_user_data(app: &AppHandle) -> Result<(UserData, Settings), UserDataError> {
-    match read_user_data(app).await {
+async fn open_user_data(folder: &Path) -> Result<(UserData, Settings), UserDataError> {
+    match read_user_data(folder).await {
         Ok(found) => Ok(found),
         Err(error) => {
             eprintln!("{error}");
@@ -59,8 +75,7 @@ async fn open_user_data(app: &AppHandle) -> Result<(UserData, Settings), UserDat
     }
 }
 
-async fn read_user_data(app: &AppHandle) -> Result<(UserData, Settings), UserDataError> {
-    let folder = app.path().app_data_dir().map_err(std::io::Error::other)?;
+async fn read_user_data(folder: &Path) -> Result<(UserData, Settings), UserDataError> {
     let data = UserData::open(&folder.join(USER_DATABASE)).await?;
     let settings = data.settings().await?;
     Ok((data, settings))

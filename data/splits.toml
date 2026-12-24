@@ -3,6 +3,9 @@
 # date: first day of trading after the split. Filings from this day on use the new shares.
 # ratio: new shares for each old share.
 # filing: a filing that shows the split.
+#
+# version: the form of this file. An app refuses a higher number.
+version = 1
 
 [[split]]
 company = "aapl"

@@ -180,7 +180,7 @@ async fn a_changed_file_is_never_signed() {
     let mut catalog = desk.published.catalog().expect("a catalog");
     let entry = &mut catalog.companies.get_mut("source").expect("a company")[0].files[2];
     entry.size = 5;
-    entry.sha256 = fg_updates::hash::sha256(b"other");
+    entry.sha256 = fg_data::hash::sha256(b"other");
     desk.published
         .write_list(&catalog, &desk.rules())
         .expect("a list");

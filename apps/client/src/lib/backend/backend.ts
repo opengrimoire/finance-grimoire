@@ -1,7 +1,17 @@
-import type { Filing, Place, Preferences, ReportedStatement, Setting, StatementName } from "./types";
+import type {
+  Filing,
+  ListState,
+  Place,
+  Preferences,
+  ReportedStatement,
+  Setting,
+  StatementName,
+} from "./types";
 
 /** Everything that the interface can ask the core. */
 export interface Backend {
+  /** Asks the source for a new list of data. The answer also tells why it did not get one. */
+  refreshList(): Promise<ListState>;
   companies(): Promise<readonly string[]>;
   /** Lists the filings of a company, with the newest first. */
   filings(company: string): Promise<readonly Filing[]>;

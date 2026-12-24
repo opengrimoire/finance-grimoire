@@ -1,22 +1,17 @@
 //! Commands that the interface can call. Each one only reads its input and calls a crate.
 
-use std::path::PathBuf;
-
 use fg_core::fact::Statement;
 use fg_core::reported::{ReportedStatement, reported_statement};
 use fg_data::company::Filing;
 use fg_data::library::Library;
 use fg_data::rows::{RowError, read_facts, read_lines};
 use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
+use fg_updates::updates::{ListState, Updates};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, Url};
+use tauri::{AppHandle, State, Url};
 use thiserror::Error;
 
 use crate::window;
-
-/// Name of the variable that lets a development build use another folder of data.
-#[cfg(debug_assertions)]
-const DATA_FOLDER_VARIABLE: &str = "FG_DATA_DIR";
 
 /// Hosts of the pages that a link can open.
 const LINKED_HOSTS: [&str; 1] = ["www.sec.gov"];
@@ -55,19 +50,6 @@ impl From<RowError> for CommandError {
     fn from(error: RowError) -> Self {
         Self::Unreadable(error.to_string())
     }
-}
-
-/// Finds the folder with the companies.
-///
-/// # Errors
-///
-/// Fails if the system does not name a folder for the data of apps.
-pub fn library_folder(app: &AppHandle) -> tauri::Result<PathBuf> {
-    #[cfg(debug_assertions)]
-    if let Some(folder) = std::env::var_os(DATA_FOLDER_VARIABLE) {
-        return Ok(PathBuf::from(folder));
-    }
-    Ok(app.path().app_local_data_dir()?.join("companies"))
 }
 
 /// What the interface needs to know before it draws its first screen.
@@ -136,6 +118,12 @@ pub fn companies(library: State<'_, Library>) -> Result<Vec<String>, CommandErro
     library
         .companies()
         .map_err(|error| CommandError::Unreadable(error.to_string()))
+}
+
+/// Asks the source for a new list. A failure is a part of the answer, because the app goes on.
+#[tauri::command]
+pub async fn refresh_list(updates: State<'_, Updates>) -> Result<ListState, CommandError> {
+    Ok(updates.refresh().await)
 }
 
 /// Lists the filings of a company, with the newest first.
@@ -212,6 +200,7 @@ mod tests {
 
     use fg_core::fact::PlaceKind;
     use fg_core::figure::Figure;
+    use fg_updates::updates::{ListSummary, Problem};
 
     use super::*;
 
@@ -224,6 +213,39 @@ mod tests {
 
     fn library() -> Library {
         Library::new(fixtures().join("companies"))
+    }
+
+    fn good_list() -> ListState {
+        ListState {
+            list: Some(ListSummary {
+                version: 1,
+                expires: "2027-03-24T00:00:00Z".parse().expect("a moment"),
+                expired: false,
+                revoked: false,
+            }),
+            problem: None,
+        }
+    }
+
+    /// `notice.test.ts` has the same names, because the interface needs a text for each one.
+    #[test]
+    fn the_problems_of_the_list_have_the_names_that_the_interface_knows() {
+        let problems = [
+            (Problem::NoSource, "no_source"),
+            (Problem::OtherApp, "other_app"),
+            (Problem::Connection, "connection"),
+            (Problem::Server, "server"),
+            (Problem::Expired, "expired"),
+            (Problem::Older, "older"),
+            (Problem::Signature, "signature"),
+            (Problem::NewerApp, "newer_app"),
+            (Problem::Content, "content"),
+            (Problem::Disk, "disk"),
+        ];
+        for (problem, name) in problems {
+            let written = serde_json::to_value(problem).expect("JSON");
+            assert_eq!(written, name);
+        }
     }
 
     /// The interface is tested with these answers, so they must be what the commands return.
@@ -239,6 +261,7 @@ mod tests {
                 "aapl/filings".to_owned(),
                 serde_json::to_string(&read_filings(&library, "aapl").expect("filings")),
             ),
+            ("list".to_owned(), serde_json::to_string(&good_list())),
         ];
         for statement in Statement::ALL {
             let shown = read_statements(&library, "aapl", statement).expect("a statement");

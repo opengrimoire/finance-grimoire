@@ -7,11 +7,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::{company, empty_folder};
+use fg_data::hash::sha256;
 use fg_data::rows::{read_facts, read_lines};
 use fg_publish::columns::copy_rows;
 use fg_publish::pack::{PackError, Published};
 use fg_updates::catalog::{Batch, Catalog, FileKind};
-use fg_updates::hash::sha256;
 use serde_json::Value;
 
 const COMPANY: &str = "source";

@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Backend } from "$lib/backend";
+  import type { DataList } from "$lib/data/list.svelte";
+  import ListNotice from "$lib/data/ListNotice.svelte";
   import Button from "$lib/parts/Button.svelte";
   import Notice from "$lib/parts/Notice.svelte";
   import TableShape from "$lib/parts/TableShape.svelte";
@@ -7,15 +9,17 @@
 
   interface Props {
     backend: Backend;
+    list: DataList;
     onopen: (company: string) => void;
   }
 
-  const { backend, onopen }: Props = $props();
+  const { backend, list, onopen }: Props = $props();
 
   let companies = $derived(backend.companies());
 </script>
 
 <div class="h-full overflow-auto px-6 py-4">
+  <ListNotice {list} />
   {#await companies}
     <TableShape label={words.t.preparing} columns={0} />
   {:then found}

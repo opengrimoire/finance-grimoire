@@ -8,12 +8,12 @@ use std::{fs, io};
 
 use fg_core::fact::FilingKey;
 use fg_data::company::CompanyFolder;
+use fg_data::hash::sha256;
 use fg_data::rows::{RowError, read_facts, read_lines};
 use fg_updates::catalog::{
     Batch, Catalog, CatalogError, DataFile, FileKind, SCHEMA_VERSION, batch_folder, folder_number,
     page_name,
 };
-use fg_updates::hash::sha256;
 use fg_updates::layout::{CATALOG, RULES};
 use thiserror::Error;
 

@@ -5,6 +5,9 @@
 # industry: the name comes from the code of the SEC (SIC). Only the Spanish name is a translation of ours.
 # shares: classes of common stock. A class without a ticker is not listed, and `price_of` names the class whose price it uses.
 
+# version: the form of this file. An app refuses a higher number.
+version = 1
+
 # The first fiscal year with all reports. The annual report before it gives the opening balances.
 first_fiscal_year = 2016
 

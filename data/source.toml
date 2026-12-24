@@ -1,0 +1,6 @@
+# Where the app gets the data. A build with a root for tests can use a server on the same device instead.
+#
+# page: the static page with the signed list.
+# releases: the folder with one release for each batch.
+page = "https://opengrimoire.github.io/finance-grimoire-data/"
+releases = "https://github.com/opengrimoire/finance-grimoire-data/releases/download/"

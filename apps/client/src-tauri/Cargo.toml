@@ -12,11 +12,13 @@ publish.workspace = true
 name = "finance_grimoire_lib"
 
 [build-dependencies]
+serde_json.workspace = true
 tauri-build.workspace = true
 
 [dependencies]
 fg-core.workspace = true
 fg-data.workspace = true
+fg-updates.workspace = true
 serde.workspace = true
 tauri.workspace = true
 tauri-plugin-opener.workspace = true

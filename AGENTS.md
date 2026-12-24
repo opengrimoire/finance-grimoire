@@ -122,5 +122,6 @@ You need Node, Rust, `uv`, `cargo-audit` and the [system libraries of Tauri](htt
 | `pnpm run shots` | Saves screenshots of the interface with fixture data, by screen, width, theme and language, in `~/.cache/finance-grimoire/shots` |
 | `pnpm run shots:app` | Saves one screenshot of the real app on a virtual display |
 | `pnpm run check:rules` | Finds colors outside the token file, native controls, texts outside the catalogs and wrong commit messages |
+| `pnpm run check:root` | Checks that a release build stops without a trusted root and with a root for tests |
 
 `validate` needs only small fixtures, so it also runs in CI. Put an exception to an audit in `.cargo/audit.toml` with its date and reason. An advisory with a fix that can be installed is never ignored.

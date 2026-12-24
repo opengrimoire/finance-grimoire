@@ -70,6 +70,23 @@ export const en = {
     label: "Companies on this device",
     none: "There is no company on this device.",
   },
+  list: {
+    no_source: "This build of the app cannot download data.",
+    other_app: "The app is open twice. Only the first one can get new data.",
+    connection: "The app needs the internet once, to get the list of companies.",
+    server: "The server does not give the list of companies now.",
+    /** The day is missing when only the list of the server is out of date. */
+    expired: (day: string | undefined): string =>
+      `${day === undefined ? "The list of data on the server is out of date." : `The list of data has been out of date since ${day}.`} New data may be missing. The data on this device still works.`,
+    older: "The server has an older list of data than this device. The app keeps the newer one.",
+    signature:
+      "The new list of data has no valid signature, so the app refused it. The data on this device still works.",
+    revoked:
+      "The key that signed this list of data was replaced. The app needs a new list before it can download data.",
+    newer_app: "New data needs a newer version of the app. The data on this device still works.",
+    content: "The app cannot read the new list of data. The data on this device still works.",
+    disk: "The app cannot store data on this device. Check the free space.",
+  },
   statements: {
     label: "Statement",
     filing: "Filing",

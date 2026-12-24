@@ -264,7 +264,7 @@ pub struct Exception {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Measures {
-    /// It grows when the meaning of a measure changes.
+    /// Form of the file. An older app refuses a higher number.
     pub version: u32,
     /// The measures in the order of the statements.
     #[serde(rename = "measure")]

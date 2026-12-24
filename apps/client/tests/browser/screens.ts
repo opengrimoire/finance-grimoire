@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { chooseFiling, markedNumber, numberCell, openCompany } from "./company";
+import { putList } from "./list";
 
 /** A state of the interface that is worth looking at. */
 export interface Screen {
@@ -29,6 +30,15 @@ async function openSettings(page: Page): Promise<void> {
 
 export const SCREENS: readonly Screen[] = [
   { name: "start" },
+  {
+    name: "list-expired",
+    open: async (page: Page): Promise<void> => {
+      const list = { version: 3, expires: "2026-12-01T00:00:00Z", expired: true, revoked: false };
+      await putList(page, { list, problem: "connection" });
+      await page.reload();
+      await page.getByRole("status").waitFor();
+    },
+  },
   { name: "statement", open: openCompany },
   {
     name: "source",

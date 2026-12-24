@@ -34,10 +34,10 @@ sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite-bundled"] }
 thiserror = "2.0.24"
 tauri-plugin-opener = "~2.7.3"
-tokio = { version = "1.55", default-features = false, features = ["macros", "rt", "time"] }
+tokio = { version = "1.55", default-features = false, features = ["macros", "rt", "sync", "time"] }
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 tough = { version = "0.24.1", default-features = false }
-url = "2.5.9"
+url = { version = "2.5.9", features = ["serde"] }
 zstd = "0.14.6"
 tauri = "~2.12.5"
 tauri-build = "~2.7.4"

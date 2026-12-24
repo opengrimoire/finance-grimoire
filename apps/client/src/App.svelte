@@ -1,6 +1,6 @@
 <script lang="ts">
   import MenuIcon from "@lucide/svelte/icons/menu";
-  import { tick } from "svelte";
+  import { onMount, tick } from "svelte";
   import KeyList from "$lib/app/KeyList.svelte";
   import Navigation from "$lib/app/Navigation.svelte";
   import { Route, type View } from "$lib/app/route.svelte";
@@ -8,6 +8,7 @@
   import type { Backend } from "$lib/backend";
   import CompaniesPage from "$lib/company/CompaniesPage.svelte";
   import CompanyPage from "$lib/company/CompanyPage.svelte";
+  import { DataList } from "$lib/data/list.svelte";
   import IconButton from "$lib/parts/IconButton.svelte";
   import { returnFocus } from "$lib/parts/layers";
   import Popover from "$lib/parts/Popover.svelte";
@@ -33,6 +34,11 @@
 
   const route = new Route();
   const panel = new SourcePanel();
+  // The backend never changes while the app is open.
+  // svelte-ignore state_referenced_locally
+  const list = new DataList(backend);
+
+  onMount(() => void list.refresh());
 
   let width = $state(0);
   let space = $state(0);
@@ -133,6 +139,7 @@
         {#if route.view.area === "companies"}
           <CompaniesPage
             {backend}
+            {list}
             onopen={(company) => {
               open({ area: "company", company });
             }}

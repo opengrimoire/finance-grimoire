@@ -70,6 +70,24 @@ export const es: Texts = {
     label: "Empresas en este dispositivo",
     none: "No hay empresas en este dispositivo.",
   },
+  list: {
+    no_source: "Esta versión de la aplicación no puede descargar datos.",
+    other_app: "La aplicación está abierta dos veces. Solo la primera puede recibir datos nuevos.",
+    connection: "La aplicación necesita internet una vez, para recibir la lista de empresas.",
+    server: "El servidor no entrega la lista de empresas en este momento.",
+    expired: (day) =>
+      `${day === undefined ? "La lista de datos del servidor está vencida." : `La lista de datos está vencida desde el ${day}.`} Pueden faltar datos nuevos. Los datos de este dispositivo funcionan.`,
+    older:
+      "El servidor tiene una lista de datos más antigua que este dispositivo. La aplicación conserva la más nueva.",
+    signature:
+      "La nueva lista de datos no tiene una firma válida, así que la aplicación la rechazó. Los datos de este dispositivo funcionan.",
+    revoked:
+      "La clave que firmó esta lista de datos fue reemplazada. La aplicación necesita una lista nueva para descargar datos.",
+    newer_app:
+      "Los datos nuevos necesitan una versión más reciente de la aplicación. Los datos de este dispositivo funcionan.",
+    content: "La aplicación no puede leer la nueva lista de datos. Los datos de este dispositivo funcionan.",
+    disk: "La aplicación no puede guardar datos en este dispositivo. Revisa el espacio libre.",
+  },
   statements: {
     label: "Estado financiero",
     filing: "Reporte",

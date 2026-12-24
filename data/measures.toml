@@ -1,6 +1,6 @@
 # The standardized lines of the three statements, and where each filing has them.
 #
-# version: it grows when the meaning of a measure changes.
+# version: the form of this file. An app refuses a higher number.
 #
 # measure
 #   kind: `flow` adds up over time, `balance` is measured at one moment, and `average` belongs to a period but does not add up.

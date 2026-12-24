@@ -21,11 +21,12 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `tough` | MIT or Apache-2.0 | Signs and checks the list of data with The Update Framework. It comes from the maintainers of Bottlerocket at AWS. Its own HTTP part is off, so every request of the app goes through one client. |
 | `reqwest`, `url` | MIT or Apache-2.0 | Downloads over HTTPS with `rustls` and the certificates of the operating system. HTTP/2, cookies, proxies of the system and automatic decompression are off. |
 | `tokio` | MIT | The asynchronous runtime that Tauri, `sqlx`, `tough` and `reqwest` share |
+| `futures-core` | MIT or Apache-2.0 | The type of a stream of bytes that `tough` expects from our network part. It has no code of its own, and `tokio` and `reqwest` already bring it. |
 | `tar` | MIT or Apache-2.0 | Joins the pages of a batch in one file, and opens it on the device. The headers have no dates and no owners, so the same pages give the same bytes. The support for extended attributes is off. |
 | `rustix` | Apache-2.0 or MIT | Asks Linux for the free space before a download, and hides the password in the terminal of the maintainer. The standard library can do neither. Other packages already bring it. |
 | `rust_decimal` | MIT | Exact numbers. It refuses a value that it cannot hold, so nothing is rounded. |
-| `jiff` | Unlicense or MIT | Dates without time zones |
-| `toml` | MIT or Apache-2.0 | Reads the lists of companies, measures and splits. People edit these files by hand, and TOML allows comments. |
+| `jiff` | Unlicense or MIT | Dates without time zones, and the moment when a list expires |
+| `toml` | MIT or Apache-2.0 | Reads the lists of companies, measures and splits, and the addresses of the data. People edit these files by hand, and TOML allows comments. |
 | `sqlx` | MIT or Apache-2.0 | The databases on the device, with SQLite included. Only the SQLite part is compiled. Every schema change is a numbered migration. |
 | `tauri-plugin-opener` | MIT or Apache-2.0 | Opens a filing at the SEC in the browser of the user. Only the Rust side is used, with a list of allowed hosts. |
 

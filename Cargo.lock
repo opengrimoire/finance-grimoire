@@ -1353,6 +1353,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "sqlx",
  "thiserror 2.0.24",
  "tokio",
@@ -1389,14 +1390,16 @@ name = "fg-updates"
 version = "0.1.0"
 dependencies = [
  "fg-data",
+ "fg-publish",
+ "futures-core",
  "jiff 1.1.1",
  "reqwest",
  "rustix",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "thiserror 2.0.24",
  "tokio",
+ "toml 1.2.3+spec-1.1.0",
  "tough",
  "url",
 ]
@@ -1426,6 +1429,7 @@ version = "0.1.0"
 dependencies = [
  "fg-core",
  "fg-data",
+ "fg-updates",
  "serde",
  "serde_json",
  "tauri",

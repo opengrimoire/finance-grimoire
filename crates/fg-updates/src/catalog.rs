@@ -276,7 +276,7 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
-    use crate::hash::sha256;
+    use fg_data::hash::sha256;
 
     fn catalog() -> Catalog {
         let batch = |number: u32, accession: &str| Batch {

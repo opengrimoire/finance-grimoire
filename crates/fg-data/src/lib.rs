@@ -2,6 +2,7 @@
 
 pub mod company;
 pub mod files;
+pub mod hash;
 pub mod library;
 pub mod rows;
 pub mod rules;

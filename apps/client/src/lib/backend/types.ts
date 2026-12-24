@@ -15,6 +15,7 @@ import {
 const date = text(/^\d{4}-\d{2}-\d{2}$/u, "a date");
 const decimal = text(/^-?\d+(?:\.\d+)?$/u, "a number");
 const id = text(/^[a-z][a-z0-9-]*$/u, "an identifier");
+const moment = text(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/u, "a moment");
 
 /** The main statements, in their usual order. */
 export const STATEMENTS = ["income", "balance", "cash_flow"] as const;
@@ -112,6 +113,28 @@ const filing = object({
   documents: array(object({ name: string, type: string, url: string, sha256: string, size: integer })),
 });
 
+/** Why the app could not get new data. */
+const LIST_PROBLEMS = [
+  "no_source",
+  "other_app",
+  "connection",
+  "server",
+  "expired",
+  "older",
+  "signature",
+  "newer_app",
+  "content",
+  "disk",
+] as const;
+export type ListProblem = (typeof LIST_PROBLEMS)[number];
+
+const listState = object({
+  /** The list on this device, if there is one. */
+  list: nullable(object({ version: integer, expires: moment, expired: boolean, revoked: boolean })),
+  /** What happened at the last try to get a new list. */
+  problem: nullable(oneOf(...LIST_PROBLEMS)),
+});
+
 export const THEMES = ["system", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
 /** Languages of the interface. */
@@ -135,12 +158,14 @@ export type Setting =
 
 /** Readers for the answer of each command. */
 export const ANSWERS = {
+  refresh_list: listState,
   companies: array(id),
   filings: array(filing),
   reported_statements: array(reportedStatement),
   preferences,
 };
 
+export type ListState = Infer<typeof listState>;
 export type Preferences = Infer<typeof preferences>;
 export type Period = Infer<typeof period>;
 export type Place = Infer<typeof place>;

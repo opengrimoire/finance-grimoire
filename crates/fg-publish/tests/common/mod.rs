@@ -3,8 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use fg_data::hash::sha256;
 use fg_data::rows::read_facts;
-use fg_updates::hash::sha256;
 use serde_json::{Value, json};
 
 /// Writes a page in which each known place of the document exists. A cell stands at its exact byte.

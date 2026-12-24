@@ -6,6 +6,8 @@ import { ANSWERS, type Preferences } from "./types";
 const CHOICES = "choices";
 /** Where a test finds the last address that a link opened. */
 const OPENED = "opened";
+/** Where a test puts the state of the list of data that it wants. */
+const LIST = "list";
 
 const FIRST_START: Preferences = { theme: "system", language: null, panel_share: null, kept: true };
 
@@ -24,6 +26,12 @@ function choices(): Preferences {
 
 /** Answers that the core gave before. They serve tests and screenshots, and are never in a release. */
 export const fixtureBackend: Backend = {
+  refreshList: () => {
+    const wanted = localStorage.getItem(LIST);
+    return wanted === null
+      ? read("list", ANSWERS.refresh_list)
+      : Promise.resolve(ANSWERS.refresh_list(JSON.parse(wanted), LIST));
+  },
   companies: () => read("companies", ANSWERS.companies),
   filings: (company) => read(`${company}/filings`, ANSWERS.filings),
   reportedStatements: (company, statement) => read(`${company}/${statement}`, ANSWERS.reported_statements),

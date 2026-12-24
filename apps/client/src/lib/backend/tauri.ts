@@ -16,6 +16,7 @@ async function ask<T>(
 
 /** The core inside the desktop app. */
 export const tauriBackend: Backend = {
+  refreshList: () => ask("refresh_list", ANSWERS.refresh_list),
   companies: () => ask("companies", ANSWERS.companies),
   filings: (company) => ask("filings", ANSWERS.filings, { company }),
   reportedStatements: (company, statement) =>

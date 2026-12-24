@@ -96,7 +96,7 @@ Never highlight a guess.
 
 **Proposed:**
 
-- Host the data files on GitHub Releases of a separate public repository, and the signed list on a small static page. Both addresses are configuration.
+- Host the data files on GitHub Releases of a separate public repository, and the signed list on a small static page. Both addresses are in `data/source.toml`. The name of the repository in this file is a proposal too, and the repository does not exist yet.
 - Keep the transport behind one interface. HTTPS stays available for blocked networks and for users who do not want peers to see their address.
 - Use an existing library such as `librqbit`. Do not write a new BitTorrent implementation.
 - Add an independent HTTPS mirror, such as the Internet Archive, so that the data survives if the first host stops.
@@ -113,6 +113,15 @@ Never highlight a guess.
 - The app refuses a list that is older than the last one it saw. An expired list shows a notice and never blocks data that is already on the device.
 - A signature proves who published a file, not that the numbers are right. The links and hashes of the original filings cover that.
 - Plugins and code never travel through data distribution.
+
+**How the app checks the list:**
+
+- `FG_TRUSTED_ROOT` names the root file at build time. A release build stops without a root, and with a root that was made for tests. A development build without a root works and cannot download data.
+- The app stores the newest root and the last good list in one file, `list/list.json`, and replaces it in one step. A failed or refused update never changes the stored list.
+- The app checks the stored list again at each start. Without a network it uses that list, also when the list has expired.
+- The rules for companies, measures and splits come with the list. The app also has a copy from its own build, for the time before the first list.
+- Only one open copy of the app changes the data. A second copy shows the data and says why it cannot get more.
+- A build with a test root keeps its data in its own folder. Only such a build reads `FG_TEST_SERVER`, the address of a server on the same device. A development build can use another folder for all its data with `FG_APP_DATA`.
 
 **Proposed:** a signed list is valid for 90 days and the root for three years (`data/publishing.toml`). A shorter time warns people sooner when somebody holds back new lists, but the maintainer must sign more often.
 
