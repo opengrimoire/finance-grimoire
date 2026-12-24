@@ -125,6 +125,7 @@ This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.h
 - **Synced:** small user data, such as portfolios, investor profile, thesis and settings.
 - **On demand:** company data. It can reach terabytes, so it never syncs. A phone asks the user's own desktop or server for what it needs.
 - Phones never use BitTorrent.
+- Phone access starts on the home network. Later it works from anywhere, as in Ganbaru.
 
 **Proposed data between devices:**
 
@@ -160,7 +161,7 @@ Rust has strong linear algebra and optimization crates, but its econometrics cra
 
 - Local storage and query engines for company data.
 - Which Ganbaru crates to reuse, and whether to share or copy them.
-- How a phone reaches the user's desktop outside the home network.
+- How a phone later reaches the user's desktop from anywhere. The project cannot pay for a server, so check the self-hosted relay and VPN options of Ganbaru first.
 - Who builds and signs the shared data, and where the signing key lives.
 - The project contact for sources that require one, such as the SEC.
 
