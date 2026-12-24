@@ -26,7 +26,8 @@ _DOCUMENT = re.compile(
 _ADDED_SCRIPT = re.compile(
     rb"<script type=\"text/javascript\"\s+src=\"/[^\"<>]*\"></script>(?=</body>)", re.IGNORECASE
 )
-_SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_SAFE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?")
+_ACCESSION = re.compile(r"\d{10}-\d{2}-\d{6}", re.ASCII)
 _DATA_TYPE = "EX-101."
 _log = logging.getLogger(__name__)
 
@@ -57,6 +58,11 @@ class Filing:
         Whether the numbers are marked in the document.
     xbrl : bool
         Whether the filing has data at all. Some amendments add only a text.
+
+    Raises
+    ------
+    ArchiveError
+        If the identifier or the name of the main document could lead outside its folder.
     """
 
     cik: int
@@ -67,6 +73,12 @@ class Filing:
     primary: str
     inline: bool
     xbrl: bool = True
+
+    def __post_init__(self) -> None:
+        """Refuse a text that is not safe as the name of a folder or a file."""
+        safe = _ACCESSION.fullmatch(self.accession) and _SAFE_NAME.fullmatch(self.primary)
+        if not safe:
+            raise ArchiveError(f"unusual filing: {self.accession!r}, {self.primary!r}")
 
 
 @dataclass(frozen=True)
@@ -94,7 +106,7 @@ class StoredFile:
     size: int
 
 
-def parse_submissions(cik: int, recent: dict[str, list[Any]]) -> Iterator[Filing]:
+def parse_submissions(cik: int, recent: dict[str, list[Any]], since: str) -> Iterator[Filing]:
     """Read the reports from a list of filings.
 
     Parameters
@@ -103,6 +115,8 @@ def parse_submissions(cik: int, recent: dict[str, list[Any]]) -> Iterator[Filing
         Identifier of the company.
     recent : dict
         Columns of the list, as the SEC publishes them.
+    since : str
+        First filing date. Very old filings have no main document.
 
     Yields
     ------
@@ -121,7 +135,7 @@ def parse_submissions(cik: int, recent: dict[str, list[Any]]) -> Iterator[Filing
     for form, accession, filed, period, primary, inline, xbrl in zip(
         *(recent[column] for column in columns), strict=True
     ):
-        if form in REPORT_FORMS:
+        if form in REPORT_FORMS and filed >= since:
             yield Filing(cik, accession, form, filed, period, primary, bool(inline), bool(xbrl))
 
 
@@ -272,14 +286,14 @@ class Archive:
         for cik in ciks:
             folder = self._config.data_dir / "sec" / str(cik)
             answer = self.submissions(cik)
-            filings.extend(parse_submissions(cik, answer["filings"]["recent"]))
+            filings.extend(parse_submissions(cik, answer["filings"]["recent"], since))
             for older in answer["filings"]["files"]:
                 if older["filingTo"] >= since:
                     url = f"{self._config.submissions_url}/{older['name']}"
                     page = self._client.save(url, folder / Path(older["name"]).name)
-                    filings.extend(parse_submissions(cik, json.loads(page)))
+                    filings.extend(parse_submissions(cik, json.loads(page), since))
         return sorted(
-            {filing.accession: filing for filing in filings if filing.filed >= since}.values(),
+            {filing.accession: filing for filing in filings}.values(),
             key=lambda filing: (filing.filed, filing.accession),
         )
 

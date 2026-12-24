@@ -172,7 +172,7 @@ fn the_same_input_gives_the_same_bytes() {
             .expect("a batch")
             .expect("new filings");
         let mut catalog = Catalog::default();
-        catalog.companies.insert(COMPANY.to_owned(), vec![batch]);
+        catalog.add(COMPANY, batch);
         published.write_list(&catalog, &rules).expect("a list");
         assert_eq!(published.catalog().expect("valid"), catalog);
         content(&target).into_values().collect::<Vec<_>>()
@@ -203,4 +203,32 @@ fn a_published_filing_must_stay_as_it_is() {
     write_filings(&source, list);
     let error = published.add(&folder, COMPANY, &known, 2);
     assert!(matches!(error, Err(PackError::Changed(filing)) if filing == OLDER));
+}
+
+#[test]
+fn a_published_file_is_never_replaced() {
+    let folder = empty_folder("lost");
+    company(&folder, |page| page);
+    let before = before_the_last_filing(&folder);
+    let rules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let published = Published::new(folder.join("published"));
+    let mut catalog = Catalog::default();
+    let first = published.add(&before, COMPANY, &[], 1).expect("a batch");
+    // A run that stopped before the catalog starts again with the same result.
+    assert_eq!(published.catalog().expect("no error"), catalog);
+    let again = published.add(&before, COMPANY, &[], 1).expect("a batch");
+    assert_eq!(first, again);
+    // If its input changed in between, the maintainer decides.
+    let error = published.add(&folder, COMPANY, &[], 1);
+    assert!(matches!(error, Err(PackError::Exists(_))));
+
+    catalog.add(COMPANY, first.expect("new filings"));
+    let known = catalog.companies[COMPANY].clone();
+    let second = published.add(&folder, COMPANY, &known, 2).expect("a batch");
+    catalog.add(COMPANY, second.expect("a new filing"));
+    published.write_list(&catalog, &rules).expect("a list");
+    assert_eq!(published.catalog().expect("valid"), catalog);
+    fs::remove_file(published.list().join("catalog.json")).expect("a file");
+    let error = published.catalog();
+    assert!(matches!(error, Err(PackError::Lost { known: 0, found: 2 })));
 }

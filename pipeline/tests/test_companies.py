@@ -11,7 +11,9 @@ COMPANIES = load_companies()
 
 
 def report(form: str, filed: str, period: str, cik: int = 320187) -> Filing:
-    return Filing(cik, f"{form}-{filed}", form, filed, period, "a.htm", True)
+    return Filing(
+        cik, f"{cik:010}-{filed[2:4]}-{filed[5:7]}{filed[8:]}00", form, filed, period, "a.htm", True
+    )
 
 
 def test_the_list_has_the_companies_of_the_first_version() -> None:

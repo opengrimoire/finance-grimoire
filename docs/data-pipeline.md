@@ -15,7 +15,7 @@ The command runs these steps, and each one stops the build when something is wro
 | `download` | Checks each company against the SEC, and downloads the original filings that are missing. |
 | `extract` | Reads each new filing with Arelle, and writes the facts, the lines of the statements and the places of the numbers. |
 | `reference` | Downloads the numbers that the SEC itself read from the same filings. Only the next step uses them. |
-| `compare` | Compares our numbers with those of the SEC, each total with its lines, and each year with its quarters. |
+| `compare` | Compares our numbers with those of the SEC, each total with its lines, and each year with its quarters. Amounts for each share only need to be close, because the number of shares changes. |
 | `pack` | Cleans the pages of the new filings, and writes them with their numbers as a new batch. |
 
 - To build only some companies, name them: `pnpm run data:build aapl msft`.
@@ -34,7 +34,7 @@ The build does not upload anything.
 | `companies/<company>/` | All filings of one company together |
 | `published/` | The files for the users: one folder for each batch, and `list/` with the catalog and the rules |
 
-A batch has three files for each company with new filings: `facts`, `lines` and `pages`. Files of a batch never change. The same input always gives the same bytes.
+A batch has three files for each company with new filings: `facts`, `lines` and `pages`. Files of a batch never change. The number of a batch is never used again, not even after the batch is withdrawn, and the build stops before it replaces a file. The same input always gives the same bytes.
 
 ## When a new filing arrives
 

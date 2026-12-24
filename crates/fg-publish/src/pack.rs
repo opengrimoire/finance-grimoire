@@ -3,14 +3,15 @@
 //! A published file never changes. A new filing goes into a new batch with its own files.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use fg_core::fact::FilingKey;
 use fg_data::company::CompanyFolder;
 use fg_data::rows::{RowError, read_facts, read_lines};
 use fg_updates::catalog::{
-    Batch, Catalog, CatalogError, DataFile, FileKind, SCHEMA_VERSION, batch_folder, page_name,
+    Batch, Catalog, CatalogError, DataFile, FileKind, SCHEMA_VERSION, batch_folder, folder_number,
+    page_name,
 };
 use fg_updates::hash::sha256;
 use thiserror::Error;
@@ -43,6 +44,24 @@ pub enum PackError {
     /// The file with the pages cannot be made.
     #[error("the pages cannot be joined: {0}")]
     Tar(io::Error),
+    /// The folder cannot be read.
+    #[error("the published batches cannot be listed: {0}")]
+    List(io::Error),
+    /// The file with the catalog is gone or old, but the batches of later runs are there.
+    #[error(
+        "the catalog knows {known} batches, but the folder has batch {found}. Bring back the newest signed catalog."
+    )]
+    Lost {
+        /// Last batch of the catalog.
+        known: u32,
+        /// Highest batch on disk.
+        found: u32,
+    },
+    /// Another run wrote the same file with other content.
+    #[error(
+        "{0} exists with other content. If its batch was never signed, delete the folder of the batch and start again."
+    )]
+    Exists(PathBuf),
     /// The pipeline changed or lost a filing that is already published.
     #[error("{0} is published, but the pipeline now has something else. Renew the company.")]
     Changed(String),
@@ -79,13 +98,48 @@ impl Published {
     ///
     /// # Errors
     ///
-    /// Fails if the file exists and is not a valid catalog.
+    /// Fails if the file exists and is not a valid catalog, or if it does not know a batch on disk.
     pub fn catalog(&self) -> Result<Catalog, PackError> {
         let path = self.catalog_path();
-        if !path.exists() {
-            return Ok(Catalog::default());
+        let catalog = if path.exists() {
+            Catalog::parse(&read(&path)?)?
+        } else {
+            Catalog::default()
+        };
+        // A run that stopped before the end leaves the next batch without an entry in the catalog.
+        match self.last_folder()? {
+            Some(found) if found > catalog.next_number() => Err(PackError::Lost {
+                known: catalog.last_batch,
+                found,
+            }),
+            _ => Ok(catalog),
         }
-        Ok(Catalog::parse(&read(&path)?)?)
+    }
+
+    /// Returns the highest number of a batch that has a folder.
+    fn last_folder(&self) -> Result<Option<u32>, PackError> {
+        if !self.0.exists() {
+            return Ok(None);
+        }
+        let mut last = None;
+        for entry in fs::read_dir(&self.0).map_err(PackError::List)? {
+            let name = entry.map_err(PackError::List)?.file_name();
+            last = last.max(name.to_str().and_then(folder_number));
+        }
+        Ok(last)
+    }
+
+    /// Writes a file of a batch. An existing one must be the same.
+    fn write_once(&self, number: u32, name: &str, content: &[u8]) -> Result<(), PackError> {
+        let path = self.file(number, name);
+        if path.exists() {
+            return if read(&path)? == content {
+                Ok(())
+            } else {
+                Err(PackError::Exists(path))
+            };
+        }
+        Ok(write(&path, content)?)
     }
 
     /// Writes the catalog and the rules.
@@ -155,7 +209,7 @@ impl Published {
                 FileKind::Pages => join_pages(&pages).map_err(PackError::Tar)?,
             };
             let name = format!("{company}-{number}-{}", kind.suffix());
-            write(&self.file(number, &name), &content)?;
+            self.write_once(number, &name, &content)?;
             files.push(DataFile {
                 kind,
                 size: content.len() as u64,

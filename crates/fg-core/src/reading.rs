@@ -78,6 +78,7 @@ pub(crate) struct Part<'a> {
 pub(crate) struct Reading<'a> {
     /// Position of the filing in the order of publication.
     pub filing: usize,
+    pub slot: Slot,
     pub period: Period,
     pub value: Decimal,
     /// Largest difference that rounding explains.
@@ -149,7 +150,7 @@ pub(crate) fn read<'a>(
             .max();
         for (index, entry) in measures.iter().enumerate() {
             for (slot, period) in periods(&report, entry) {
-                if let Some(reading) = content.read(entry, filing, period) {
+                if let Some(reading) = content.read(entry, filing, slot, period) {
                     readings.entry((index, slot)).or_default().push(reading);
                 }
             }
@@ -258,20 +259,24 @@ impl<'a> Content<'a> {
     }
 
     /// Reads a measure for one period with the first alternative that the filing has.
-    fn read(&self, entry: &Resolved, filing: usize, period: Period) -> Option<Reading<'a>> {
-        entry
+    fn read(
+        &self,
+        entry: &Resolved,
+        filing: usize,
+        slot: Slot,
+        period: Period,
+    ) -> Option<Reading<'a>> {
+        if entry.is_wrong(&self.key.accession, slot) {
+            return None;
+        }
+        let mut reading = entry
             .measure
             .tags
             .iter()
             .enumerate()
-            .find_map(|(index, alternative)| {
-                self.sum(entry, index, alternative, period)
-                    .map(|found| Reading {
-                        filing,
-                        period,
-                        ..found
-                    })
-            })
+            .find_map(|(index, alternative)| self.sum(entry, index, alternative, slot, period))?;
+        reading.filing = filing;
+        Some(reading)
     }
 
     fn sum(
@@ -279,6 +284,7 @@ impl<'a> Content<'a> {
         entry: &Resolved,
         index: usize,
         Alternative(terms): &Alternative,
+        slot: Slot,
         period: Period,
     ) -> Option<Reading<'a>> {
         let mut parts = Vec::new();
@@ -311,6 +317,7 @@ impl<'a> Content<'a> {
         }
         (!parts.is_empty()).then_some(Reading {
             filing: 0,
+            slot,
             period,
             value,
             tolerance,

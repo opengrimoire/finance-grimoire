@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use fg_data::rows::read_facts;
+use fg_updates::hash::sha256;
 use serde_json::{Value, json};
 
 /// Writes a page in which each known place of the document exists. A cell stands at its exact byte.
@@ -60,7 +61,7 @@ pub fn company(folder: &Path, change: impl Fn(String) -> String) -> PathBuf {
                 "cik": 320193, "accession": accession, "form": "10-K", "filed": "2017-11-03",
                 "period": "2017-09-30", "primary": document, "inline": true, "folder": originals,
                 "documents": [{
-                    "name": document, "type": "10-K", "url": "https://www.sec.gov/", "sha256": "0", "size": 1
+                    "name": document, "type": "10-K", "url": "https://www.sec.gov/", "sha256": sha256(b"the original"), "size": 1
                 }],
             })
         })

@@ -105,6 +105,43 @@ impl Basis {
             Path::Unproven
         }
     }
+
+    /// Tells what lies between the filings of periods that are added. Each period is right on its own, so
+    /// a restatement only matters if it happened between the filings that are used.
+    ///
+    /// The place of a restatement is often not exact. The explanation with the fewest restatements
+    /// counts: if it needs one between these filings, the periods do not belong together.
+    pub fn along(&self, one: usize, other: usize, slots: &[Slot]) -> Path {
+        let path = self.between(one, other, slots);
+        if path != Path::Changed || self.between(one, other, &[]) == Path::Changed {
+            return path;
+        }
+        let used = one.min(other)..one.max(other);
+        let outside = self.fewest(|gap| !used.contains(&gap));
+        if outside.is_some() && outside == self.fewest(|_| true) {
+            Path::Unproven
+        } else {
+            Path::Changed
+        }
+    }
+
+    /// Counts the restatements that explain all changed periods, if they can only be in some gaps.
+    fn fewest(&self, allowed: impl Fn(usize) -> bool) -> Option<usize> {
+        let mut choices = Vec::new();
+        for (_, gaps) in &self.restated {
+            let gaps: BTreeSet<usize> = gaps.iter().copied().filter(|&gap| allowed(gap)).collect();
+            choices.push((gaps.last().copied()?, gaps));
+        }
+        // The last possible place of the first restatement also explains the most of the next ones.
+        choices.sort_by_key(|(last, _)| *last);
+        let mut places = BTreeSet::new();
+        for (last, gaps) in choices {
+            if gaps.is_disjoint(&places) {
+                places.insert(last);
+            }
+        }
+        Some(places.len())
+    }
 }
 
 #[cfg(test)]
@@ -212,5 +249,32 @@ mod tests {
             (Slot::quarter(2022, 1), 4, 0),
         ]);
         assert_eq!(basis.between(0, 4, &[]), Path::Unproven);
+    }
+
+    /// Filing 0 has the first quarter, 1 the second, 2 the third and 3 the year. The next year follows.
+    #[test]
+    fn the_simplest_explanation_places_a_restatement() {
+        let quarter = |quarter| Slot::quarter(2022, quarter);
+        let year = Slot::to_date(2022, 4);
+        // The same yearly number hides the restatement.
+        let hidden = [
+            (year, 3, 1000),
+            (year, 7, 1000),
+            (Slot::to_date(2021, 4), 0, 1),
+            (Slot::to_date(2021, 4), 3, 1),
+        ];
+        let mut before = hidden.to_vec();
+        before.extend([
+            (quarter(1), 0, 100),
+            (quarter(1), 4, 90),
+            (quarter(2), 1, 100),
+            (quarter(2), 5, 90),
+        ]);
+        let basis = basis(&before);
+        // Both changes fit one restatement between the filings 1 and 4.
+        assert_eq!(basis.along(1, 4, &[quarter(1)]), Path::Changed);
+        assert_eq!(basis.between(4, 6, &[quarter(2)]), Path::Changed);
+        assert_eq!(basis.along(4, 6, &[quarter(2)]), Path::Unproven);
+        assert_eq!(basis.along(4, 6, &[quarter(3)]), Path::Clear);
     }
 }

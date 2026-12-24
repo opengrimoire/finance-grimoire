@@ -171,7 +171,9 @@ pub fn is_accession(name: &str) -> bool {
 /// Tells whether a text is a plain file name on every system.
 #[must_use]
 pub fn is_file_name(name: &str) -> bool {
+    // Windows drops a dot at the end, so two names could mean one file.
     !name.starts_with('.')
+        && !name.ends_with('.')
         && !name.is_empty()
         && !is_device(name)
         && name

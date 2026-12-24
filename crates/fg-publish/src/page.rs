@@ -545,7 +545,7 @@ fn safe_style(style: &str) -> String {
         .split(';')
         .filter(|part| {
             part.split_once(':').is_some_and(|(name, value)| {
-                // Superscripts and page footers move inside their own box. Nothing may stay over the page.
+                // Superscripts and page footers use these two. The others keep something in view while the page scrolls.
                 let moves = name.trim().eq_ignore_ascii_case("position");
                 let value = value.trim();
                 safe(value) && (!moves || ["relative", "absolute"].contains(&value))

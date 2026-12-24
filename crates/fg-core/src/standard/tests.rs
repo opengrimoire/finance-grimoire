@@ -4,7 +4,7 @@ use jiff::civil::date;
 
 use super::*;
 use crate::fact::{FilingKey, Place, PlaceKind};
-use crate::measures::{Alternative, Exception, MistakenUnit, Origin, Term};
+use crate::measures::{Alternative, Exception, MistakenUnit, Origin, Term, WrongQuarter};
 
 /// Lines of the income statement that only make it long enough to be a column.
 const REVENUE: &str = "Revenues";
@@ -49,6 +49,7 @@ fn exception(measure: &str) -> Exception {
         only: false,
         formula: None,
         mistaken_unit: None,
+        wrong: Vec::new(),
         reason: "test".to_owned(),
         filing: "https://www.sec.gov/".to_owned(),
     }
@@ -652,6 +653,7 @@ fn a_number_in_a_wrong_unit_is_corrected_and_shows_it() {
             below: Decimal::from(1000),
             factor: Decimal::from(1_000_000),
         }),
+        wrong: Vec::new(),
         ..exception("shares")
     }];
     let year = |accession: &str, year: i16, shares: i64| {
@@ -743,14 +745,18 @@ fn a_line_that_only_some_periods_have_is_not_taken_as_zero() {
     }
     assert_eq!(value(&result, 2020, Span::Year, "other"), Some(60));
 
-    // What the shown lines leave of a total is still right.
+    // What the shown lines leave of a total cannot be compared when a part of the time lacks a line.
     let other = rules.position("other").expect("a measure");
     if let Some(formula) = &mut rules.measures[other].formula {
         formula.rest = true;
     }
     let result = company.known_at(&rules, &[], None);
-    assert_eq!(value(&result, 2020, fourth, "other"), Some(40));
-    assert_eq!(value(&result, 2021, twelve, "other"), Some(110));
+    for (year, span) in [(2020, fourth), (2021, twelve)] {
+        assert_eq!(
+            missing(&result, year, span, "other"),
+            Some(Missing::Incomplete)
+        );
+    }
 
     // For some lines the company had none of it when the statement does not show them.
     let line = rules.position("research").expect("a measure");
@@ -810,4 +816,100 @@ fn a_quarter_follows_the_newest_basis_of_its_year() {
     let result = company.known_at(&measures(), &[], None);
     assert_eq!(value(&result, 2020, Span::Year, "revenue"), Some(900));
     assert_eq!(value(&result, 2020, fourth, "revenue"), Some(350));
+}
+
+/// The yearly numbers of 2021 never change, but the report of 2022 restates its first quarter.
+#[test]
+fn twelve_months_do_not_mix_a_restated_quarter_with_older_ones() {
+    let year = |year, value: i64| (months(year, 1, 12), numbers(value, value / 2, value / 4));
+    let first = |year, value: i64| (months(year, 1, 3), numbers(value, value / 2, value / 4));
+    let mut company = plain_year(2020);
+    for (name, filed, periods) in [
+        (
+            "first of 2021",
+            date(2021, 5, 1),
+            [first(2021, 180), first(2020, 100)],
+        ),
+        (
+            "2021",
+            date(2022, 2, 1),
+            [year(2021, 1200), year(2020, 1000)],
+        ),
+        (
+            "first of 2022",
+            date(2022, 5, 1),
+            [first(2022, 200), first(2021, 160)],
+        ),
+        (
+            "2022",
+            date(2023, 2, 1),
+            [year(2022, 1300), year(2021, 1200)],
+        ),
+    ] {
+        let periods: Vec<_> = periods
+            .iter()
+            .map(|(period, all)| (*period, all.as_slice()))
+            .collect();
+        company = company.file(name, filed, &periods);
+    }
+    let twelve = Span::LastTwelveMonths(1);
+    let before = company.known_at(&measures(), &[], Some(date(2022, 4, 30)));
+    assert_eq!(value(&before, 2021, twelve, "revenue"), Some(1080));
+    let result = company.known_at(&measures(), &[], None);
+    assert_eq!(value(&result, 2021, Span::Quarter(1), "revenue"), Some(160));
+    assert_eq!(
+        missing(&result, 2021, twelve, "revenue"),
+        Some(Missing::BasisChanged)
+    );
+}
+
+/// No period is in both the report of the year and the one of the next quarter.
+#[test]
+fn twelve_months_without_a_proof_say_so() {
+    let company = plain_year(2020).file(
+        "next",
+        date(2021, 5, 1),
+        &[(months(2021, 1, 3), &numbers(200, 120, 60))],
+    );
+    let result = company.known_at(&measures(), &[], None);
+    assert_eq!(
+        value(&result, 2021, Span::LastTwelveMonths(1), "revenue"),
+        Some(1100)
+    );
+    let revenue = measures().position("revenue").expect("a measure");
+    assert!(result.assumptions.iter().any(|known| {
+        (
+            known.measure,
+            known.year,
+            known.quarter,
+            known.twelve_months,
+        ) == (revenue, 2021, 1, true)
+    }));
+}
+
+#[test]
+fn a_wrong_quarter_of_a_filing_is_not_used() {
+    let company = plain_year(2020);
+    let mut rules = measures();
+    let second = Span::Quarter(2);
+    assert_eq!(
+        value(
+            &company.known_at(&rules, &[], None),
+            2020,
+            second,
+            "revenue"
+        ),
+        Some(200)
+    );
+    rules.exceptions.push(Exception {
+        wrong: vec![WrongQuarter {
+            accession: "q2".to_owned(),
+            year: 2020,
+            quarter: 2,
+        }],
+        ..exception("revenue")
+    });
+    let result = company.known_at(&rules, &[], None);
+    assert_eq!(value(&result, 2020, second, "revenue"), None);
+    assert_eq!(value(&result, 2020, second, "costs"), Some(120));
 }

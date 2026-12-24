@@ -317,3 +317,23 @@ fn johnson_and_johnson_does_not_mix_numbers_with_and_without_kenvue() {
         Decimal::from(19_157)
     );
 }
+
+#[test]
+fn ups_restated_one_quarter_that_twelve_months_need() {
+    let ups = Real::read("ups");
+    let id = "operating_income";
+    let twelve_months = Span::LastTwelveMonths(1);
+    let before = ups.known_at(Some(date(2018, 3, 1)));
+    assert!(before.missing(id, 2017, twelve_months).is_none());
+    // The report of May 2018 moves a part of the pension costs. It shows the first quarter of 2017 again,
+    // but not the quarters of 2016.
+    let after = ups.known_at(Some(date(2018, 6, 1)));
+    assert_ne!(
+        before.millions(id, 2017, Span::Quarter(1)),
+        after.millions(id, 2017, Span::Quarter(1))
+    );
+    assert_eq!(
+        after.missing(id, 2017, twelve_months),
+        Some(Missing::BasisChanged)
+    );
+}

@@ -62,8 +62,10 @@ pub struct Assumption {
     pub measure: usize,
     /// Fiscal year.
     pub year: i16,
-    /// Quarter.
+    /// Quarter in which the column ends.
     pub quarter: u8,
+    /// The column covers the 12 months until the end of the quarter, and not only the quarter.
+    pub twelve_months: bool,
     /// Accession numbers of the two filings.
     pub filings: [String; 2],
 }
@@ -202,6 +204,8 @@ impl Plan {
 struct Cell {
     figure: Figure,
     filing: Option<usize>,
+    /// Periods whose restatement would change the figure.
+    slots: Vec<Slot>,
 }
 
 impl Cell {
@@ -209,6 +213,7 @@ impl Cell {
         Self {
             figure: Figure::Missing { period, reason },
             filing: None,
+            slots: Vec::new(),
         }
     }
 }
@@ -364,6 +369,7 @@ impl<'s, 'a> View<'s, 'a> {
                             reason: NotApplicable::NoSuchItem,
                         },
                         filing: None,
+                        slots: Vec::new(),
                     };
                 }
                 match plan {
@@ -609,6 +615,7 @@ impl<'s, 'a> View<'s, 'a> {
                 return Cell {
                     figure: calculate(Formula::Difference, inputs, period, id),
                     filing: Some(longer),
+                    slots: vec![long],
                 };
             }
             let known = pairs
@@ -635,7 +642,7 @@ impl<'s, 'a> View<'s, 'a> {
             return Cell::missing(period, Missing::NotReported);
         };
         if path == Path::Unproven {
-            self.assume(measure, slot, longer, shorter);
+            self.assume(measure, slot, false, longer, shorter);
         }
         let inputs = vec![
             self.shown(measure, whole).figure,
@@ -645,15 +652,24 @@ impl<'s, 'a> View<'s, 'a> {
         Cell {
             figure: calculate(Formula::Difference, inputs, period, id),
             filing: Some(longer),
+            slots: vec![long, short],
         }
     }
 
-    fn assume(&mut self, measure: usize, slot: Slot, one: usize, other: usize) {
+    fn assume(
+        &mut self,
+        measure: usize,
+        slot: Slot,
+        twelve_months: bool,
+        one: usize,
+        other: usize,
+    ) {
         let name = |filing: usize| self.source.reports[filing].key.accession.clone();
         self.assumptions.insert(Assumption {
             measure,
             year: slot.year,
             quarter: slot.last,
+            twelve_months,
             filings: [name(one), name(other)],
         });
     }
@@ -723,6 +739,7 @@ impl<'s, 'a> View<'s, 'a> {
         Cell {
             figure,
             filing: Some(reading.filing),
+            slots: vec![reading.slot],
         }
     }
 
@@ -767,7 +784,7 @@ impl<'s, 'a> View<'s, 'a> {
             cells.push(match entry.measure.kind {
                 Kind::Balance => parts[0].clone(),
                 Kind::Average => Cell::missing(period, Missing::NotDerivable),
-                Kind::Flow => self.year_of(measure, &parts, period),
+                Kind::Flow => self.year_of(measure, Slot::quarter(year, quarter), &parts, period),
             });
         }
         Some((period, cells))
@@ -791,12 +808,13 @@ impl<'s, 'a> View<'s, 'a> {
     }
 
     /// Adds the quarters of one measure in 12 months, with the newest first.
-    fn year_of(&self, measure: usize, parts: &[&Cell], period: Period) -> Cell {
+    fn year_of(&mut self, measure: usize, last: Slot, parts: &[&Cell], period: Period) -> Cell {
         if let Some(&Figure::NotApplicable { reason, .. }) = parts.first().map(|cell| &cell.figure)
         {
             return Cell {
                 figure: Figure::NotApplicable { period, reason },
                 filing: None,
+                slots: Vec::new(),
             };
         }
         let mut reasons = parts.iter().filter_map(|cell| match cell.figure {
@@ -814,16 +832,23 @@ impl<'s, 'a> View<'s, 'a> {
             return Cell::missing(period, reason);
         }
         let filings: BTreeSet<usize> = parts.iter().filter_map(|cell| cell.filing).collect();
-        if let (Some(&first), Some(&last)) = (filings.first(), filings.last())
-            && self.bases[measure].between(first, last, &[]) == Path::Changed
-        {
-            return Cell::missing(period, Missing::BasisChanged);
+        let slots: Vec<Slot> = parts
+            .iter()
+            .flat_map(|cell| cell.slots.iter().copied())
+            .collect();
+        if let (Some(&oldest), Some(&newest)) = (filings.first(), filings.last()) {
+            match self.bases[measure].along(oldest, newest, &slots) {
+                Path::Changed => return Cell::missing(period, Missing::BasisChanged),
+                Path::Unproven => self.assume(measure, last, true, newest, oldest),
+                Path::Clear => {}
+            }
         }
         let id = &self.source.measures[measure].measure.id;
         let inputs = parts.iter().rev().map(|cell| cell.figure.clone()).collect();
         Cell {
             figure: calculate(Formula::Sum, inputs, period, id),
             filing: filings.last().copied(),
+            slots,
         }
     }
 
@@ -871,9 +896,7 @@ impl<'s, 'a> View<'s, 'a> {
                     Some(&Figure::Missing { reason, .. }) => reason,
                     _ => Missing::NotReported,
                 };
-                let absent = reason == Missing::NotReported
-                    || (formula.rest && reason == Missing::Incomplete);
-                if !absent || !formula.optional.contains(id) {
+                if reason != Missing::NotReported || !formula.optional.contains(id) {
                     return Err(reason);
                 }
             }

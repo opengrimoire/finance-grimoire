@@ -67,6 +67,15 @@ def test_a_name_that_leaves_the_folder_is_refused() -> None:
     assert parse_documents(header.format("10-K", "a.htm")) == {"a.htm": "10-K"}
 
 
+@pytest.mark.parametrize(
+    ("accession", "primary"),
+    [("../../etc", "a.htm"), ("0000000001-17-000001", "../a.htm"), ("0000000001-17-000001", "a.")],
+)
+def test_a_listed_filing_cannot_leave_the_folder(accession: str, primary: str) -> None:
+    with pytest.raises(ArchiveError, match="unusual filing"):
+        Filing(1, accession, "10-K", "2017-01-01", "2016-12-31", primary, False)
+
+
 def test_a_stopped_download_resumes_and_a_changed_file_returns(
     config: Config, fake_client: MakeClient
 ) -> None:
@@ -98,9 +107,11 @@ def test_the_script_of_the_network_is_not_part_of_the_page(config: Config, fake_
     page = b"<html><body><p>1</p></body></html>"
     served = page.replace(b"</body>", b'<script type="text/javascript"  src="/a/b"></script></body>')
     header = b"<DOCUMENT>\n<TYPE>10-K\n<SEQUENCE>1\n<FILENAME>a.htm\n"
-    client = fake_client({"a.htm": served, FILING_SUMMARY: b"<x/>", "0-1-2-index-headers.html": header})
+    accession = "0000000001-17-000002"
+    answers = {"a.htm": served, FILING_SUMMARY: b"<x/>", f"{accession}-index-headers.html": header}
+    client = fake_client(answers)
     archive = Archive(config, client)
-    filing = Filing(1, "0-1-2", "10-K", "2017-01-01", "2016-12-31", "a.htm", False)
+    filing = Filing(1, accession, "10-K", "2017-01-01", "2016-12-31", "a.htm", False)
     file = archive.fetch(filing)["a.htm"]
     assert (archive.folder(filing) / "a.htm").read_bytes() == page
     assert file.sha256 == hashlib.sha256(page).hexdigest()

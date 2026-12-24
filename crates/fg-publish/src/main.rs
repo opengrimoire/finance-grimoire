@@ -138,10 +138,10 @@ fn pack(
     let mut catalog = published.catalog()?;
     let number = catalog.next_number();
     for company in chosen(rules, wanted)? {
-        let known = catalog.companies.entry(company.clone()).or_default();
-        if renew {
-            known.clear();
-        }
+        let known = match catalog.companies.get(&company) {
+            Some(batches) if !renew => batches.as_slice(),
+            _ => &[],
+        };
         let outdated = published.outdated(companies, &company, known)?;
         if !outdated.is_empty() {
             println!(
@@ -162,7 +162,10 @@ fn pack(
                     batch.folder(),
                     files.join(", ")
                 );
-                known.push(batch);
+                if renew {
+                    catalog.companies.remove(&company);
+                }
+                catalog.add(&company, batch);
             }
             None => println!("{company}: nothing new"),
         }

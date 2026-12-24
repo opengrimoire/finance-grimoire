@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 
+use crate::calendar::Slot;
 use crate::fact::Statement;
 
 /// Taxonomy of the tags that all companies share. Every year has its own version of it.
@@ -175,8 +176,8 @@ pub struct Combination {
     /// Measures of both lists that may be missing. The result is right without them.
     #[serde(default)]
     pub optional: BTreeSet<String>,
-    /// The result is what the other lines leave of a total. It then takes in a line that only a part
-    /// of the time has, because that line is not shown.
+    /// The result is what the other lines leave of a total. It takes in the lines that the company does
+    /// not report.
     #[serde(default)]
     pub rest: bool,
 }
@@ -215,6 +216,18 @@ pub struct MistakenUnit {
     pub factor: Decimal,
 }
 
+/// A quarter for which a filing gives a wrong number.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WrongQuarter {
+    /// Accession number of the filing.
+    pub accession: String,
+    /// Fiscal year.
+    pub year: i16,
+    /// Quarter, from 1 to 4.
+    pub quarter: u8,
+}
+
 /// Another rule for one company.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -238,6 +251,9 @@ pub struct Exception {
     /// Some filings give the number in another unit than they say.
     #[serde(default)]
     pub mistaken_unit: Option<MistakenUnit>,
+    /// Numbers that are not used, because the filing gives them for the wrong period.
+    #[serde(default)]
+    pub wrong: Vec<WrongQuarter>,
     /// Why the company needs it.
     pub reason: String,
     /// Address of a filing that shows it.
@@ -268,6 +284,8 @@ pub(crate) struct Resolved {
     pub own: usize,
     /// Mistake of some filings, with the address of one that shows it.
     pub mistaken_unit: Option<(MistakenUnit, String)>,
+    /// Numbers that are not used.
+    pub wrong: Vec<WrongQuarter>,
 }
 
 impl Resolved {
@@ -277,6 +295,13 @@ impl Resolved {
             .as_ref()
             .filter(|(mistake, _)| !number.is_zero() && number.abs() < mistake.below)
             .map(|(mistake, _)| mistake.factor)
+    }
+
+    /// Tells whether a filing gives a wrong number for a period.
+    pub fn is_wrong(&self, accession: &str, slot: Slot) -> bool {
+        self.wrong.iter().any(|wrong| {
+            wrong.accession == accession && Slot::quarter(wrong.year, wrong.quarter) == slot
+        })
     }
 
     /// Tells whether an alternative may read a tag of a taxonomy.
@@ -389,6 +414,7 @@ impl Measures {
                     absent: false,
                     own: 0,
                     mistaken_unit: None,
+                    wrong: Vec::new(),
                 };
                 for exception in &self.exceptions {
                     if exception.company != company || exception.measure != measure.id {
@@ -404,6 +430,7 @@ impl Measures {
                     if let Some(mistake) = &exception.mistaken_unit {
                         entry.mistaken_unit = Some((mistake.clone(), exception.filing.clone()));
                     }
+                    entry.wrong.extend(exception.wrong.iter().cloned());
                     if exception.formula.is_some() {
                         entry.measure.formula.clone_from(&exception.formula);
                     }

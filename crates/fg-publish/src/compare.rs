@@ -26,6 +26,8 @@ const SPLIT_ROUNDING: Decimal = Decimal::from_parts(1, 0, 0, false, 6);
 const MOST_ZEROS: i32 = 6;
 /// Part of the earnings per share that rounded shares can change.
 const SHARE_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 2);
+/// The quarters of an amount for each share may differ from the year by this part of all numbers together.
+const PER_SHARE_SLACK: Decimal = Decimal::from_parts(5, 0, 0, false, 2);
 
 /// What a comparison looks at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -334,9 +336,11 @@ impl<'a> Whole<'a> {
         Self(whole)
     }
 
-    /// Tells whether every number of a figure is one of the whole company.
-    fn has(&self, figure: &Figure) -> bool {
-        leaves(figure).into_iter().all(|leaf| {
+    /// Returns `1`, or `-1` if the figure counts the numbers of the filings with the opposite sign.
+    /// Returns nothing if a number of the figure is not one of the whole company.
+    fn sign(&self, figure: &Figure) -> Option<Decimal> {
+        let mut opposite = false;
+        let known = leaves(figure).into_iter().all(|leaf| {
             let Figure::Reported {
                 value,
                 unit,
@@ -352,11 +356,17 @@ impl<'a> Whole<'a> {
                 concept: Concept::new(&source.namespace, &source.tag, unit),
                 period: service_period(*period),
             };
-            self.0.get(&key).is_some_and(|facts| {
-                facts
-                    .iter()
-                    .any(|fact| fact.value.is_some_and(|other| other.abs() == value.abs()))
-            })
+            let Some(facts) = self.0.get(&key) else {
+                return false;
+            };
+            let shows = |number: Decimal| facts.iter().any(|fact| fact.value == Some(number));
+            opposite |= !shows(*value) && shows(-*value);
+            shows(*value) || shows(-*value)
+        });
+        known.then_some(if opposite {
+            Decimal::NEGATIVE_ONE
+        } else {
+            Decimal::ONE
         })
     }
 
@@ -428,10 +438,10 @@ fn newest(
                 result.count("newest: skipped, it has more than one tag");
                 continue;
             };
-            if !whole.has(figure) {
+            let Some(sign) = whole.sign(figure) else {
                 result.count("newest: skipped, it is a part that the SEC does not list");
                 continue;
-            }
+            };
             let period = service_period(figure.period());
             let Some(entries) = known.get(&(concept.clone(), period)) else {
                 result.count("newest: skipped, the SEC has no number for the same tag and period");
@@ -445,8 +455,8 @@ fn newest(
                     Quantity::PerShare => other / shares,
                 };
                 let tolerance = slack(figure) + rounding(other, None) + SPLIT_ROUNDING;
-                (value.abs() - other.abs()).abs() <= tolerance
-                    || (value.abs() - (other * mistaken_factor(figure)).abs()).abs() <= tolerance
+                (value - sign * other).abs() <= tolerance
+                    || (value - sign * other * mistaken_factor(figure)).abs() <= tolerance
             };
             // A filing can give a number twice, for example in the statement and rounded in a text.
             let day = entries.iter().map(|(filed, ..)| *filed).max();
@@ -475,7 +485,7 @@ fn newest(
                         item: measure.id.clone(),
                         period: name(column),
                         ours: value,
-                        other: *other,
+                        other: sign * other,
                         note: format!(
                             "{accession} of {filed}, {}",
                             reason.unwrap_or("without a known reason")
@@ -709,6 +719,13 @@ impl<'a> FiscalYear<'a> {
         (self.value - self.sum).abs() <= tolerance
     }
 
+    /// Tells whether the quarters are close to the year. This finds a number of the wrong period.
+    fn nearly_adds_up(&self) -> bool {
+        let quarters = self.figures.iter().filter_map(|figure| figure.number());
+        let size: Decimal = quarters.map(|(value, _)| value.abs()).sum();
+        (self.value - self.sum).abs() <= size * PER_SHARE_SLACK
+    }
+
     fn concepts(&self) -> Vec<BTreeSet<Concept>> {
         self.figures.iter().map(|figure| concepts(figure)).collect()
     }
@@ -725,9 +742,12 @@ fn quarters(
             continue;
         }
         for (position, measure) in source.measures.measures.iter().enumerate() {
-            if measure.kind != Kind::Flow || measure.quantity != Quantity::Money {
-                continue;
-            }
+            // The number of shares changes in a year, so amounts for each share only add up roughly.
+            let rough = match (measure.kind, measure.quantity) {
+                (Kind::Flow, Quantity::Money) => false,
+                (Kind::Average, Quantity::PerShare) => true,
+                _ => continue,
+            };
             if measure.formula.as_ref().is_some_and(|formula| formula.rest) {
                 result.count("quarters: skipped, it follows from the other lines");
                 continue;
@@ -736,7 +756,7 @@ fn quarters(
                 result.count("quarters: skipped, a period is missing");
                 continue;
             };
-            if year.adds_up() {
+            if year.adds_up() || (rough && year.nearly_adds_up()) {
                 result.count("quarters: equal");
                 continue;
             }

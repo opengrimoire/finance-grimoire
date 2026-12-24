@@ -10,7 +10,7 @@
 #     `minus` turns the sign, `optional` marks a part that may be missing, and `dimensions` names one part of the company.
 #   none_when_absent: a statement without the line says that there was none of it in that time.
 #   formula: how to calculate it from other measures when the filing does not have it. Inputs in `optional` may be missing. `rest` says that the result is what the other lines leave of a total, so it also takes in a line that only some of the periods have.
-# exception: another rule for one company, with its reason and a filing that shows it. `tags` go before the usual ones, `only` drops the usual ones, and `absent` says that the company has no such item. Only an exception may use a tag that the company invented. `mistaken_unit` corrects filings that tag a number in millions as if it were a number of units: numbers smaller than `below` are multiplied by `factor`.
+# exception: another rule for one company, with its reason and a filing that shows it. `tags` go before the usual ones, `only` drops the usual ones, and `absent` says that the company has no such item. Only an exception may use a tag that the company invented. `mistaken_unit` corrects filings that tag a number in millions as if it were a number of units: numbers smaller than `below` are multiplied by `factor`. `wrong` lists quarters for which a filing gives a wrong number, which is then not used.
 #
 # All costs and payments are positive.
 version = 1
@@ -681,6 +681,14 @@ filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amz
 
 [[exception]]
 company = "ba"
+measure = "dividends_per_share"
+only = true
+tags = ["CommonStockDividendsPerShareDeclared", { tag = "CommonStockDividendsPerShareDeclared", origin = "note" }]
+reason = "The filings give the dividends that were declared and those that were paid, often for other quarters. Only the declared ones count here."
+filing = "https://www.sec.gov/Archives/edgar/data/12927/000001292719000010/a201812dec3110k.htm"
+
+[[exception]]
+company = "ba"
 measure = "diluted_average_shares"
 tags = [
   { tag = "WeightedAverageNumberOfDilutedSharesOutstanding", also = ["DilutedWeightedAverageSharesOutstanding", "WeightedAverageNumberOfSharesIssuedDiluted"], origin = "note" },
@@ -765,6 +773,14 @@ tags = [
 ]
 reason = "The report for the second quarter of fiscal 2019 shows the new long-term debt, but its data does not place the line on the statement."
 filing = "https://www.sec.gov/Archives/edgar/data/104169/000010416918000086/wmtform10-qx7312018.htm"
+
+[[exception]]
+company = "dis"
+measure = "dividends_per_share"
+only = true
+tags = ["CommonStockDividendsPerShareDeclared", { tag = "CommonStockDividendsPerShareDeclared", origin = "note" }]
+reason = "A dividend is often declared in one quarter and paid in the next. Only the declared ones count here."
+filing = "https://www.sec.gov/Archives/edgar/data/1001039/000100103918000187/fy2018_q4x10k.htm"
 
 [[exception]]
 company = "dis"
@@ -1143,6 +1159,13 @@ tags = [
 ]
 reason = "The same line has three tags. It includes purchases of intangible assets."
 filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581023000017/nvda-20230129.htm"
+
+[[exception]]
+company = "nvda"
+measure = "dividends_per_share"
+wrong = [{ accession = "0001045810-15-000036", year = 2015, quarter = 4 }]
+reason = "The annual report of 2015 gives the dividend of the whole year as the one of the fourth quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581015000036/nvda-2015x10k.htm"
 
 [[exception]]
 company = "nvda"

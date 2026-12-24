@@ -26,6 +26,7 @@ FILED = {
     "msft": (date(2016, 7, 1), date(2019, 9, 30)),
     "nke": (date(2024, 7, 1), date(2025, 8, 31)),
     "pfe": (date(2019, 2, 1), date(2022, 3, 31)),
+    "ups": (date(2017, 1, 1), date(2018, 12, 31)),
 }
 """First and last filing date of each company."""
 
