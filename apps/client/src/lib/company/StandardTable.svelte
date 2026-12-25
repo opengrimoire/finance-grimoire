@@ -1,6 +1,7 @@
 <script lang="ts">
   import type {
     Backend,
+    Figure,
     Heading,
     KeyedNumber,
     PeriodsName,
@@ -27,7 +28,11 @@
     type TableName,
     timeline,
   } from "$lib/statements/standard";
+  import { exampleOf } from "$lib/explain/example";
+  import type { Topic } from "$lib/explain/explainer.svelte";
+  import { measureTopic } from "$lib/explain/topics";
   import DataTable from "$lib/table/DataTable.svelte";
+  import type { TableContent } from "$lib/statements/reported";
   import type { Cell } from "$lib/table/table";
   import { words } from "$lib/texts/index.svelte";
   import type { Choices } from "./choices.svelte";
@@ -116,6 +121,27 @@
   const headingOf = ({ content: { columns }, prices }: Answer, column: string): Heading | undefined =>
     column === NOW ? prices?.now?.heading : columns.find((heading) => columnKey(heading) === column);
 
+  const numberOf = (shown: KeyedNumber, column: string): Promise<Figure | null> =>
+    column === NOW ? backend.figureNow(company, shown.key.measure) : backend.figure(company, shown.key);
+
+  /** Explains a line, with the newest number of the table that shows its calculation. */
+  function explain(
+    from: Answer,
+    { columns, rows }: TableContent<KeyedNumber>,
+    line: string,
+  ): Topic | undefined {
+    const isRatio = from.name === "ratios" || from.name === "valuation";
+    return measureTopic(line, isRatio, words.t, async () => {
+      const figures = rows.find(({ key }) => key === line)?.figures ?? [];
+      const numbers = figures.flatMap((shown, index) => {
+        const column = columns[index]?.key;
+        return shown && "value" in shown && column !== undefined ? [() => numberOf(shown, column)] : [];
+      });
+      const figure = await exampleOf(numbers.toReversed(), isRatio);
+      return figure && { label: measureLabel(line, words.t), figure };
+    });
+  }
+
   function check(from: Answer, cell: Cell, shown: KeyedNumber, plot?: HTMLElement): Checked | undefined {
     const heading = headingOf(from, cell.column);
     if (!heading) return undefined;
@@ -127,9 +153,7 @@
       period: heading.period,
       shown,
       figure: async () => {
-        const figure = await (cell.column === NOW
-          ? backend.figureNow(company, shown.key.measure)
-          : backend.figure(company, shown.key));
+        const figure = await numberOf(shown, cell.column);
         if (!figure)
           throw new Error(`The company ${company} has no number for ${cell.row} in ${cell.column}`);
         return figure;
@@ -184,6 +208,7 @@
         {...content}
         marked={panel.cellIn(from.id)}
         slotOf={preferences.hasCharts ? (row: string) => slotOf(picked, row) : undefined}
+        explain={(line: string) => explain(from, content, line)}
         onpick={preferences.hasCharts
           ? (row: string) => {
               pick(from.name, row);

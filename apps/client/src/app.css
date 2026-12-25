@@ -55,3 +55,9 @@
     font-family: inherit;
   }
 }
+
+/* A word with an explanation. */
+@utility term {
+  text-decoration: underline dotted 1px var(--color-rule-strong);
+  text-underline-offset: 0.2em;
+}

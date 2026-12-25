@@ -1,4 +1,7 @@
 <script lang="ts">
+  import type { Topic } from "$lib/explain/explainer.svelte";
+  import Term from "$lib/explain/Term.svelte";
+  import { methodTopic } from "$lib/explain/topics";
   import type { Backend, Figure, Quarter, Showable } from "$lib/backend";
   import Chart from "$lib/chart/Chart.svelte";
   import type { ChartCell } from "$lib/chart/chart";
@@ -205,8 +208,10 @@
   }
 </script>
 
-{#snippet head(name: string, classes: string)}
-  <th scope="col" class={["px-2 pb-1 align-bottom font-normal text-text-2", classes]}>{name}</th>
+{#snippet head(name: string, classes: string, topic?: Topic)}
+  <th scope="col" class={["px-2 pb-1 align-bottom font-normal text-text-2", classes]}>
+    {#if topic}<Term label={name} {topic} />{:else}{name}{/if}
+  </th>
 {/snippet}
 
 <div bind:this={content} tabindex="-1" class="@container flex grow flex-col gap-6 pb-6 outline-none">
@@ -269,7 +274,7 @@
               <tr class="border-b border-rule-strong">
                 {@render head(t.quarter, "pl-0 text-left")}
                 {@render head(t.value, "text-right")}
-                {@render head(t.range, "pr-0 text-right")}
+                {@render head(t.range, "pr-0 text-right", { text: words.t.explanations.words.range })}
               </tr>
             </thead>
             <tbody>
@@ -309,7 +314,7 @@
             <thead>
               <tr class="border-b border-rule-strong">
                 {@render head(t.method, "pl-0 text-left")}
-                {@render head(t.average, "text-right")}
+                {@render head(t.average, "text-right", { text: words.t.explanations.words.error })}
                 {@render head(t.difference, "pr-0 text-right")}
               </tr>
             </thead>
@@ -317,7 +322,7 @@
               {#each ready.scores as { method, error } (method)}
                 <tr class="h-row border-b border-rule">
                   <th scope="row" class="pr-2 text-left font-normal">
-                    {t.names[method]}
+                    <Term label={t.names[method]} topic={methodTopic(method, words.t)} />
                     {#if method === ready.method}<span class="text-note text-text-2">{t.inUse}</span>{/if}
                   </th>
                   {@render errorOf(error, method === "last_year")}

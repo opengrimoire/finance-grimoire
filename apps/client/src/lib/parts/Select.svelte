@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+  import { explained, type Topic } from "$lib/explain/explainer.svelte";
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { FirstLetters, move, type Option } from "./options";
@@ -13,6 +14,8 @@
     disabled?: boolean;
     /** Also reports the option that is chosen already, for a menu that moves something each time. */
     repeats?: boolean;
+    /** Explains the chosen option. */
+    topic?: Topic | undefined;
   }
 
   const {
@@ -23,6 +26,7 @@
     labelHidden = false,
     disabled = false,
     repeats = false,
+    topic,
   }: Props = $props();
 
   const id = $props.id();
@@ -92,7 +96,9 @@
     }}
     {onkeydown}
   >
-    <span id="{id}-value" class="truncate">{options[chosen]?.label ?? ""}</span>
+    <span id="{id}-value" class={["truncate", topic && "term"]} {@attach explained(topic, false)}>
+      {options[chosen]?.label ?? ""}
+    </span>
     <ChevronDown size="0.875rem" class="shrink-0 text-text-2" />
   </button>
 </div>

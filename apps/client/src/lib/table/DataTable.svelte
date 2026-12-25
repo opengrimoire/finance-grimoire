@@ -1,4 +1,5 @@
 <script lang="ts" generics="F extends Showable">
+  import { explained, type Topic } from "$lib/explain/explainer.svelte";
   import { tick } from "svelte";
   import type { Showable } from "$lib/backend";
   import Amount from "$lib/figure/Amount.svelte";
@@ -32,10 +33,24 @@
     slotOf?: ((row: string) => Slot | undefined) | undefined;
     /** The user wants to add a row to the chart, or to remove it. */
     onpick?: ((row: string) => void) | undefined;
+    /** Explains what a row is. */
+    explain?: ((row: string) => Topic | undefined) | undefined;
   }
 
-  const { label, columns, rows, overLabel, note, scale, marked, oncheck, onmove, slotOf, onpick }: Props =
-    $props();
+  const {
+    label,
+    columns,
+    rows,
+    overLabel,
+    note,
+    scale,
+    marked,
+    oncheck,
+    onmove,
+    slotOf,
+    onpick,
+    explain,
+  }: Props = $props();
 
   const id = $props.id();
   let scroller = $state<HTMLElement>();
@@ -348,6 +363,7 @@
         <tbody>
           {#each rows as row, index (row.key)}
             {const slot = $derived(slotOf?.(row.key))}
+            {const topic = $derived(explain?.(row.key))}
             {const edge = $derived(row.total === true && "border-t border-rule")}
             <tr class="group">
               <th
@@ -365,13 +381,17 @@
                   // A question stands above the shade of the edge.
                   row.note === undefined ? "z-10" : "z-20",
                   row.note !== undefined && index > 0 && "pt-4",
-                  onpick && row.note === undefined && "cursor-pointer hover:underline",
+                  onpick &&
+                    row.note === undefined && [
+                      "cursor-pointer",
+                      topic ? "hover:text-accent" : "hover:underline",
+                    ],
                   range && isInRange({ row: index, column: 0 }, range) && "bg-hover",
                   edge,
                 ]}
               >
                 {#if row.note === undefined}
-                  {row.label}
+                  <span class={topic && "term"} {@attach explained(topic, !onpick)}>{row.label}</span>
                   {#if slot !== undefined}
                     <span class="ml-1 inline-block align-middle"><Mark {slot} /></span>
                   {/if}

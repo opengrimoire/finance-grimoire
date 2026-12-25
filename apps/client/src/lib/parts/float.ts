@@ -14,7 +14,8 @@ export function float(element: HTMLElement, anchor: Element, placement: Placemen
       strategy: "fixed",
       middleware: [
         offset(GAP),
-        flip({ padding: EDGE }),
+        // A surface beside its anchor goes below or above it if both sides are too narrow.
+        flip({ padding: EDGE, fallbackAxisSideDirection: placement.startsWith("right") ? "end" : "none" }),
         shift({ padding: EDGE }),
         size({
           padding: EDGE,

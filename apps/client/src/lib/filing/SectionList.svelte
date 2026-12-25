@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { explained } from "$lib/explain/explainer.svelte";
+  import { sectionTopic } from "$lib/explain/topics";
   import { move, type Option } from "$lib/parts/options";
   import { words } from "$lib/texts/index.svelte";
   import { isPart } from "./names";
@@ -46,7 +48,8 @@
             onselect(section.value);
           }}
         >
-          {section.label}
+          {const topic = $derived(sectionTopic(section.label, words.t))}
+          <span class={topic && "term"} {@attach explained(topic, false)}>{section.label}</span>
         </button>
       </li>
     {/each}

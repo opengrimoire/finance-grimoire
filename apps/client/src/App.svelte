@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Explanation from "$lib/explain/Explanation.svelte";
   import MenuIcon from "@lucide/svelte/icons/menu";
   import { onMount, tick } from "svelte";
   import KeyList from "$lib/app/KeyList.svelte";
@@ -225,6 +226,7 @@
         {:else}
           <SettingsPage {backend} {companies} onkeys={() => (areKeysOpen = true)} />
         {/if}
+        <Explanation area="main" />
       </main>
       {#if panel.checked && space > 0}
         <SourceView

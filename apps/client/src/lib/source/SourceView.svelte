@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Explanation from "$lib/explain/Explanation.svelte";
+  import Term from "$lib/explain/Term.svelte";
+  import { formTopic } from "$lib/explain/topics";
   import { tick } from "svelte";
   import X from "@lucide/svelte/icons/x";
   import { preferences, USUAL_PANEL_SHARE } from "$lib/app/preferences.svelte";
@@ -194,7 +197,9 @@
           {#if checked.owner !== undefined}<span>{checked.owner}</span>{/if}
           <span>{words.format.period(figure ? whenOf(figure) : checked.period)}</span>
           {#if source}<span>
-              {t.filed(source.filing.form, words.format.date(source.filing.filed))}
+              {const topic = $derived(formTopic(source.filing.form, words.t))}
+              {#if topic}<Term label={source.filing.form} {topic} />{:else}{source.filing
+                  .form}{/if}{t.filedOn(words.format.date(source.filing.filed))}
             </span>{/if}
         </p>
         {#if placeKind !== undefined}
@@ -258,4 +263,5 @@
       </p>
     {/if}
   </div>
+  <Explanation area="aside" />
 </aside>

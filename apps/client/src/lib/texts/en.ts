@@ -1,3 +1,5 @@
+import { explanations } from "./explanations/en";
+
 /** Every text of the interface in English. The type of this object is the contract of the other languages. */
 export const en = {
   currencies: { USD: "US dollars" } as Readonly<Record<string, string>>,
@@ -488,6 +490,8 @@ export const en = {
     resize: "Width of the source",
     open: "Open at the SEC",
     filed: (form: string, date: string): string => `${form}, filed ${date}`,
+    /** Follows the name of the form. */
+    filedOn: (date: string): string => `, filed ${date}`,
     /** How the document writes a number that is shown completely. */
     written: (digits: string, scale: 3 | 6 | 9): string =>
       `${digits} in the document, in ${{ 3: "thousands", 6: "millions", 9: "billions" }[scale]}`,
@@ -685,6 +689,7 @@ export const en = {
     source: "The source of this number cannot be read.",
   },
   preparing: "Preparing the table",
+  explanations,
 };
 
 /** What every language has to provide. */

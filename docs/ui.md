@@ -129,6 +129,11 @@ A filing appears in parts, because a whole one would stop the window for seconds
 
 A term with an explanation has a dotted underline. It opens a small surface that says what it is, how it is calculated, and what can mislead, in one sentence each. It never says that a value is good, bad, cheap or expensive, and never what to do.
 
+- The pointer opens it after 400 ms, and the keyboard focus does the same. A click opens it at once if the click has no other use there. In a table with a chart, a click on a line changes the chart.
+- A calculated line shows its formula with the newest numbers of the company. A reported line has no formula.
+- A press, Escape or a scroll of the term closes it. The pointer can go from the term to the text.
+- A new measure, ratio, method or form needs an explanation in both languages. A test finds a missing one, and words that judge a value.
+
 ## Behavior
 
 - A selected state is a check mark or a line in `accent`, never only a background.

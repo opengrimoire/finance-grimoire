@@ -69,7 +69,11 @@
   {/if}
   <Segmented
     label={t.formLabel}
-    options={FORMS.map((value) => ({ value, label: t.forms[value] }))}
+    options={FORMS.map((value) => ({
+      value,
+      label: t.forms[value],
+      topic: { text: words.t.explanations.words[value] },
+    }))}
     value={choices.form}
     onselect={(value) => {
       change(() => (choices.form = value));

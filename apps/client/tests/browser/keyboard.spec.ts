@@ -37,6 +37,11 @@ test("the whole path, from the search to the page of a filing, works without a m
 
   await keyboard.press("Control+Digit5");
   await page.locator("[data-filing]").first().waitFor();
+  // The names of two columns have an explanation, so the keyboard gets there before the list.
+  await keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Period to" })).toBeFocused();
+  await keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Filed", exact: true })).toBeFocused();
   await keyboard.press("Tab");
   await keyboard.press("Enter");
   await expect(page.locator("iframe")).toBeVisible();

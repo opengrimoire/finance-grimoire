@@ -1,4 +1,5 @@
 import type { Texts } from "./en";
+import { explanations } from "./explanations/es";
 
 /** Every text of the interface in Spanish, for a reader in Mexico. */
 export const es: Texts = {
@@ -456,6 +457,7 @@ export const es: Texts = {
     resize: "Ancho de la fuente",
     open: "Abrir en la SEC",
     filed: (form, date) => `${form}, presentado el ${date}`,
+    filedOn: (date) => `, presentado el ${date}`,
     written: (digits, scale) =>
       `${digits} en el documento, en ${{ 3: "miles", 6: "millones", 9: "miles de millones" }[scale]}`,
     trail: "Camino a este número",
@@ -643,4 +645,5 @@ export const es: Texts = {
     source: "No se puede leer la fuente de este número.",
   },
   preparing: "Preparando la tabla",
+  explanations,
 };

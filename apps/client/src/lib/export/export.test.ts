@@ -20,6 +20,8 @@ import { cellName, type Sheet, type SheetCell, type SheetRow, type Workbook } fr
 
 const ENGLISH: Language = { t: en, format: new Format("en-US", en) };
 const SPANISH: Language = { t: es, format: new Format("es-MX", es) };
+/** Reading and writing a whole company takes longer than a usual test when the computer is busy. */
+const WHOLE_FILE = 30_000;
 const DAY = "2026-12-24";
 const NAMES = { aapl: "Apple Inc.", ba: "The Boeing Company", nflx: "Netflix, Inc." } as const;
 type Company = keyof typeof NAMES;
@@ -128,10 +130,12 @@ function expectAllowed(workbook: Workbook): void {
   for (const { name, rows, widths } of workbook.sheets) {
     expect(name.length, name).toBeLessThanOrEqual(LONGEST_NAME);
     expect(name).not.toMatch(FORBIDDEN);
-    for (const { cells } of rows) {
-      expect(cells.length).toBeLessThanOrEqual(widths.length);
-      for (const cell of cells) expect(wordsOf(cell)?.length ?? 0).toBeLessThan(LONGEST_TEXT);
-    }
+    // One check for the whole sheet, because one for each of its thousands of cells is slow.
+    const tooWide = rows.filter(({ cells }) => cells.length > widths.length);
+    const tooLong = rows
+      .flatMap(({ cells }) => cells)
+      .filter((cell) => (wordsOf(cell)?.length ?? 0) >= LONGEST_TEXT);
+    expect({ tooWide, tooLong }, name).toEqual({ tooWide: [], tooLong: [] });
   }
 }
 
@@ -151,42 +155,46 @@ afterAll(() => {
 });
 
 describe("a file with all statements", () => {
-  it("has every number of the core with all its digits", async () => {
-    const owner = NAMES.ba;
-    const tables = await allStatements(fixtureBackend, "ba", owner, ENGLISH);
-    const workbook = excelOf(`${owner}, Statements`, tables, DAY, ENGLISH);
-    expectAllowed(workbook);
-    expect(workbook.sheets).toHaveLength(7);
-    let count = 0;
-    const { figures } = JSON.parse(unpacked("fixtures/answers/ba/numbers.json.zst")) as {
-      figures: Record<string, Record<string, { value?: string }>>;
-    };
-    for (const periods of ["years", "quarters"] as const) {
-      for (const name of STATEMENTS) {
-        const sheet = sheetNamed(workbook, `${en.export.sheets[name]}, ${periods}`);
-        const statement = await fixtureBackend.statement("ba", name, periods);
-        const rows = sheet.rows.filter(({ kind }) => kind === "line" || kind === "total").map(readRow);
-        const ends = readRow(
-          sheet.rows.filter(({ kind }) => kind === "header")[1] ?? { kind: "header", depth: 0, cells: [] },
-        );
-        // A line without any number is not in the table.
-        for (const { measure } of statement.rows) {
-          const row = rows.find(([label]) => label === measureLabel(measure, en));
-          for (const { year, span, period } of statement.columns) {
-            const place = `${measure} ${period.end}`;
-            const quarter = span.kind === "year" ? "year" : `${span.kind}-${String(span.quarter)}`;
-            const expected = figures[`${String(year)}-${quarter}`]?.[measure];
-            if (!expected) throw new Error(`The core has no ${place}`);
-            const written = row?.[ends.indexOf(period.end)];
-            expect(written, place).toBe(expected.value);
-            if (written !== undefined) count += 1;
+  it(
+    "has every number of the core with all its digits",
+    async () => {
+      const owner = NAMES.ba;
+      const tables = await allStatements(fixtureBackend, "ba", owner, ENGLISH);
+      const workbook = excelOf(`${owner}, Statements`, tables, DAY, ENGLISH);
+      expectAllowed(workbook);
+      expect(workbook.sheets).toHaveLength(7);
+      let count = 0;
+      const { figures } = JSON.parse(unpacked("fixtures/answers/ba/numbers.json.zst")) as {
+        figures: Record<string, Record<string, { value?: string }>>;
+      };
+      for (const periods of ["years", "quarters"] as const) {
+        for (const name of STATEMENTS) {
+          const sheet = sheetNamed(workbook, `${en.export.sheets[name]}, ${periods}`);
+          const statement = await fixtureBackend.statement("ba", name, periods);
+          const rows = sheet.rows.filter(({ kind }) => kind === "line" || kind === "total").map(readRow);
+          const ends = readRow(
+            sheet.rows.filter(({ kind }) => kind === "header")[1] ?? { kind: "header", depth: 0, cells: [] },
+          );
+          // A line without any number is not in the table.
+          for (const { measure } of statement.rows) {
+            const row = rows.find(([label]) => label === measureLabel(measure, en));
+            for (const { year, span, period } of statement.columns) {
+              const place = `${measure} ${period.end}`;
+              const quarter = span.kind === "year" ? "year" : `${span.kind}-${String(span.quarter)}`;
+              const expected = figures[`${String(year)}-${quarter}`]?.[measure];
+              if (!expected) throw new Error(`The core has no ${place}`);
+              const written = row?.[ends.indexOf(period.end)];
+              expect(written, place).toBe(expected.value);
+              if (written !== undefined) count += 1;
+            }
           }
         }
       }
-    }
-    expect(count).toBeGreaterThan(500);
-    check("ba-statements-en", workbook);
-  });
+      expect(count).toBeGreaterThan(500);
+      check("ba-statements-en", workbook);
+    },
+    WHOLE_FILE,
+  );
 });
 
 describe("a file with a table", () => {

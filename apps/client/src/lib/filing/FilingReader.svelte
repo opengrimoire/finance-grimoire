@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Term from "$lib/explain/Term.svelte";
+  import { formTopic } from "$lib/explain/topics";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import type { Backend, Filing, Place, Section } from "$lib/backend";
   import Button from "$lib/parts/Button.svelte";
@@ -57,6 +59,8 @@
   });
 
   /** Goes to a section, also when the user chose it before and then read on. */
+  const topic = $derived(formTopic(filing.form, words.t));
+
   function choose(value: string): void {
     onmove({ ...place, anchor: value === START ? null : value });
   }
@@ -71,7 +75,10 @@
       </Button>
     </div>
     <h2 class="text-section font-semibold">
-      {formName(filing.form, words.t)}
+      {#if topic}<Term label={formName(filing.form, words.t)} {topic} />{:else}{formName(
+          filing.form,
+          words.t,
+        )}{/if}
       <span class="ml-1 text-body font-normal text-text-2">{filing.form}</span>
     </h2>
     <p class="text-text-2 tabular-nums">

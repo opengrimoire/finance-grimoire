@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Term from "$lib/explain/Term.svelte";
+  import type { Explanation } from "$lib/texts/explanations/en";
   import type { Backend, Filing } from "$lib/backend";
   import { formName } from "$lib/filing/names";
   import { move } from "$lib/parts/options";
@@ -31,8 +33,10 @@
   }
 </script>
 
-{#snippet head(name: string)}
-  <div role="columnheader" class="border-b border-rule-strong px-2 pb-1">{name}</div>
+{#snippet head(name: string, text?: Explanation)}
+  <div role="columnheader" class="border-b border-rule-strong px-2 pb-1">
+    {#if text}<Term label={name} topic={{ text }} />{:else}{name}{/if}
+  </div>
 {/snippet}
 
 <!-- The text is in line with the tabs. Only the band under the pointer is wider. -->
@@ -41,8 +45,8 @@
   <div bind:this={table} role="table" aria-label={t.label} class="filings grid max-w-[42rem]" {onkeydown}>
     <div role="row" class="col-span-full grid grid-cols-subgrid text-text-2">
       {@render head(t.form)}
-      {@render head(t.period)}
-      {@render head(t.filed)}
+      {@render head(t.period, words.t.explanations.words.period)}
+      {@render head(t.filed, words.t.explanations.words.filed)}
       <div role="columnheader" class="border-b border-rule-strong">
         <span class="sr-only">{words.t.source.open}</span>
       </div>

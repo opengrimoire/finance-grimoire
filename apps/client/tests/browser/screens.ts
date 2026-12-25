@@ -10,6 +10,7 @@ import {
   openReported,
 } from "./company";
 import { numberOf, openCompare, toggleCompanies } from "./compare";
+import { explainRow, explanation } from "./explain";
 import { answerDialog, chooseFile, exportButton } from "./export";
 import { forecastChart, openForecast } from "./forecast";
 import { putList } from "./list";
@@ -201,6 +202,38 @@ export const SCREENS: readonly Screen[] = [
       await openRatios(page, "Boeing");
       await ratioCell(page, "debt_to_equity").click();
       await page.locator('[data-step="input-1"]').waitFor();
+    },
+  },
+  {
+    name: "explained-ratio",
+    open: async (page: Page): Promise<void> => {
+      await openRatios(page, "Boeing");
+      await explainRow(page, "current_ratio");
+      await explanation(page).getByRole("list").waitFor();
+    },
+  },
+  {
+    name: "explained-reported",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page);
+      await explainRow(page, "selling_general_and_administrative");
+    },
+  },
+  {
+    name: "explained-method",
+    open: async (page: Page): Promise<void> => {
+      await openForecast(page);
+      await page.getByRole("button", { name: "Theta", exact: true }).click();
+      await explanation(page).waitFor();
+    },
+  },
+  {
+    name: "large-text-explained",
+    open: async (page: Page): Promise<void> => {
+      await enlargeText(page);
+      await openRatios(page, "Boeing");
+      await explainRow(page, "current_ratio");
+      await explanation(page).getByRole("list").waitFor();
     },
   },
   { name: "valuation", open: (page) => openValuation(page, "Netflix") },

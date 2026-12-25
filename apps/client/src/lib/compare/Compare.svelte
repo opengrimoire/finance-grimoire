@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { measureTopic } from "$lib/explain/topics";
   import type { Backend, CompanyStatus, Figure, PeriodsName, StatementName } from "$lib/backend";
   import { MOST_PICKED, slotOf, toggled } from "$lib/chart/band";
   import ChartBand from "$lib/chart/ChartBand.svelte";
@@ -260,6 +261,11 @@
               label: measureLabel(value, words.t),
             }))}
             value={comparison.measure}
+            topic={measureTopic(
+              comparison.measure,
+              comparison.table === "ratios" || comparison.table === "valuation",
+              words.t,
+            )}
             onselect={(value: string) => {
               change(() => {
                 comparison.chooseMeasure(value);

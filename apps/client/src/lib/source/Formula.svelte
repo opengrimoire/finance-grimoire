@@ -8,8 +8,8 @@
   interface Props {
     figure: WithFormula;
     label: string;
-    /** Shows where an input comes from. `from` names the button. */
-    onenter: (figure: Figure, from: string) => void;
+    /** Shows where an input comes from. `from` names the button. Without it, the numbers are only text. */
+    onenter?: (figure: Figure, from: string) => void;
   }
 
   const { figure, label, onenter }: Props = $props();
@@ -46,16 +46,22 @@
           <span class="block text-note text-text-2">{words.format.period(input.period)}</span>
         {/if}
       </span>
-      <CheckButton
-        label={name}
-        figure={input}
-        style={words.format.exactStyle(input)}
-        marked={false}
-        data-step={from}
-        oncheck={() => {
-          onenter(input, from);
-        }}
-      />
+      {#if onenter}
+        <CheckButton
+          label={name}
+          figure={input}
+          style={words.format.exactStyle(input)}
+          marked={false}
+          data-step={from}
+          oncheck={() => {
+            onenter(input, from);
+          }}
+        />
+      {:else}
+        <span class="px-2 whitespace-nowrap">
+          <Amount figure={input} style={words.format.exactStyle(input)} />
+        </span>
+      {/if}
     </li>
   {/each}
   {#if figure.formula === "change"}

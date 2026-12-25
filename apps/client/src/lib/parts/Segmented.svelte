@@ -1,9 +1,11 @@
 <script lang="ts" generics="T extends string">
+  import { explained, type Topic } from "$lib/explain/explainer.svelte";
   import { move, type Option } from "./options";
 
   interface Props {
     label: string;
-    options: readonly Option<T>[];
+    /** An option can have an explanation. */
+    options: readonly (Option<T> & { readonly topic?: Topic })[];
     value: T;
     onselect: (value: T) => void;
     disabled?: boolean;
@@ -52,7 +54,7 @@
         if (option.value !== value) onselect(option.value);
       }}
     >
-      {option.label}
+      <span class={option.topic && "term"} {@attach explained(option.topic, false)}>{option.label}</span>
     </button>
   {/each}
 </div>

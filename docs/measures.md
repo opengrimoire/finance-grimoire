@@ -109,3 +109,13 @@ Companies do not put the same costs in the same line, so some ratios are not dir
 
 - **Disney:** depreciation has its own line and is not part of the cost of revenue. This makes the gross margin higher, and it changes the days of inventory and of payables.
 - **Alphabet:** since 2023 the cash flow statement has the depreciation of property and equipment, but no line for the amortization of intangible assets. EBITDA and the ratios that use it are a little lower than with both lines.
+
+## Sources of the explanations
+
+The app explains each line, ratio, method and main word of a filing in our own words, in `apps/client/src/lib/texts/explanations/`. These sources define the meaning:
+
+- **Lines of the statements:** the definitions in the [US GAAP taxonomy of 2025](https://xbrl.fasb.org/us-gaap/2025/elts/us-gaap-doc-2025.xml). The text of the taxonomy belongs to its owner, so we do not copy it.
+- **Ratios:** the sections above.
+- **Forecast methods:** [forecast.md](forecast.md).
+- **Reports:** the instructions of [Form 10-K](https://www.sec.gov/files/form10-k.pdf) and [Form 10-Q](https://www.sec.gov/files/form10-q.pdf). [Rule 12b-15](https://www.law.cornell.edu/cfr/text/17/240.12b-15) describes an amended report.
+- **Sections of a report:** the same forms, [Item 103 of Regulation S-K](https://www.law.cornell.edu/cfr/text/17/229.103) for legal proceedings and [AS 2415](https://pcaobus.org/oversight/standards/auditing-standards/details/AS2415) for doubts about the future of a company.
