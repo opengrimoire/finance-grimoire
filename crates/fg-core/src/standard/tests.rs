@@ -1036,3 +1036,77 @@ fn a_restated_year_says_that_the_year_before_has_another_basis() {
     assert_eq!(note(2022, "revenue"), None);
     assert_eq!(note(2020, "revenue"), None);
 }
+
+#[test]
+fn a_balance_keeps_its_own_filing_and_shows_the_number_that_a_later_note_gives() {
+    const EQUITY: &str = "StockholdersEquity";
+    let on = |year| Period {
+        start: None,
+        end: date(year, 3, 31),
+    };
+    let sheet = |year, equity| {
+        let numbers = [
+            ("Assets", 900),
+            ("Liabilities", 900 - equity),
+            (EQUITY, equity),
+        ];
+        (on(year), numbers)
+    };
+    let (old, new) = (sheet(2024, 400), sheet(2025, 500));
+    let restated = [(EQUITY, 450)];
+    let mut company = Company::default()
+        .file("first", date(2024, 5, 1), &[(old.0, &old.1)])
+        .file(
+            "second",
+            date(2025, 5, 1),
+            &[(new.0, &new.1), (old.0, &restated)],
+        );
+    for line in &mut company.lines {
+        line.statement = Some(Statement::Balance);
+    }
+    for fact in &mut company.facts {
+        let is_note = fact.value == Some(Decimal::from(450));
+        fact.statement = (!is_note).then_some(Statement::Balance);
+    }
+    // The first three measures of the other tests, because the helpers find them by name.
+    let balance = |id: &str, tag: &str| Measure {
+        statement: Statement::Balance,
+        ..measure(id, Kind::Balance, &[tag])
+    };
+    let mut equity = balance("research", EQUITY);
+    equity.tags.push(Alternative(vec![Term {
+        origin: Origin::Note,
+        ..term(EQUITY)
+    }]));
+    let mut rules = Measures {
+        measures: vec![
+            balance("revenue", "Assets"),
+            balance("costs", "Liabilities"),
+            equity,
+        ],
+        ..measures()
+    };
+    let others = |rules: &Measures| {
+        let result = company.known_at(rules, &[], None);
+        let quarter = Span::Quarter(1);
+        // The column still adds up.
+        assert_eq!(value(&result, 2024, quarter, "revenue"), Some(900));
+        assert_eq!(value(&result, 2024, quarter, "costs"), Some(500));
+        assert_eq!(value(&result, 2024, quarter, "research"), Some(400));
+        figure(&result, 2024, quarter, "research")
+            .versions()
+            .iter()
+            .filter_map(|figure| Some(figure.number()?.0))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(others(&rules), [Decimal::from(450)]);
+    rules.exceptions.push(Exception {
+        wrong: vec![WrongQuarter {
+            accession: "second".to_owned(),
+            year: 2024,
+            quarter: 1,
+        }],
+        ..exception("research")
+    });
+    assert!(others(&rules).is_empty());
+}

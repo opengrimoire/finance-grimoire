@@ -426,7 +426,15 @@ tags = [
 id = "equity_of_parent"
 statement = "balance"
 kind = "balance"
-tags = ["StockholdersEquity"]
+# A later filing gives a restated equity of an old quarter only in the statement of equity, which counts as a note here.
+tags = [
+  "StockholdersEquity",
+  { tag = "StockholdersEquity", origin = "note" },
+  [
+    { tag = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", origin = "note" },
+    { tag = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", origin = "note", dimensions = "us-gaap:StatementEquityComponentsAxis=us-gaap:NoncontrollingInterestMember", minus = true },
+  ],
+]
 formula = { plus = ["total_equity"], minus = ["equity_of_minority_owners"], optional = ["equity_of_minority_owners"] }
 
 [[measure]]
@@ -442,6 +450,7 @@ kind = "balance"
 tags = [
   "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
   ["StockholdersEquity", { tag = "MinorityInterest", optional = true }],
+  { tag = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", origin = "note" },
 ]
 
 [[measure]]
@@ -1107,6 +1116,20 @@ measure = "diluted_average_shares"
 mistaken_unit = { below = "1000000", factor = "1000000" }
 reason = "Since 2024 the filings show the shares in millions and tag them as if they were single shares."
 filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390826000035/mcd-20251231.htm"
+
+[[exception]]
+company = "mcd"
+measure = "equity_of_parent"
+wrong = [{ accession = "0000063908-19-000062", year = 2018, quarter = 1 }]
+reason = "The statement of equity in this report gives the deficit of March 2018 without its minus sign."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390819000062/mcd-6302019x10q.htm"
+
+[[exception]]
+company = "mcd"
+measure = "total_equity"
+wrong = [{ accession = "0000063908-19-000062", year = 2018, quarter = 1 }]
+reason = "The statement of equity in this report gives the deficit of March 2018 without its minus sign."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390819000062/mcd-6302019x10q.htm"
 
 [[exception]]
 company = "mcd"

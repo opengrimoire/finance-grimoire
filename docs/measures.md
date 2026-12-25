@@ -15,7 +15,7 @@ This file explains how the app calculates a number that no filing states. The fo
 - **Missing input.** If an input is missing, the ratio is missing. The source panel says which input. Some inputs are optional, for example short-term investments: a company without that line does not have them, and the formula leaves them out.
 - **No meaning (n/m).** A division by zero, by a negative number or by a number close to zero has no meaning. "Close to zero" is less than 10 times the smallest step of the reported number. With fewer steps, the rounding of the filing alone can change the result by more than 5%.
 - **Does not apply (n/a).** A company without inventory has no days of inventory and no cash conversion cycle.
-- **Newest version.** A past column uses the newest version of each number, also when a later filing changed it. It does not show what an investor knew on that day. A later filing can also print the same number with fewer digits, for example in millions and not in tenths of a million. The app then uses the rounded one, so the last digit of a ratio can differ from a calculation with the first filing.
+- **Newest version.** A past column uses the newest version of each number, also when a later filing changed it. It does not show what an investor knew on that day. A later filing can also print the same number with fewer digits, for example in millions and not in tenths of a million. The app then uses the rounded one, so the last digit of a ratio can differ from a calculation with the first filing. A balance sheet is different: all its lines come from the newest report that prints the balance sheet of that day, so that it adds up. When a later report gives a restated equity only in its statement of equity, the column keeps its own number and the app shows the later one beside it. An average that needs both has no result, because the two have different bases.
 
 ## Definitions with more than one use
 
@@ -115,7 +115,7 @@ Companies do not put the same costs in the same line, so some ratios are not dir
 - **McDonald's:** in some periods, the note about debt names an amount that is due within one year, but the balance sheet keeps it in long-term debt. The app uses the balance sheet, so it does not count the amount twice.
 - **Finance leases:** the debt lines of some companies include them, for example those of Tesla. Those of Alphabet include them in the filings before the yearly report of 2024, and not later. This report also takes them out of the end of 2023. Debt ratios with and without them are not directly comparable.
 - **Delta:** the short-term debt includes what the company owes for fuel that it bought with a card. The balance sheet has its own line for it.
-- **Alphabet:** the class B shares are not listed. Their market value uses the price of class A, and the source panel says so.
+- **Shares without a price:** the class B shares of Alphabet and the class A shares of Nike and UPS are not listed. Each can turn into one listed share, so its market value uses the price of the listed class. The source panel says so.
 
 ## Sources of the explanations
 
