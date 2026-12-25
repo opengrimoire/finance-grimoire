@@ -9,6 +9,8 @@
   import { Choices, TABS } from "$lib/company/choices.svelte";
   import CompaniesPage from "$lib/company/CompaniesPage.svelte";
   import CompanyPage from "$lib/company/CompanyPage.svelte";
+  import Compare from "$lib/compare/Compare.svelte";
+  import { Comparison } from "$lib/compare/comparison.svelte";
   import { Companies } from "$lib/data/companies.svelte";
   import { DataList } from "$lib/data/list.svelte";
   import IconButton from "$lib/parts/IconButton.svelte";
@@ -37,6 +39,7 @@
   const route = new Route();
   const panel = new SourcePanel();
   const choices = new Choices();
+  const comparison = new Comparison();
   // The backend never changes while the app is open.
   // svelte-ignore state_referenced_locally
   const list = new DataList(backend);
@@ -201,6 +204,16 @@
               {zoom}
             />
           {/key}
+        {:else if route.view.area === "compare"}
+          <Compare
+            {backend}
+            {companies}
+            {panel}
+            {comparison}
+            oncompanies={() => {
+              open({ area: "companies" });
+            }}
+          />
         {:else}
           <SettingsPage {backend} {companies} onkeys={() => (areKeysOpen = true)} />
         {/if}
@@ -222,7 +235,10 @@
 
 <!-- It is always here, because a screen reader ignores an area that appears together with its text. -->
 <p class="sr-only" aria-live="polite">
-  {#if panel.checked}{panel.checked.label}, {sentenceOf(panel.checked.shown, words)}{/if}
+  {#if panel.checked}
+    {#if panel.checked.owner !== undefined}{panel.checked.owner},{/if}
+    {panel.checked.label}, {sentenceOf(panel.checked.shown, words)}
+  {/if}
 </p>
 
 {#if areKeysOpen}

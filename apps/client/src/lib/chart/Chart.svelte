@@ -14,6 +14,7 @@
     type ChartColumn,
     type ChartSeries,
     closest,
+    daysTo,
     type Drawn,
     drawn,
     FILLS,
@@ -117,12 +118,19 @@
     const values = last.flatMap((one) => (one && one.column === last[0]?.column ? [one.value] : []));
     return values.length === series.length ? values : undefined;
   });
+  /** Where the longest line ends. The names stand below each other after it. */
+  const farthest = $derived(
+    Math.max(...lines.map((all, row) => xOf({ column: all.findLastIndex(Boolean), series: row }))),
+  );
   const isNamedAtEnd = $derived(isWide && ends !== undefined && areApart(ends.map(y), NAME_HEIGHT));
   const unitText = $derived(words.format.scaledUnit(unit, scale));
   const hasLegend = $derived(named && !isNamedAtEnd);
   const right = $derived(isNamedAtEnd || (isWide && neighbors.length > 0) ? EDGE.x + nameWidth : EDGE.x);
+  /** Places of the points that have their own day. */
+  const days = $derived(series.map(({ points }) => points.map((one) => one?.day && daysTo(one.day))));
   const x = $derived.by(() => {
-    const places = columns.map(({ at }) => at);
+    const own = days.flat().filter((day) => typeof day === "number");
+    const places = [...columns.map(({ at }) => at), ...own];
     const [least, most] = [Math.min(...places), Math.max(...places)];
     // One column alone stands in the middle.
     const domain = least === most ? [least - 1, most + 1] : [least, most];
@@ -131,7 +139,10 @@
       .range([EDGE.x, width - right]);
   });
   const xs = $derived(columns.map(({ at }) => x(at)));
-  const xOf = (column: number): number => xs[column] ?? 0;
+  const xOf = ({ column, series: row }: ChartCell): number => {
+    const day = days[row]?.[column];
+    return typeof day === "number" ? x(day) : (xs[column] ?? 0);
+  };
   const barWidth = $derived(barWidthOf(xs));
 
   const years = $derived(
@@ -140,7 +151,7 @@
   const longest = $derived(years.reduce((one, { tick }) => (tick.length > one.length ? tick : one), ""));
   const below = $derived(
     ticksThatFit(
-      years.map(({ column }) => xOf(column)),
+      years.map(({ column }) => xs[column] ?? 0),
       tickWidth + BETWEEN,
     ).flatMap((index) => years[index] ?? []),
   );
@@ -178,13 +189,13 @@
   });
   const spoken = $derived.by(() => {
     const point = series[place.series]?.points[place.column];
-    const column = columns[place.column];
+    const period = point?.day === undefined ? columns[place.column]?.name : words.format.date(point.day);
     const one = series[place.series];
-    if (!point || !column || !one) return t.empty;
+    if (!point || period === undefined || !one) return t.empty;
     const { low, high } = point.range ?? {};
     const value = write(point.figure, place.series);
     const range = low === undefined || high === undefined ? undefined : t.range(amount(low), amount(high));
-    return t.point(column.name, one.name, value, range);
+    return t.point(period, one.name, value, range);
   });
 
   const write = (figure: Showable, row: number): string =>
@@ -195,14 +206,15 @@
   function pathsOf(row: number): { known: string; expected: string; range: string } {
     const all = lines[row] ?? [];
     const from = series[row]?.expectedFrom ?? all.length;
+    const at = (one: Drawn | undefined): number => xOf({ column: one?.column ?? 0, series: row });
     const isDrawn = (one: Drawn | undefined): boolean => one !== undefined;
     const path = line<Drawn | undefined>()
       .defined(isDrawn)
-      .x((one) => xOf(one?.column ?? 0))
+      .x(at)
       .y((one) => y(one?.value ?? 0));
     const band = area<Drawn | undefined>()
       .defined(isDrawn)
-      .x((one) => xOf(one?.column ?? 0))
+      .x(at)
       .y0((one) => y(one?.low ?? 0))
       .y1((one) => y(one?.high ?? 0));
     const ahead = from < all.length ? all.slice(Math.max(0, from - 1)) : [];
@@ -234,10 +246,18 @@
   function cellAt(event: MouseEvent): ChartCell | undefined {
     const box = plot?.getBoundingClientRect();
     if (!box) return undefined;
-    const column = closest(
-      xs.map((one, index) => (lines.some((all) => all[index]) ? one : undefined)),
-      event.clientX - box.left,
+    const across = event.clientX - box.left;
+    const nearest = lines.map((all, series) =>
+      closest(
+        all.map((one, column) => one && xOf({ column, series })),
+        across,
+      ),
     );
+    const best = closest(
+      nearest.map((column, series) => (column === undefined ? undefined : xOf({ column, series }))),
+      across,
+    );
+    const column = best === undefined ? undefined : nearest[best];
     if (column === undefined) return undefined;
     const row = closest(
       lines.map((all) => {
@@ -285,11 +305,11 @@
   }
 </script>
 
-{#snippet dot(slot: Slot, column: number, value: number, isExpected: boolean, isLarge: boolean)}
+{#snippet dot(slot: Slot, at: number, value: number, isExpected: boolean, isLarge: boolean)}
   <!-- The ring stands outside of the shape. An expected number is hollow. -->
   <path
     d={shapeOf(slot)}
-    transform="translate({xOf(column)} {y(value)}){isLarge ? ' scale(1.25)' : ''}"
+    transform="translate({at} {y(value)}){isLarge ? ' scale(1.25)' : ''}"
     stroke-width={isExpected ? 2 : 4}
     paint-order="stroke"
     class={isExpected ? ["fill-surface", STROKES[slot]] : ["stroke-surface", FILLS[slot]]}
@@ -376,20 +396,14 @@
             />
           {/each}
           {#if active}
-            <line
-              x1={xOf(active.column)}
-              x2={xOf(active.column)}
-              y1="0"
-              y2={height}
-              class="stroke-rule-strong"
-            />
+            <line x1={xOf(active)} x2={xOf(active)} y1="0" y2={height} class="stroke-rule-strong" />
           {/if}
           {#each series as one, row (one.key)}
             {#if kind === "bar"}
               {#each lines[row] ?? [] as number, column (column)}
                 {#if number}
                   <path
-                    d={barPath(xOf(column), barWidth, y(0), y(number.value))}
+                    d={barPath(xOf({ column, series: row }), barWidth, y(0), y(number.value))}
                     class={[FILLS[one.slot], active?.column === column && "stroke-text"]}
                   />
                 {/if}
@@ -402,18 +416,24 @@
                 <path d={paths.expected} stroke-dasharray="4 5" />
               </g>
               {#each dotsOf(row) as { at, isExpected } (at.column)}
-                {@render dot(one.slot, at.column, at.value, isExpected, false)}
+                {@render dot(one.slot, xOf({ column: at.column, series: row }), at.value, isExpected, false)}
               {/each}
             {/if}
           {/each}
           {#if kind === "line"}
             {#each noted as one (one.key)}
-              {@render dot(one.slot, active?.column ?? 0, one.value, false, true)}
+              {@render dot(
+                one.slot,
+                xOf({ column: active?.column ?? 0, series: one.row }),
+                one.value,
+                false,
+                true,
+              )}
             {/each}
           {/if}
           {#if marked && has(marked)}
             <circle
-              cx={xOf(marked.column)}
+              cx={xOf(marked)}
               cy={y(lines[marked.series]?.[marked.column]?.value ?? 0)}
               r="6"
               stroke-width="2"
@@ -429,7 +449,7 @@
             <span
               aria-hidden="true"
               class="pointer-events-none absolute -translate-y-1/2 text-note whitespace-nowrap"
-              style:left="{xOf(end.column) + BETWEEN}px"
+              style:left="{farthest + BETWEEN}px"
               style:top="{y(end.value)}px"
             >
               {one.name}
@@ -438,12 +458,12 @@
         {/each}
       {/if}
       {#if active && noted.length > 0}
-        {const isLeft = $derived(xOf(active.column) > width / 2)}
+        {const isLeft = $derived(xOf(active) > width / 2)}
         <div
           aria-hidden="true"
           class="floating pointer-events-none absolute top-1 z-10 px-3 py-2 whitespace-nowrap tabular-nums"
-          style:left={isLeft ? undefined : `${String(xOf(active.column) + BETWEEN)}px`}
-          style:right={isLeft ? `${String(width - xOf(active.column) + BETWEEN)}px` : undefined}
+          style:left={isLeft ? undefined : `${String(xOf(active) + BETWEEN)}px`}
+          style:right={isLeft ? `${String(width - xOf(active) + BETWEEN)}px` : undefined}
         >
           <p class="text-note text-text-2">{columns[active.column]?.name}</p>
           {#each noted as one (one.key)}
@@ -451,6 +471,9 @@
               <Mark slot={one.slot} />
               <span class="font-semibold">{write(one.point.figure, one.row)}</span>
               <span class="text-text-2">{one.name}</span>
+              {#if one.point.day !== undefined}
+                <span class="ml-auto pl-2 text-note text-text-2">{words.format.date(one.point.day)}</span>
+              {/if}
             </p>
             {#if one.point.range}
               <p class="pl-5 text-note text-text-2">
@@ -462,9 +485,11 @@
       {/if}
     </div>
     <div class="col-start-2 relative h-5 text-note text-text-2 tabular-nums" aria-hidden="true">
-      <span bind:clientWidth={tickWidth} class="invisible absolute">{longest}</span>
+      <span bind:clientWidth={tickWidth} class="invisible absolute whitespace-nowrap">{longest}</span>
       {#each below as { tick, column } (column)}
-        <span class="absolute top-1 -translate-x-1/2" style:left="{xOf(column)}px">{tick}</span>
+        <span class="absolute top-1 whitespace-nowrap -translate-x-1/2" style:left="{xs[column] ?? 0}px">
+          {tick}
+        </span>
       {/each}
     </div>
   </div>

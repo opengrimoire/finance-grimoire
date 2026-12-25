@@ -32,7 +32,6 @@ test("a planned area keeps its place and only says that it is in progress", asyn
   await page.goto("/");
   const planned = page.getByRole("navigation").locator("[aria-disabled=true]");
   await expect(planned).toHaveText([
-    "Compare",
     "Portfolios",
     "Market",
     "Projects",

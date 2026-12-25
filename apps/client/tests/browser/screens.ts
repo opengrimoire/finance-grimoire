@@ -9,6 +9,7 @@ import {
   openFilings,
   openReported,
 } from "./company";
+import { numberOf, openCompare, toggleCompanies } from "./compare";
 import { forecastChart, openForecast } from "./forecast";
 import { putList } from "./list";
 import { openRatios, ratioCell } from "./ratios";
@@ -334,6 +335,34 @@ export const SCREENS: readonly Screen[] = [
       await enlargeText(page);
       await openForecast(page);
       await forecastChart(page).waitFor();
+    },
+  },
+  { name: "compare", open: openCompare },
+  {
+    name: "compare-index",
+    open: async (page: Page): Promise<void> => {
+      await openCompare(page);
+      await toggleCompanies(page, "Boeing");
+      await page.getByRole("radio", { name: /= 100$/u }).click();
+      await numberOf(page, "Apple", "2026").click();
+      await page.getByRole("complementary").waitFor();
+    },
+  },
+  {
+    name: "compare-quarters",
+    open: async (page: Page): Promise<void> => {
+      await openCompare(page);
+      await page.getByRole("combobox", { name: /^(Periods|Periodos)/u }).click();
+      await page.getByRole("option", { name: /^(Quarters|Trimestres)$/u }).click();
+      await numberOf(page, "Netflix", /./u).first().waitFor();
+      await charts(page).focus();
+    },
+  },
+  {
+    name: "large-text-compare",
+    open: async (page: Page): Promise<void> => {
+      await enlargeText(page);
+      await openCompare(page);
     },
   },
   { name: "settings", open: openSettings },

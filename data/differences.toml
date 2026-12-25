@@ -70,10 +70,10 @@ filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000075/nvd
 [[explanation]]
 company = "googl"
 check = "quarters"
-items = ["depreciation_and_amortization"]
+items = ["depreciation_and_amortization", "ebitda"]
 periods = ["2021", "2022"]
 largest = 2453000000
-reason = "Since the 10-K of fiscal 2023, the cash flow statement only shows the depreciation of property and equipment. The older quarters also have amortization and impairment."
+reason = "Since the 10-K of fiscal 2023, the cash flow statement only shows the depreciation of property and equipment. The older quarters also have amortization and impairment. EBITDA has the same difference."
 filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204424000022/goog-20231231.htm"
 
 [[explanation]]
@@ -241,16 +241,16 @@ filing = "https://www.sec.gov/Archives/edgar/data/320187/000032018720000047/nke-
 [[explanation]]
 company = "nke"
 check = "quarters"
-items = ["depreciation_and_amortization"]
+items = ["depreciation_and_amortization", "ebitda"]
 periods = ["2023", "2024"]
-largest = 156000000
-reason = "Since fiscal 2025 the cash flow statement has one line for depreciation and amortization. The older quarters have two, and the second one also has impairment and other costs."
+largest = 157000000
+reason = "Since fiscal 2025 the cash flow statement has one line for depreciation and amortization. The older quarters have two, and the second one also has impairment and other costs. EBITDA has the same difference."
 filing = "https://www.sec.gov/Archives/edgar/data/320187/000032018725000047/nke-20250531.htm"
 
 [[explanation]]
 company = "jnj"
 check = "quarters"
-items = ["income_from_continuing_operations", "ebit"]
+items = ["income_from_continuing_operations", "ebit", "ebitda"]
 periods = ["2021", "2022"]
 largest = 3077000000
 reason = "The company moved its consumer health business, Kenvue, to discontinued operations in 2023. The filings show the new numbers for the year, but not for each quarter with the same basis."

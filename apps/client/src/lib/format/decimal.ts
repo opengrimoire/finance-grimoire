@@ -22,3 +22,28 @@ export function isZero(value: Decimal): boolean {
 export function wholeDigits(value: Decimal): number {
   return /^-?0*(\d*)/u.exec(value)?.[1]?.length ?? 0;
 }
+
+/** Digits that a number has after its point in a division. */
+const PARTS = 28;
+
+/** Writes a number as a count of its smallest part, for whole numbers of any size. */
+function toParts(value: Decimal): bigint {
+  const [whole = "0", part = ""] = value.replace("-", "").split(".");
+  const parts = BigInt(whole + part.padEnd(PARTS, "0").slice(0, PARTS));
+  return value.startsWith("-") ? -parts : parts;
+}
+
+/**
+ * Returns a number as an index in which another one is 100, with a fixed count of decimals.
+ *
+ * @param base - The number that counts as 100. It is above zero.
+ */
+export function indexOf(value: Decimal, base: Decimal, decimals: number): Decimal {
+  const divisor = toParts(base);
+  if (divisor <= 0n) throw new RangeError(`An index cannot start at ${base}`);
+  const parts = toParts(value) * 100n * 10n ** BigInt(decimals);
+  const half = parts < 0n ? -divisor : divisor;
+  // Twice the number plus the divisor rounds the last digit away from zero.
+  const rounded = (2n * parts + half) / (2n * divisor);
+  return shift(rounded.toString(), -decimals);
+}

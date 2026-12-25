@@ -11,10 +11,10 @@ const DAY = 24 * 60 * 60 * 1000;
 const MOST_DECIMALS = 28;
 /** Most decimals of a complete number. A division can have many more, and nobody reads them. */
 const READABLE_DECIMALS = 6;
-const READABLE_RATIO_DECIMALS: Partial<Record<Measure, number>> = { ratio: 4, days: 2 };
+const READABLE_RATIO_DECIMALS: Partial<Record<Measure, number>> = { ratio: 4, days: 2, index: 2 };
 
 /** What a unit measures. It decides the decimals and whether the scale of the table applies. */
-export type Measure = "money" | "per_share" | "shares" | "percent" | "ratio" | "days";
+export type Measure = "money" | "per_share" | "shares" | "percent" | "ratio" | "days" | "index";
 
 const OWN_UNITS: Readonly<Record<string, Measure>> = {
   shares: "shares",
@@ -22,6 +22,8 @@ const OWN_UNITS: Readonly<Record<string, Measure>> = {
   ratio: "ratio",
   percent: "percent",
   days: "days",
+  // A number whose first period counts as 100.
+  index: "index",
 };
 const DECIMALS: Readonly<Record<Measure, number>> = {
   money: 0,
@@ -30,6 +32,7 @@ const DECIMALS: Readonly<Record<Measure, number>> = {
   percent: 1,
   ratio: 2,
   days: 0,
+  index: 1,
 };
 
 /** Returns what a unit such as `USD`, `USD/shares` or `percent` measures. */
@@ -197,7 +200,9 @@ export class Format {
 
   /** Writes a number completely, with its unit. */
   exact(value: Decimal, unit: string): string {
-    if (measureOf(unit) === "percent") return `${this.number(shift(value, 2), 2)}%`;
+    const measure = measureOf(unit);
+    if (measure === "percent") return `${this.number(shift(value, 2), 2)}%`;
+    if (measure === "index") return this.number(value, this.#exactDecimals(value, unit));
     return `${this.number(value, this.#exactDecimals(value, unit))} ${this.unit(unit)}`.trim();
   }
 
@@ -266,6 +271,7 @@ export class Format {
     if (measure === "days") return units.days;
     if (measure === "ratio") return units.times;
     if (measure === "percent") return "%";
+    if (measure === "index") return units.index;
     const code = unit.split("/", 1)[0] ?? unit;
     const currency = currencies[code] ?? code;
     return measure === "per_share" ? units.perShare(currency) : currency;
@@ -293,6 +299,11 @@ export class Format {
   /** Names a month, from 1 to 12, for a sentence. */
   month(month: number): string {
     return this.#monthName.format(Date.UTC(2000, month - 1));
+  }
+
+  /** Writes the month of a day as "Sep 2026". */
+  monthOfYear(day: string): string {
+    return this.date(day).replace(/^\d+ /u, "");
   }
 
   /** Names a quarter of a fiscal year, for example "Q3 2026". */

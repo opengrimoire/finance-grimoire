@@ -191,6 +191,7 @@
           {#if written !== undefined}<span class="text-note text-text-2">{written}</span>{/if}
         </p>
         <p class="flex flex-wrap gap-x-3 text-note text-text-2">
+          {#if checked.owner !== undefined}<span>{checked.owner}</span>{/if}
           <span>{words.format.period(figure ? whenOf(figure) : checked.period)}</span>
           {#if source}<span>
               {t.filed(source.filing.form, words.format.date(source.filing.filed))}

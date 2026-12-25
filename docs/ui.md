@@ -123,6 +123,7 @@ A filing appears in parts, because a whole one would stop the window for seconds
 - The chart is one stop of the Tab key. The left and right arrows change the period, up and down change the series, and Enter checks the number. A hidden table has the same numbers for a screen reader, except when the visible table stands below.
 - A table of statements, ratios or valuation has its chart above it. A click or Space on the name of a line adds the line to the chart or removes it. A line with another unit gets its own chart, never a second axis. Money of one line over quarters or years has bars, and everything else has lines.
 - The user can hide these charts. The app remembers it for all tables.
+- The comparison has one measure, up to five companies, one chart and one table. It places each point at its real date, and each cell shows the end of its period, because fiscal years end in different months. [measures.md](measures.md) explains the columns and "first period = 100". One sentence names the companies without a number and says why.
 
 ## Explaining a term
 

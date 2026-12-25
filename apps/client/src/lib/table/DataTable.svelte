@@ -8,7 +8,7 @@
   import { words } from "$lib/texts/index.svelte";
   import { labelWidthFor } from "./fit";
   import { isInRange, moveInGrid, type Position, rangeOf, toTabSeparated } from "./grid";
-  import type { Cell, Column, Row } from "./table";
+  import { type Cell, type Column, figuresOf, type Row } from "./table";
 
   interface Props {
     /** Name of the table for a screen reader. */
@@ -64,11 +64,11 @@
   /** Where a range starts. The active cell is its other end. */
   let anchor = $state.raw<Position>();
 
-  const figures = $derived(rows.flatMap((row) => row.figures));
+  const figures = $derived(rows.flatMap(figuresOf));
   const unit = $derived(words.format.tableUnit(figures, scale));
   /** The line above the table. */
   const above = $derived([unit, note].filter(Boolean).join(". "));
-  const styles = $derived(rows.map((row) => rowStyle(row.figures, scale)));
+  const styles = $derived(rows.map((row) => rowStyle(figuresOf(row), scale)));
   const headings = $derived(rows.map((row) => row.figures.length === 0));
 
   /** Place of the active cell. It is the newest number of the first line until the user chooses one. */
@@ -358,7 +358,8 @@
                 style:padding-left="{row.depth + 0.5}rem"
                 style:box-shadow={edges({ row: index, column: 0 })}
                 class={[
-                  "sticky left-0 h-row w-(--labels) max-w-(--labels) min-w-(--labels) bg-surface py-1 pr-4 text-left align-bottom -outline-offset-2 group-hover:bg-hover",
+                  "sticky left-0 h-row w-(--labels) max-w-(--labels) min-w-(--labels) bg-surface py-1 pr-4 text-left -outline-offset-2 group-hover:bg-hover",
+                  row.days ? "align-top" : "align-bottom",
                   row.total === true ? "font-semibold" : "font-normal",
                   headings[index] === true && row.note === undefined && "text-text-2",
                   // A question stands above the shade of the edge.
@@ -396,18 +397,31 @@
                     aria-selected={isChosen ? true : undefined}
                     style:box-shadow={isMarked ? "inset 0 -2px 0 var(--color-rule-strong)" : edges(position)}
                     class={[
-                      "h-row cursor-pointer px-2 py-1 text-right align-bottom whitespace-nowrap -outline-offset-2",
+                      "h-row px-2 py-1 text-right whitespace-nowrap -outline-offset-2",
+                      row.days ? "align-top" : "align-bottom",
+                      figure && "cursor-pointer",
                       isMarked
                         ? "bg-marker"
                         : [
-                            "decoration-1 underline-offset-3 group-hover:bg-hover hover:underline",
+                            "group-hover:bg-hover",
+                            figure && "decoration-1 underline-offset-3 hover:underline",
                             isChosen && "bg-hover",
                           ],
                       row.total === true && "font-semibold",
                       edge,
                     ]}
                   >
-                    <Amount {figure} style={styles[index] ?? { scale }} marked={isMarked} />
+                    {#if figure}
+                      <Amount {figure} style={styles[index] ?? { scale }} marked={isMarked} />
+                      {const day = $derived(row.days?.[order])}
+                      {#if day !== undefined}
+                        <span class={["block text-note", !isMarked && "text-text-2"]}>
+                          {words.format.date(day)}
+                        </span>
+                      {/if}
+                    {:else}
+                      <span class="text-note text-text-3">{words.t.noPeriod}</span>
+                    {/if}
                   </td>
                 {/each}
               {/if}

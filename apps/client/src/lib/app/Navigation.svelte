@@ -46,7 +46,7 @@
 
 <nav aria-label={t.label} class="flex min-h-full flex-col py-3">
   {@render entry(t.companies, isCompany, { area: "companies" })}
-  {@render planned(t.compare)}
+  {@render entry(t.compare, view.area === "compare", { area: "compare" })}
   <h2 id="planned" class="mt-6 px-4.5 pb-1 text-note text-text-2">{t.planned}</h2>
   <ul aria-labelledby="planned">
     {#each PLANNED as area (area)}

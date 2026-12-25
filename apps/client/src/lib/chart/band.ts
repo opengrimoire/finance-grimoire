@@ -1,7 +1,7 @@
 import type { Showable } from "$lib/backend";
 import { measureOf } from "$lib/format/format";
-import type { Row } from "$lib/table/table";
-import type { ChartSeries, Slot } from "./chart";
+import { type ChartSeries, type Slot } from "./chart";
+import { figuresOf, type Row } from "$lib/table/table";
 
 /** The rows of a table in its chart. The place in the list gives a row its color, which it keeps. */
 export type Picked = readonly (string | undefined)[];
@@ -48,12 +48,13 @@ export function bandOf(rows: readonly Row<Showable>[], picked: Picked, hasBars: 
   for (const slot of SLOTS) {
     const row = rows.find(({ key }) => key === picked[slot]);
     if (!row) continue;
-    const unit = row.figures.find((figure) => "value" in figure)?.unit;
+    const unit = figuresOf(row).find((figure) => "value" in figure)?.unit;
     if (unit === undefined) {
       empty.push(row.label);
       continue;
     }
-    const series = { key: row.key, name: row.label, slot, points: row.figures.map((figure) => ({ figure })) };
+    const points = row.figures.map((figure, index) => figure && { figure, day: row.days?.[index] });
+    const series = { key: row.key, name: row.label, slot, points };
     units.set(unit, [...(units.get(unit) ?? []), series]);
   }
   const charts = [...units].map(([unit, series]): BandChart => {

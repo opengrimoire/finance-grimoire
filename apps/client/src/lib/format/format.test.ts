@@ -4,7 +4,7 @@ import { calculatedExample as calculated, reportedExample, YEAR as period } from
 import { en } from "$lib/texts/en";
 import { es } from "$lib/texts/es";
 import { systemLanguage } from "$lib/texts/index.svelte";
-import { shift } from "./decimal";
+import { indexOf, shift } from "./decimal";
 import { chartScale, Format, lengthOf, rowStyle, scaleOf, sizeOf } from "./format";
 
 const english = new Format("en-US", en);
@@ -180,6 +180,16 @@ it("a standard table is shown in the largest unit that keeps its numbers readabl
   expect(sized("-1234567")).toBe(3);
   expect(sized("999")).toBe(0);
   expect(sizeOf([reportedExample("14776353000", "shares")])).toBe(0);
+});
+
+it("an index is exact for numbers of any size", () => {
+  expect(indexOf("416161000000", "93736000000", 8)).toBe("443.97136639");
+  expect(indexOf("0.2697", "0.2697", 8)).toBe("100");
+  expect(indexOf("-1", "3", 2)).toBe("-33.33");
+  expect(indexOf("2", "3", 2)).toBe("66.67");
+  expect(() => indexOf("1", "0", 2)).toThrow(RangeError);
+  expect(english.exact("443.97136639", "index")).toBe("443.97");
+  expect(english.amount("443.97136639", "index", { scale: 6 })).toBe("444.0");
 });
 
 it("a month has its name in the language of the interface", () => {

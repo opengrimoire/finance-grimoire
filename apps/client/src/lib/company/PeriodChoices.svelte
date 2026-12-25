@@ -5,7 +5,7 @@
   import { type Choices, LENGTHS } from "./choices.svelte";
 
   interface Props {
-    choices: Choices;
+    choices: Pick<Choices, "periods" | "length">;
     /** The kinds of periods that the table has. */
     options?: readonly [PeriodsName, ...PeriodsName[]];
     /** Changes what the table shows. */

@@ -33,7 +33,7 @@ export const shapeOf = (slot: Slot): string => symbol(SHAPES[slot], SHAPE_AREA)(
 /** A period of the horizontal axis. */
 export interface ChartColumn {
   readonly key: string;
-  /** Place on the axis. Only the distances between the columns count. */
+  /** Place on the axis. Only the distances count. They are days when the points have their own day. */
   readonly at: number;
   /** Text below the axis. A column without one has only its name. */
   readonly tick?: string | undefined;
@@ -45,6 +45,8 @@ export interface ChartColumn {
 export interface ChartPoint {
   readonly figure: Showable;
   readonly range?: Range | undefined;
+  /** Its own day, when the series of a column end on different days. It is also its place on the axis. */
+  readonly day?: string | undefined;
 }
 
 export interface ChartSeries {
@@ -63,6 +65,9 @@ export interface ChartCell {
   readonly series: number;
 }
 
+/** Counts the days to a date, for a place on the axis. */
+export const daysTo = (day: string): number => Date.parse(day) / DAY;
+
 /** The part of a series that the chart can draw. */
 export interface Drawn {
   readonly column: number;
@@ -79,6 +84,8 @@ export interface Axis {
   /** Decimals that the ticks need. */
   readonly decimals: number;
 }
+
+const DAY = 24 * 60 * 60 * 1000;
 
 /** A chart has from three to five lines. */
 const LINES = [4, 3, 5] as const;

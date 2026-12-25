@@ -13,6 +13,7 @@ export const en = {
     shares: "shares",
     days: "days",
     times: "times",
+    index: "first period = 100",
   },
   large: { 6: "million", 9: "billion", 12: "trillion" },
   periods: {
@@ -23,6 +24,8 @@ export const en = {
     other: "Period to",
     moment: "At",
   },
+  /** In a cell of a table with a period that a company does not have. */
+  noPeriod: "No period",
   states: {
     meaningless: "n/m",
     notApplicable: "n/a",
@@ -330,6 +333,42 @@ export const en = {
     /** Describes the name of a line of a table for a screen reader. */
     inChart: "In the chart",
     period: "Period",
+  },
+  compare: {
+    /** Names the list of companies and says how many of them are chosen. */
+    companies: (count: number, most: number): string => `Companies (${String(count)} of ${String(most)})`,
+    full: (most: number): string =>
+      `You can compare ${String(most)} companies. Remove one to add another one.`,
+    table: "Table",
+    measure: "Line",
+    numbers: "Numbers",
+    values: "Values",
+    index: "First period = 100",
+    /** Names a number that is an index. */
+    indexOf: (measure: string): string => `${measure} (first period = 100)`,
+    /** Above a column. The periods of the companies end around this month or in this year. */
+    around: "Around",
+    year: "Year",
+    period: (over: string, name: string): string => `${over} ${name}`,
+    /** What the second line of each cell is. */
+    end: "End of the period",
+    base: (over: string, name: string): string =>
+      `100 is the number of each company in the first column, ${over.toLowerCase()} ${name}`,
+    noBase:
+      "These companies have no period in which all of them have a number, so the table shows the values.",
+    remarks: {
+      no_such_item: (names: readonly string[]): string => `Without this item: ${names.join(", ")}.`,
+      no_number: (names: readonly string[]): string => `Without a number for this line: ${names.join(", ")}.`,
+      no_period: (names: readonly string[]): string =>
+        `Without numbers in these periods: ${names.join(", ")}.`,
+      no_index: (names: readonly string[]): string =>
+        `No first period = 100, because the first number is not above zero: ${names.join(", ")}.`,
+    },
+    broken: (names: readonly string[]): string =>
+      `The app could not read the numbers of these companies: ${names.join(", ")}.`,
+    choose: "Choose at least one company.",
+    noCompanies: "Download a company first.",
+    noPeriods: "The filings on this device have no such periods for these companies.",
   },
   forecast: {
     /** Names one number for the source panel. */

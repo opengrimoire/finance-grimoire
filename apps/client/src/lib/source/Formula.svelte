@@ -63,6 +63,12 @@
       {@render signed("\u2212")}
       <span class="flex-1 px-2 text-right">1</span>
     </li>
+  {:else if "unit" in figure && figure.unit === "index"}
+    <!-- The first period counts as 100. -->
+    <li class="flex min-h-row items-center gap-2">
+      {@render signed("\u00d7")}
+      <span class="flex-1 px-2 text-right">100</span>
+    </li>
   {:else if figure.formula === "average"}
     <!-- The rule shows that the sum comes first. -->
     <li class="flex min-h-row items-center gap-2 border-t border-rule">

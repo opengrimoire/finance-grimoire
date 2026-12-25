@@ -8,7 +8,7 @@
   import TableShape from "$lib/parts/TableShape.svelte";
   import TextField from "$lib/parts/TextField.svelte";
   import type { SourcePanel } from "$lib/source/panel.svelte";
-  import { measureLabel } from "$lib/statements/standard";
+  import { measureLabel, periodsOf } from "$lib/statements/standard";
   import { words } from "$lib/texts/index.svelte";
   import type { Choices } from "./choices.svelte";
   import { Latest } from "./latest.svelte";
@@ -34,9 +34,6 @@
   const SCALE = 6;
   /** Most days in the list. An older price has little to do with the newest reports. */
   const MOST_DAYS = 60;
-
-  /** Every ratio with a price is over 12 months, so the quarters and the 12 months have the same numbers. */
-  const PRICED = ["quarters", "years"] as const;
 
   let content = $state<HTMLElement>();
   let table = $state<HTMLElement>();
@@ -273,7 +270,7 @@
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <PeriodChoices
         {choices}
-        options={PRICED}
+        options={periodsOf("valuation")}
         change={(choose: () => void) => {
           panel.clear();
           choose();

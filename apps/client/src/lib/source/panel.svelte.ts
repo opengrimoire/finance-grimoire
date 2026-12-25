@@ -8,6 +8,8 @@ export const FOLLOW_DELAY = 120;
 /** A number that the user checks. */
 export interface Checked {
   readonly company: string;
+  /** Name of the company, for a table with several ones. */
+  readonly owner?: string | undefined;
   /** Names the table, because two tables can have the same cell. */
   readonly table: string;
   readonly cell: Cell;

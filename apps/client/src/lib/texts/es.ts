@@ -16,6 +16,7 @@ export const es: Texts = {
     shares: "acciones",
     days: "días",
     times: "veces",
+    index: "primer periodo = 100",
   },
   large: { 6: "millones", 9: "mil millones", 12: "billones" },
   periods: {
@@ -26,6 +27,7 @@ export const es: Texts = {
     other: "Periodo terminado el",
     moment: "Al",
   },
+  noPeriod: "Sin periodo",
   states: {
     meaningless: "n/s",
     notApplicable: "n/a",
@@ -311,6 +313,35 @@ export const es: Texts = {
       `En la gráfica caben ${String(most)} líneas. Haz clic en el nombre de una de ellas para quitarla.`,
     inChart: "En la gráfica",
     period: "Periodo",
+  },
+  compare: {
+    companies: (count, most) => `Empresas (${String(count)} de ${String(most)})`,
+    full: (most) => `Puedes comparar ${String(most)} empresas. Quita una para agregar otra.`,
+    table: "Tabla",
+    measure: "Línea",
+    numbers: "Cifras",
+    values: "Valores",
+    index: "Primer periodo = 100",
+    indexOf: (measure) => `${measure} (primer periodo = 100)`,
+    around: "Cerca de",
+    year: "Año",
+    period: (over, name) => `${over} ${name}`,
+    end: "Fin del periodo",
+    base: (over, name) =>
+      `100 es la cifra de cada empresa en la primera columna, ${over.toLowerCase()} ${name}`,
+    noBase:
+      "Estas empresas no tienen un periodo en el que todas tengan una cifra, así que la tabla muestra los valores.",
+    remarks: {
+      no_such_item: (names) => `No tienen este concepto: ${names.join(", ")}.`,
+      no_number: (names) => `Sin cifra para esta línea: ${names.join(", ")}.`,
+      no_period: (names) => `Sin cifras en estos periodos: ${names.join(", ")}.`,
+      no_index: (names) =>
+        `Sin primer periodo = 100, porque la primera cifra no es mayor que cero: ${names.join(", ")}.`,
+    },
+    broken: (names) => `La aplicación no pudo leer las cifras de estas empresas: ${names.join(", ")}.`,
+    choose: "Elige al menos una empresa.",
+    noCompanies: "Primero descarga una empresa.",
+    noPeriods: "Los reportes en este dispositivo no tienen periodos así para estas empresas.",
   },
   forecast: {
     name: "Pronóstico de ingresos",

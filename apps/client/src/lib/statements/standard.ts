@@ -1,6 +1,8 @@
 import {
   type Heading,
   type KeyedNumber,
+  PERIODS,
+  type PeriodsName,
   type StandardStatement,
   type StatementName,
   STATEMENTS,
@@ -8,7 +10,7 @@ import {
 } from "$lib/backend";
 import { type Format, sizeOf } from "$lib/format/format";
 import type { ChartColumn } from "$lib/chart/chart";
-import type { Column, Row } from "$lib/table/table";
+import { type Column, figuresOf, type Row } from "$lib/table/table";
 import type { Texts } from "$lib/texts/en";
 import type { TableContent } from "./reported";
 
@@ -111,7 +113,7 @@ const LAYOUT: Readonly<Record<TableName, readonly Line[]>> = {
   ],
 };
 
-const measuresOf = (...tables: readonly TableName[]): ReadonlySet<string> =>
+export const measuresOf = (...tables: readonly TableName[]): ReadonlySet<string> =>
   new Set(
     tables.flatMap((table) =>
       LAYOUT[table].flatMap(({ measure, question }) => (question === true ? [] : [measure])),
@@ -121,6 +123,13 @@ const measuresOf = (...tables: readonly TableName[]): ReadonlySet<string> =>
 /** Measures and ratios that this version of the app can put in order. */
 export const KNOWN_MEASURES = measuresOf(...STATEMENTS);
 export const KNOWN_RATIOS = measuresOf("ratios", "valuation");
+
+/** Every ratio with a price is over 12 months, so the quarters and the 12 months have the same numbers. */
+const PRICED_PERIODS = ["quarters", "years"] as const;
+
+/** Returns the kinds of periods that a table has. */
+export const periodsOf = (table: TableName): readonly [PeriodsName, ...PeriodsName[]] =>
+  table === "valuation" ? PRICED_PERIODS : PERIODS;
 
 /** Key of the column with the price that counts now. */
 export const NOW = "now";
@@ -228,7 +237,7 @@ export function standardTable(
       ? [{ key: measure, label: measureLabel(measure, texts), depth, total: isTotal, figures }]
       : [];
   });
-  return { columns, rows, scale: sizeOf(rows.flatMap((row) => row.figures)) };
+  return { columns, rows, scale: sizeOf(rows.flatMap(figuresOf)) };
 }
 
 /** Places the columns of a table on the axis of a chart. A year stands below its first quarter. */

@@ -94,6 +94,15 @@ A change needs a positive amount one year before, so a loss in that year gives n
 - **Small divisors.** A small positive amount gives a very large ratio. Boeing had common equity of only 237 million dollars in the first quarter of 2026, so its price to book was 769. The number is correct, but it says more about the small divisor than about the price.
 - **Versions.** A past column divides the price of that day by the newest version of each reported number.
 
+## Comparing companies
+
+Fiscal periods end in different months, so the comparison puts each period in the column of its closest calendar period, and shows the real end of the period below each number.
+
+- **Quarters and last 12 months.** The column is the calendar quarter that contains the day 45 days before the end of the period. For example, a quarter that ends on 26 April or on 3 April stands around March.
+- **Years.** The column is the calendar year that contains the day 165 days before the end of the fiscal year. The year that Nvidia ends in January 2026 stands in 2025, and the year that Microsoft ends in June 2026 stands in 2026. This can be another year than the fiscal year in the name of the period.
+- **First period = 100.** Number ÷ number of the first period × 100. The first period is the first column in which every company has a number. A company without any number for the line does not count for this choice. If the first number of a company is zero or negative, the company has no result. If there is no common period, the table shows the values.
+- **Currency.** The comparison does not convert money. All current companies report in US dollars.
+
 ## Differences between companies
 
 Companies do not put the same costs in the same line, so some ratios are not directly comparable. The source panel shows the lines that each number uses.

@@ -2,6 +2,7 @@
 export type View =
   | { readonly area: "companies" }
   | { readonly area: "company"; readonly company: string }
+  | { readonly area: "compare" }
   | { readonly area: "settings" };
 
 /** The view on screen and the ones before it. The app has no addresses, so the browser cannot keep them. */

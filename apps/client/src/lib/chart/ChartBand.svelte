@@ -15,16 +15,31 @@
     /** The periods suit bars. */
     hasBars: boolean;
     /** The user tried to add a row, but there is no space for it. */
-    isFull: boolean;
+    isFull?: boolean;
+    /** What to say about the rows without any number, if the usual sentence is not enough. */
+    remarks?: readonly string[] | undefined;
     marked: Cell | undefined;
     oncheck: (cell: Cell, figure: F, plot: HTMLElement) => void;
     onmove: (cell: Cell, figure: F, plot: HTMLElement) => void;
   }
 
-  const { label, columns, rows, picked, hasBars, isFull, marked, oncheck, onmove }: Props = $props();
+  const {
+    label,
+    columns,
+    rows,
+    picked,
+    hasBars,
+    isFull = false,
+    remarks,
+    marked,
+    oncheck,
+    onmove,
+  }: Props = $props();
 
   const t = $derived(words.t.chart);
   const band = $derived(bandOf(rows, picked, hasBars));
+  /** What to say about the rows that have no number. */
+  const sentences = $derived(remarks ?? (band.empty.length > 0 ? [t.without(band.empty)] : []));
   /** Charts below each other have their periods at the same place. */
   const names = $derived(
     band.charts.length > 1
@@ -75,9 +90,9 @@
   {#if band.charts.length === 0 && band.empty.length === 0}
     <p class="text-text-2">{t.choose}</p>
   {/if}
-  {#if band.empty.length > 0}
-    <p class="text-note text-text-2">{t.without(band.empty)}</p>
-  {/if}
+  {#each sentences as sentence (sentence)}
+    <p class="text-note text-text-2">{sentence}</p>
+  {/each}
   <p role="status" class={["text-note text-text-2", !isFull && "sr-only"]}>
     {isFull ? t.full(MOST_PICKED) : ""}
   </p>
