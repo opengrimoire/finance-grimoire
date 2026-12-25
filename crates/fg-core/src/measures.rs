@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use jiff::civil::Date;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 
@@ -80,6 +81,8 @@ pub struct Term {
     pub origin: Origin,
     /// Pairs `axis=member` separated by `|`. Empty for the whole company.
     pub dimensions: String,
+    /// It only counts for periods that end on this day or later.
+    pub since: Option<Date>,
 }
 
 /// A term as the file has it: only its tag, or a table.
@@ -106,6 +109,8 @@ struct TermTable {
     origin: Origin,
     #[serde(default)]
     dimensions: String,
+    #[serde(default)]
+    since: Option<Date>,
 }
 
 impl Term {
@@ -128,6 +133,7 @@ impl From<TermText> for Term {
                 optional: false,
                 origin: Origin::Face,
                 dimensions: String::new(),
+                since: None,
             },
             TermText::Table(table) => Self {
                 tag: table.tag,
@@ -137,6 +143,7 @@ impl From<TermText> for Term {
                 optional: table.optional,
                 origin: table.origin,
                 dimensions: table.dimensions,
+                since: table.since,
             },
         }
     }

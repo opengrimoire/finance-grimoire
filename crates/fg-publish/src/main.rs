@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use fg_core::fact::Statement;
+use fg_core::ratios;
 use fg_core::standard::Span;
 use fg_data::batch::Batch;
 use fg_data::rows::read_facts;
@@ -22,8 +23,8 @@ use fg_publish::verify::Public;
 use jiff::Timestamp;
 
 const USAGE: &str = "Usage:
-  fg-publish table <folder of the rules> <folder of all companies> <company> <income|balance|cash_flow> <year|quarter|last_twelve_months>
-  fg-publish trace <folder of the rules> <folder of all companies> <company> <measure> <fiscal year>
+  fg-publish table <folder of the rules> <folder of all companies> <company> <income|balance|cash_flow|ratios|valuation> <year|quarter|last_twelve_months>
+  fg-publish trace <folder of the rules> <folder of all companies> <company> <measure or ratio> <fiscal year>
   fg-publish gaps <folder of the rules> <folder of all companies> [company]...
   fg-publish compare <folder of the rules> <folder of all companies> [company]...
   fg-publish pack [--renew] <folder of the rules> <folder of all companies> <published folder> [company]...
@@ -56,7 +57,6 @@ fn main() -> ExitCode {
 fn run(words: &[&str]) -> Result<String, Box<dyn Error>> {
     match words {
         ["table", rules, companies, company, statement, span] => {
-            let statement = Statement::from_name(statement).ok_or(USAGE)?;
             let wanted = match *span {
                 "year" => |span| span == Span::Year,
                 "quarter" => |span| matches!(span, Span::Quarter(_)),
@@ -64,7 +64,11 @@ fn run(words: &[&str]) -> Result<String, Box<dyn Error>> {
                 _ => return Err(USAGE.into()),
             };
             let table = Table::read(Path::new(rules), Path::new(companies), company)?;
-            Ok(table.statement(statement, wanted))
+            Ok(match *statement {
+                "ratios" => table.ratios(ratios::Table::Ratios, wanted),
+                "valuation" => table.ratios(ratios::Table::Valuation, wanted),
+                name => table.statement(Statement::from_name(name).ok_or(USAGE)?, wanted),
+            })
         }
         ["trace", rules, companies, company, measure, year] => {
             let table = Table::read(Path::new(rules), Path::new(companies), company)?;

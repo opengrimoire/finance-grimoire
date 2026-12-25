@@ -1,4 +1,4 @@
-import type { Figure, Period, Showable } from "$lib/backend";
+import { causeOf, type Figure, type Period, type Showable } from "$lib/backend";
 import type { Texts } from "$lib/texts/en";
 import { type Decimal, isZero, shift, wholeDigits } from "./decimal";
 
@@ -9,8 +9,9 @@ const DASH = "\u2013";
 const DAY = 24 * 60 * 60 * 1000;
 /** More digits than any number of the core has. */
 const MOST_DECIMALS = 28;
-/** More decimals than any reported number has. A division can have many more, and nobody reads them. */
+/** Most decimals of a complete number. A division can have many more, and nobody reads them. */
 const READABLE_DECIMALS = 6;
+const READABLE_RATIO_DECIMALS: Partial<Record<Measure, number>> = { ratio: 4, days: 2 };
 
 /** What a unit measures. It decides the decimals and whether the scale of the table applies. */
 export type Measure = "money" | "per_share" | "shares" | "percent" | "ratio" | "days";
@@ -18,6 +19,7 @@ export type Measure = "money" | "per_share" | "shares" | "percent" | "ratio" | "
 const OWN_UNITS: Readonly<Record<string, Measure>> = {
   shares: "shares",
   pure: "ratio",
+  ratio: "ratio",
   percent: "percent",
   days: "days",
 };
@@ -150,9 +152,11 @@ export class Format {
 
   /** Writes the value of a figure as a table shows it, or the sign for its state. */
   figure(figure: Showable, style: Style): string {
-    if (figure.state === "missing") return DASH;
-    if (figure.state === "meaningless") return this.#texts.states.meaningless;
-    if (figure.state === "not_applicable") return this.#texts.states.notApplicable;
+    if (!("value" in figure)) {
+      const { state } = causeOf(figure);
+      if (state === "missing") return DASH;
+      return state === "meaningless" ? this.#texts.states.meaningless : this.#texts.states.notApplicable;
+    }
     const measure = measureOf(figure.unit);
     const decimals = style.decimals ?? DECIMALS[measure];
     if (measure === "percent") return `${this.number(shift(figure.value, 2), decimals)}%`;
@@ -179,8 +183,12 @@ export class Format {
   }
 
   #exactDecimals(value: Decimal, unit: string): number {
+    const measure = measureOf(unit);
     const decimals = value.split(".")[1]?.length ?? 0;
-    return Math.max(Math.min(decimals, READABLE_DECIMALS), DECIMALS[measureOf(unit)]);
+    // A ratio is seldom a whole number. If it is, it counts something, such as new shares.
+    if (measure === "ratio" && decimals === 0) return 0;
+    const most = READABLE_RATIO_DECIMALS[measure] ?? READABLE_DECIMALS;
+    return Math.max(Math.min(decimals, most), DECIMALS[measure]);
   }
 
   /** Writes a large number with words, for a sentence or an axis: "391.0 billion". */

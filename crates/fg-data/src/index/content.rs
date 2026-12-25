@@ -7,6 +7,7 @@ use fg_core::calendar::Calendar;
 use fg_core::fact::Statement;
 use fg_core::figure::Shown;
 use fg_core::market::Market;
+use fg_core::ratios::{RATIOS, Statements};
 use fg_core::reported::{ReportedStatement, reported_statements};
 use fg_core::standard::{Column, Periods, Standardized, Standardizer};
 use jiff::civil::Date;
@@ -50,6 +51,8 @@ pub struct Content {
     pub origin: String,
     pub measures: Vec<String>,
     pub columns: Vec<Column>,
+    /// What a table shows of the ratios in each column.
+    ratios: Vec<Vec<Shown>>,
     /// The statements of each filing in the words of the company, with the newest filing first.
     pub reported: Vec<(Statement, ReportedStatement)>,
     /// Its shares and prices.
@@ -100,14 +103,41 @@ impl Content {
         let Standardized { columns } =
             Standardizer::new(&rules.measures, &rules.splits, id, calendar, &facts, &lines)
                 .known_at(day);
-        let measures = rules.measures.measures.iter();
+        let measures: Vec<String> = rules
+            .measures
+            .measures
+            .iter()
+            .map(|measure| measure.id.clone())
+            .collect();
+        let market = Market::new(&rules.splits, id, &known.shares, &facts, &prices);
+        let statements = Statements {
+            measures: &measures,
+            columns: &columns,
+            market: &market,
+        };
+        let ratios = columns.iter().map(|column| {
+            let figures = statements.ratios(RATIOS, column.year, column.span);
+            let figures = figures.unwrap_or_default();
+            figures.iter().map(Shown::from).collect()
+        });
         Ok(Self {
             origin,
-            measures: measures.map(|measure| measure.id.clone()).collect(),
+            ratios: ratios.collect(),
+            measures,
             columns,
             reported: reported_statements(&rules.splits, id, &facts, &lines),
-            market: Market::new(&rules.splits, id, &known.shares, &facts, &prices),
+            market,
         })
+    }
+
+    /// Returns what a table shows for a measure or a ratio in a column.
+    pub fn shown(&self, id: &str, column: usize) -> Option<Shown> {
+        if let Some(place) = self.measures.iter().position(|one| one == id) {
+            let figure = self.columns.get(column)?.figures.get(place)?;
+            return Some(Shown::from(figure));
+        }
+        let place = RATIOS.iter().position(|ratio| ratio.id == id)?;
+        self.ratios.get(column)?.get(place).cloned()
     }
 
     /// Returns what the list of companies shows: the newest quarter, and the revenue of the newest 12 months
@@ -201,6 +231,11 @@ impl Content {
         for (position, column) in &columns {
             for (measure, figure) in self.measures.iter().zip(&column.figures) {
                 cells.push(CellRow::new(measure, *position, &Shown::from(figure))?);
+            }
+        }
+        for ((position, _), cells_of_column) in columns.iter().zip(&self.ratios) {
+            for (ratio, shown) in RATIOS.iter().zip(cells_of_column) {
+                cells.push(CellRow::new(ratio.id, *position, shown)?);
             }
         }
         // The order of the key makes a smaller table in less time.

@@ -12,6 +12,12 @@ const place = {
   anchor: "f-1",
 } as const;
 
+/** The ratios with a price: a table for each kind of periods, and the numbers of now with their inputs. */
+interface RecordedValuation {
+  readonly tables: Record<string, unknown>;
+  readonly now: Record<string, unknown>;
+}
+
 /** Reads the recorded numbers of a company as the server of the fixtures does. */
 function recorded(company: string): {
   summary: unknown;
@@ -19,7 +25,8 @@ function recorded(company: string): {
   figures: Record<string, Record<string, unknown>>;
   reported: Record<string, Record<string, unknown>>;
   worth: unknown;
-  typed: { worth: unknown };
+  valuation: RecordedValuation;
+  typed: { worth: unknown; valuation: RecordedValuation };
 } {
   const file = readFileSync(`fixtures/answers/${company}/numbers.json.zst`);
   return JSON.parse(zstdDecompressSync(file).toString("utf8")) as ReturnType<typeof recorded>;
@@ -70,13 +77,14 @@ describe("answers of the core", () => {
     let restated = 0;
     const visit = (figure: Figure): void => {
       states.add(figure.state);
+      if (figure.state === "no_result") figure.inputs.forEach(visit);
       if (figure.state !== "reported" && figure.state !== "calculated") return;
       for (const { name } of figure.notes) notes.add(name);
       restated += figure.versions.length;
       if (figure.state === "calculated") figure.inputs.forEach(visit);
     };
     for (const company of ["aapl", "ba", "nflx"]) {
-      const { summary, statements, figures, worth, typed } = recorded(company);
+      const { summary, statements, figures, worth, valuation, typed } = recorded(company);
       const before = ANSWERS.worth(worth, "worth");
       const after = ANSWERS.worth(typed.worth, "typed");
       // Apple has no price in the test data.
@@ -85,9 +93,22 @@ describe("answers of the core", () => {
       for (const { value } of [before, after]) if (value) visit(value);
       expect(ANSWERS.summary(summary, "summary")).not.toBeNull();
       const tables = Object.entries(statements).map(([name, table]) => ANSWERS.statement(table, name));
-      expect(tables).toHaveLength(STATEMENTS.length * PERIODS.length);
+      expect(tables).toHaveLength((STATEMENTS.length + 1) * PERIODS.length);
       for (const { columns, rows } of tables)
         for (const { cells } of rows) expect(cells).toHaveLength(columns.length);
+      for (const { tables: priced, now } of [valuation, typed.valuation]) {
+        expect(Object.keys(priced).sort()).toEqual([...PERIODS].sort());
+        for (const [name, table] of Object.entries(priced)) {
+          const { statement, days, now: last } = ANSWERS.valuation(table, name);
+          expect(days).toHaveLength(statement.columns.length);
+          expect(last?.cells).toHaveLength(statement.rows.length);
+          expect(Object.keys(now).sort()).toEqual(statement.rows.map(({ measure }) => measure).sort());
+        }
+        for (const [measure, figure] of Object.entries(now)) {
+          const read = ANSWERS.figure_now(figure, measure);
+          if (read) visit(read);
+        }
+      }
       for (const [period, measures] of Object.entries(figures))
         for (const [measure, figure] of Object.entries(measures)) {
           const read = ANSWERS.figure(figure, `${period} ${measure}`);
@@ -98,6 +119,7 @@ describe("answers of the core", () => {
       "calculated",
       "given",
       "missing",
+      "no_result",
       "not_applicable",
       "price",
       "reported",
@@ -154,6 +176,24 @@ describe("answers of the core", () => {
         { state: "missing", period, reason: "not_derivable" },
         { state: "meaningless", period, reason: "negative_base" },
         { state: "not_applicable", period, reason: "no_such_item" },
+        { state: "given", value: "365", unit: "days", period, origin: "days", address: null },
+        {
+          state: "no_result",
+          period,
+          cause: { state: "meaningless", reason: "small_change" },
+          formula: "quotient",
+          measure: "operating_leverage",
+          inputs: [
+            {
+              state: "no_result",
+              period,
+              cause: { state: "missing", reason: "no_price" },
+              formula: null,
+              measure: null,
+              inputs: [],
+            },
+          ],
+        },
         price({ name: "fails", address: "https://www.sec.gov/a.zip", reported: "2026-09-26" }),
         price({ name: "holdings", address: "https://www.sec.gov/b.zip", reported: "2026-09-26", reports: 3 }),
         price({ name: "typed" }),

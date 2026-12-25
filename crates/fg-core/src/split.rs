@@ -33,7 +33,7 @@ impl Split {
                 start: None,
             },
             origin: Given::Split,
-            address: self.filing.clone(),
+            address: Some(self.filing.clone()),
         }
     }
 }

@@ -6,10 +6,11 @@ use std::sync::Arc;
 use fg_core::fact::Statement;
 use fg_core::figure::Figure;
 use fg_core::market::{Market, Worth};
+use fg_core::ratios::Ratio;
 use fg_core::reported::ReportedStatement;
 use fg_core::standard::{Periods, Span};
 use fg_data::company::{CompanyError, Filing};
-use fg_data::index::{Index, IndexError, StandardStatement, Summary};
+use fg_data::index::{Index, IndexError, StandardStatement, Summary, Valuation};
 use fg_data::library::Library;
 use fg_data::sections::Section;
 use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
@@ -291,7 +292,36 @@ pub async fn statement(
     answered(&downloads, answer).await
 }
 
-/// Returns a number of a statement with everything that it was calculated from.
+/// Returns the ratios of the statements, in one kind of period.
+#[tauri::command]
+pub async fn ratios(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    company: String,
+    periods: Periods,
+) -> Result<StandardStatement, CommandError> {
+    let answer = index.ratios(&downloads.rules(), &company, periods).await;
+    answered(&downloads, answer).await
+}
+
+/// Returns the ratios with the price of the shares: each period with the price of its time, and the newest 12
+/// months with the price of now, which can be a typed one.
+#[tauri::command]
+pub async fn valuation(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    data: State<'_, UserData>,
+    company: String,
+    periods: Periods,
+) -> Result<Valuation, CommandError> {
+    let typed = data.typed_quote(&company).await?;
+    let answer = index
+        .valuation(&downloads.rules(), &company, periods, typed)
+        .await;
+    answered(&downloads, answer).await
+}
+
+/// Returns a number of a statement, or a ratio, with everything that it was calculated from.
 #[tauri::command]
 pub async fn figure(
     index: State<'_, Arc<Index>>,
@@ -301,8 +331,30 @@ pub async fn figure(
     span: Span,
     measure: String,
 ) -> Result<Option<Figure>, CommandError> {
+    let rules = downloads.rules();
+    let answer = if Ratio::find(&measure).is_some() {
+        index.ratio(&rules, &company, year, span, &measure).await
+    } else {
+        index
+            .figure(&rules, &company, year, span, &measure, None)
+            .await
+    };
+    answered(&downloads, answer).await
+}
+
+/// Returns a ratio of the newest 12 months with the price of now, and with everything that it was calculated
+/// from.
+#[tauri::command]
+pub async fn figure_now(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    data: State<'_, UserData>,
+    company: String,
+    measure: String,
+) -> Result<Option<Figure>, CommandError> {
+    let typed = data.typed_quote(&company).await?;
     let answer = index
-        .figure(&downloads.rules(), &company, year, span, &measure, None)
+        .ratio_now(&downloads.rules(), &company, &measure, typed)
         .await;
     answered(&downloads, answer).await
 }
@@ -516,8 +568,10 @@ mod tests {
 
     use fg_core::calendar::Calendar;
     use fg_core::fact::{Fact, Line, PlaceKind};
+    use fg_core::market::{Market, Quote};
+    use fg_core::ratios::{RATIOS, Statements, Table};
     use fg_core::reported::reported_statements;
-    use fg_core::standard::Standardizer;
+    use fg_core::standard::{Column, Standardizer};
     use fg_data::company::Company;
     use fg_data::rules::Rules;
     use fg_updates::downloads::{CompanyProfile, Step};
@@ -606,7 +660,10 @@ mod tests {
         worth: Worth,
         /// The same with the prices of [`typed_values`], as the interface asks for them in its tests.
         typed: Typed,
+        /// The statements and the ratios.
         statements: BTreeMap<String, StandardStatement>,
+        valuation: Valuations,
+        /// Numbers of the statements and ratios.
         figures: BTreeMap<String, BTreeMap<String, Figure>>,
         /// The statements in the words of the company, by filing and name.
         reported: BTreeMap<String, BTreeMap<&'static str, ReportedStatement>>,
@@ -618,6 +675,15 @@ mod tests {
         day: Date,
         values: BTreeMap<String, Decimal>,
         worth: Worth,
+        valuation: Valuations,
+    }
+
+    /// The ratios with one price of now.
+    #[derive(Serialize)]
+    struct Valuations {
+        tables: BTreeMap<String, Valuation>,
+        /// The figures of the column of now.
+        now: BTreeMap<&'static str, Figure>,
     }
 
     /// Makes a price for each listed share of a company, for a day after all prices of the fixtures.
@@ -637,18 +703,40 @@ mod tests {
             .await
             .expect("an index");
         let mut statements = BTreeMap::new();
-        for name in Statement::ALL {
-            for periods in [Periods::Quarters, Periods::Years, Periods::LastTwelveMonths] {
+        for periods in ALL_PERIODS {
+            let kind = name_of(periods);
+            for name in Statement::ALL {
                 let answer = index.statement(rules, company, name, periods, None).await;
-                let kind = serde_json::to_value(periods).expect("JSON");
-                let key = format!("{}-{}", name.name(), kind.as_str().expect("a name"));
+                let key = format!("{}-{kind}", name.name());
                 statements.insert(key, answer.expect("a statement"));
             }
+            let answer = index.ratios(rules, company, periods).await;
+            statements.insert(format!("ratios-{kind}"), answer.expect("the ratios"));
         }
         let summary = index.summary(rules, company).await.expect("a summary");
         let market = index.market(rules, company).await.expect("a market");
         let (day, values) = typed_values(&market);
         let quote = market.typed(day, &values, day).expect("prices");
+        let columns = columns(library, rules, company);
+        let valuations = async |typed: Option<&Quote>| {
+            let mut tables = BTreeMap::new();
+            for periods in ALL_PERIODS {
+                let answer = index
+                    .valuation(rules, company, periods, typed.cloned())
+                    .await;
+                tables.insert(name_of(periods), answer.expect("a valuation"));
+            }
+            let now = with_statements(rules, &columns, &market, |statements| {
+                statements.ratios_now(of_valuation(), typed.cloned())
+            });
+            let ids = of_valuation().map(|ratio| ratio.id);
+            Valuations {
+                tables,
+                now: ids.zip(now.unwrap_or_default()).collect(),
+            }
+        };
+        let valuation = valuations(None).await;
+        let typed_valuation = valuations(Some(&quote)).await;
         index.close().await;
         fs::remove_dir_all(&folder).expect("the folder is removed");
         let mut by_filing: BTreeMap<String, BTreeMap<_, _>> = BTreeMap::new();
@@ -664,9 +752,11 @@ mod tests {
                 day,
                 values,
                 worth: market.worth(Some(quote)),
+                valuation: typed_valuation,
             },
             statements,
-            figures: figures(library, rules, company),
+            valuation,
+            figures: figures(rules, &columns, &market),
         }
     }
 
@@ -687,11 +777,21 @@ mod tests {
         reported_statements(&rules.splits, company, &facts, &lines)
     }
 
-    fn figures(
-        library: &Library,
-        rules: &Rules,
-        company: &str,
-    ) -> BTreeMap<String, BTreeMap<String, Figure>> {
+    const ALL_PERIODS: [Periods; 3] =
+        [Periods::Quarters, Periods::Years, Periods::LastTwelveMonths];
+
+    fn name_of(periods: Periods) -> String {
+        let name = serde_json::to_value(periods).expect("JSON");
+        name.as_str().expect("a name").to_owned()
+    }
+
+    fn of_valuation() -> impl Iterator<Item = &'static Ratio> {
+        RATIOS
+            .iter()
+            .filter(|ratio| ratio.table == Table::Valuation)
+    }
+
+    fn columns(library: &Library, rules: &Rules, company: &str) -> Vec<Column> {
         let known = CompanyProfile::find(rules, company).expect("a known company");
         let (facts, lines) = rows(library, company);
         let calendar = Calendar {
@@ -701,13 +801,46 @@ mod tests {
         Standardizer::new(measures, &rules.splits, company, calendar, &facts, &lines)
             .known_at(None)
             .columns
-            .into_iter()
-            .map(|column| {
-                let ids = measures.measures.iter().map(|measure| measure.id.clone());
+    }
+
+    fn with_statements<T>(
+        rules: &Rules,
+        columns: &[Column],
+        market: &Market,
+        ask: impl FnOnce(&Statements) -> T,
+    ) -> T {
+        let measures = rules.measures.measures.iter();
+        let measures: Vec<_> = measures.map(|measure| measure.id.clone()).collect();
+        ask(&Statements {
+            measures: &measures,
+            columns,
+            market,
+        })
+    }
+
+    /// A test of `fg-data` proves that the index has the same numbers.
+    fn figures(
+        rules: &Rules,
+        columns: &[Column],
+        market: &Market,
+    ) -> BTreeMap<String, BTreeMap<String, Figure>> {
+        let measures = rules.measures.measures.iter();
+        let ids: Vec<_> = measures
+            .map(|measure| measure.id.as_str())
+            .chain(RATIOS.iter().map(|ratio| ratio.id))
+            .map(str::to_owned)
+            .collect();
+        with_statements(rules, columns, market, |statements| {
+            let of_column = |column: &Column| {
+                let ratios = statements
+                    .ratios(RATIOS, column.year, column.span)
+                    .expect("a column");
+                let figures = column.figures.iter().cloned().chain(ratios);
                 let period = format!("{}-{}", column.year, span_name(column.span));
-                (period, ids.zip(column.figures).collect())
-            })
-            .collect()
+                (period, ids.iter().cloned().zip(figures).collect())
+            };
+            columns.iter().map(of_column).collect()
+        })
     }
 
     /// `fixtures.ts` makes the same names.

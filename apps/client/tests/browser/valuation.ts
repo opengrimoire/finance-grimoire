@@ -14,9 +14,10 @@ export async function openValuation(page: Page, name: string): Promise<void> {
 
 /** Uses the price that the core of the tests accepts. */
 export async function typePrice(page: Page): Promise<void> {
-  await page.getByRole("combobox").click();
+  await page.getByRole("combobox", { name: /^(Day|Día)( |$)/u }).click();
   await page.getByRole("option", { name: TYPED_PRICE.day.slice(0, 2) }).click();
   await page.getByRole("textbox").fill(TYPED_PRICE.value);
   await page.getByRole("textbox").press("Enter");
+  await page.getByRole("columnheader", { name: /(Typed price|Precio escrito)$/u }).waitFor();
   await page.getByRole("button", { name: /123\.45/u }).waitFor();
 }

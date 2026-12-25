@@ -40,7 +40,7 @@ impl Heading {
     }
 }
 
-/// One measure in all periods.
+/// One measure or ratio in all periods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct MeasureRow {
     /// Its identifier.
@@ -54,7 +54,7 @@ pub struct MeasureRow {
 pub struct StandardStatement {
     /// The periods, from the oldest to the newest.
     pub columns: Vec<Heading>,
-    /// The measures, in the order of the rules.
+    /// The measures or ratios, in the order of the rules.
     pub rows: Vec<MeasureRow>,
 }
 
@@ -83,7 +83,7 @@ pub(super) trait Question: Sync {
     fn pick(&self, content: &Content) -> Self::Answer;
 }
 
-/// Asks for the rows of some measures.
+/// Asks for the rows of some measures or ratios.
 pub(super) struct Rows(pub Vec<String>, pub Periods);
 
 impl Question for Rows {
@@ -98,26 +98,25 @@ impl Question for Rows {
     }
 
     fn pick(&self, content: &Content) -> StandardStatement {
-        let columns = || {
-            content
-                .columns
-                .iter()
-                .filter(|column| self.1.has(column.span))
-        };
-        let rows = content
-            .measures
+        let chosen: Vec<(usize, &Column)> = content
+            .columns
             .iter()
             .enumerate()
-            .filter(|(_, id)| self.0.contains(id))
-            .map(|(place, id)| MeasureRow {
-                measure: id.clone(),
-                cells: columns()
-                    .map(|column| Shown::from(&column.figures[place]))
-                    .collect(),
-            });
+            .filter(|(_, column)| self.1.has(column.span))
+            .collect();
+        let rows = self.0.iter().map(|id| MeasureRow {
+            measure: id.clone(),
+            cells: chosen
+                .iter()
+                .filter_map(|(place, _)| content.shown(id, *place))
+                .collect(),
+        });
         StandardStatement {
             rows: rows.collect(),
-            columns: columns().map(Heading::of).collect(),
+            columns: chosen
+                .iter()
+                .map(|(_, column)| Heading::of(column))
+                .collect(),
         }
     }
 }
@@ -218,11 +217,7 @@ impl Question for Prices {
     type Answer = Market;
 
     async fn read(&self, connection: &mut SqliteConnection, company: &str) -> sqlx::Result<Market> {
-        let content: Vec<u8> = sqlx::query_scalar("SELECT market FROM companies WHERE id = ?1")
-            .bind(company)
-            .fetch_one(connection)
-            .await?;
-        unpack(&content).map_err(damaged)
+        read_market(connection, company).await
     }
 
     fn pick(&self, content: &Content) -> Market {
@@ -269,6 +264,36 @@ impl ColumnRow {
     }
 }
 
+/// Reads the shares and prices of a company.
+pub(super) async fn read_market(
+    connection: &mut SqliteConnection,
+    company: &str,
+) -> sqlx::Result<Market> {
+    let content: Vec<u8> = sqlx::query_scalar("SELECT market FROM companies WHERE id = ?1")
+        .bind(company)
+        .fetch_one(connection)
+        .await?;
+    unpack(&content).map_err(damaged)
+}
+
+/// Reads all periods of a company with their positions, from the oldest to the newest.
+pub(super) async fn read_columns(
+    connection: &mut SqliteConnection,
+    company: &str,
+) -> sqlx::Result<Vec<(i64, Heading)>> {
+    let columns: Vec<ColumnRow> = sqlx::query_as(
+        "SELECT position, year, span, period_start, period_end, published FROM columns \
+         WHERE company = ?1 ORDER BY position",
+    )
+    .bind(company)
+    .fetch_all(connection)
+    .await?;
+    columns
+        .into_iter()
+        .map(|row| Ok((row.position, row.read()?)))
+        .collect()
+}
+
 async fn read_statement(
     connection: &mut SqliteConnection,
     company: &str,
@@ -276,17 +301,8 @@ async fn read_statement(
     periods: Periods,
 ) -> sqlx::Result<StandardStatement> {
     let names = serde_json::json!(measures).to_string();
-    let columns: Vec<ColumnRow> = sqlx::query_as(
-        "SELECT position, year, span, period_start, period_end, published FROM columns \
-         WHERE company = ?1 ORDER BY position",
-    )
-    .bind(company)
-    .fetch_all(&mut *connection)
-    .await?;
-    let (positions, columns): (Vec<i64>, Vec<Heading>) = columns
-        .into_iter()
-        .map(|row| Ok((row.position, row.read()?)))
-        .collect::<sqlx::Result<Vec<_>>>()?
+    let (positions, columns): (Vec<i64>, Vec<Heading>) = read_columns(connection, company)
+        .await?
         .into_iter()
         .filter(|(_, heading)| periods.has(heading.span))
         .unzip();
@@ -322,7 +338,8 @@ async fn read_statement(
     Ok(StandardStatement { columns, rows })
 }
 
-async fn read_figures(
+/// Reads the complete figures of a period.
+pub(super) async fn read_figures(
     connection: &mut SqliteConnection,
     company: &str,
     year: i16,

@@ -9,6 +9,7 @@ import {
   openReported,
 } from "./company";
 import { putList } from "./list";
+import { openRatios, ratioCell } from "./ratios";
 import { openValuation, typePrice } from "./valuation";
 
 /** A state of the interface that is worth looking at. */
@@ -152,6 +153,33 @@ export const SCREENS: readonly Screen[] = [
       await check(page, "229,234");
     },
   },
+  { name: "ratios", open: (page) => openRatios(page, "Boeing") },
+  { name: "ratios-none", open: (page) => openRatios(page, "Netflix") },
+  {
+    name: "ratios-source",
+    open: async (page: Page): Promise<void> => {
+      await openRatios(page, "Netflix");
+      await ratioCell(page, "return_on_equity").click();
+      await page.locator('[data-step="input-1"]').waitFor();
+    },
+  },
+  {
+    name: "ratios-average",
+    open: async (page: Page): Promise<void> => {
+      await openRatios(page, "Netflix");
+      await ratioCell(page, "return_on_equity").click();
+      await page.locator('[data-step="input-1"]').click();
+      await page.getByRole("button", { name: /29,286,253,000/u }).waitFor();
+    },
+  },
+  {
+    name: "ratios-reason",
+    open: async (page: Page): Promise<void> => {
+      await openRatios(page, "Boeing");
+      await ratioCell(page, "debt_to_equity").click();
+      await page.locator('[data-step="input-1"]').waitFor();
+    },
+  },
   { name: "valuation", open: (page) => openValuation(page, "Netflix") },
   {
     name: "valuation-price",
@@ -174,6 +202,14 @@ export const SCREENS: readonly Screen[] = [
     open: async (page: Page): Promise<void> => {
       await openValuation(page, "Netflix");
       await typePrice(page);
+    },
+  },
+  {
+    name: "valuation-ratio",
+    open: async (page: Page): Promise<void> => {
+      await openValuation(page, "Netflix");
+      await ratioCell(page, "price_to_earnings").click();
+      await page.locator('[data-step="input-1"]').waitFor();
     },
   },
   {
@@ -211,6 +247,13 @@ export const SCREENS: readonly Screen[] = [
       await enlargeText(page);
       await openReported(page);
       await check(page, "478,834");
+    },
+  },
+  {
+    name: "large-text-ratios",
+    open: async (page: Page): Promise<void> => {
+      await enlargeText(page);
+      await openRatios(page, "Boeing");
     },
   },
   {

@@ -13,7 +13,7 @@ test("the newest price has its day, its source and the market value", async ({ p
   await expect(price(page, "60.93")).toBeVisible();
   await expect(page.getByText("Closing price of 27 Nov 2026, from the SEC")).toBeVisible();
   await expect(page.getByRole("button", { name: "Market value 250,198" })).toBeVisible();
-  await expect(page.getByText("millions of US dollars")).toBeVisible();
+  await expect(page.getByText("millions of US dollars", { exact: true })).toBeVisible();
 });
 
 test("the source of a price names the file and the row", async ({ page }) => {

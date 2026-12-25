@@ -15,6 +15,7 @@ import type {
   StandardStatement,
   StatementName,
   Summary,
+  Valuation,
   Worth,
 } from "./types";
 
@@ -38,8 +39,14 @@ export interface Backend {
   summary(company: string): Promise<Summary | null>;
   /** Returns a statement with the same lines for every company. */
   statement(company: string, statement: StatementName, periods: PeriodsName): Promise<StandardStatement>;
-  /** Returns a number of a statement with everything that it was calculated from. */
+  /** Returns the ratios of the statements. They have the form of a statement. */
+  ratios(company: string, periods: PeriodsName): Promise<StandardStatement>;
+  /** Returns the ratios with the price of the shares: the price of each time, and the one that counts now. */
+  valuation(company: string, periods: PeriodsName): Promise<Valuation>;
+  /** Returns a number of a statement or a ratio with everything that it was calculated from. */
   figure(company: string, key: FigureKey): Promise<Figure | null>;
+  /** Returns a ratio with the price that counts now, with everything that it was calculated from. */
+  figureNow(company: string, measure: string): Promise<Figure | null>;
   /** Returns what a company is worth now, with the newest prices of the SEC or the ones that the user typed. */
   worth(company: string): Promise<Worth>;
   /** Stores the prices of a day that the user typed, one for each symbol. They stay on this device. */

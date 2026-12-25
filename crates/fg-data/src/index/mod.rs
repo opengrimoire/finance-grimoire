@@ -6,6 +6,7 @@
 
 mod cell;
 mod content;
+mod ratios;
 mod read;
 
 use std::fs;
@@ -15,7 +16,8 @@ use std::sync::Arc;
 
 use fg_core::fact::Statement;
 use fg_core::figure::Figure;
-use fg_core::market::Market;
+use fg_core::market::{Market, Quote};
+use fg_core::ratios::{Ratio, Table};
 use fg_core::reported::ReportedStatement;
 use fg_core::standard::{Periods, Span};
 use jiff::civil::Date;
@@ -31,13 +33,15 @@ use crate::library::Library;
 use crate::rows::RowError;
 use crate::rules::Rules;
 use content::{Content, origin};
+use ratios::GroundOf;
 use read::{AsReported, Figures, InShort, Presence, Prices, Question, Rows};
 
+pub use ratios::{Now, Valuation};
 pub use read::{Heading, MeasureRow, StandardStatement, Summary};
 
 /// Changes with the tables and with every change of the code that gives other numbers for the same files.
 /// `tests/periods.rs` compares it with a hash of the numbers.
-pub const INDEX_VERSION: u32 = 5;
+pub const INDEX_VERSION: u32 = 6;
 const SCHEMA: &str = include_str!("schema.sql");
 /// Files that SQLite keeps next to a database.
 const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];
@@ -204,6 +208,82 @@ impl Index {
     /// Fails if the company is not on the device or its files are damaged.
     pub async fn market(&self, rules: &Arc<Rules>, company: &str) -> Result<Market, IndexError> {
         self.ask(rules, company, &Prices).await
+    }
+
+    /// Returns the ratios of the statements in the periods of one kind.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn ratios(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        periods: Periods,
+    ) -> Result<StandardStatement, IndexError> {
+        self.ask(rules, company, &ratios::rows(Table::Ratios, periods))
+            .await
+    }
+
+    /// Returns the ratios with the price of the shares: each period with the price of its time, and the
+    /// newest 12 months with the price that counts now. See [`Market::current`] for the typed prices.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn valuation(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        periods: Periods,
+        typed: Option<Quote>,
+    ) -> Result<Valuation, IndexError> {
+        let rows = ratios::rows(Table::Valuation, periods);
+        let statement = self.ask(rules, company, &rows).await?;
+        let ground = self.ask(rules, company, &GroundOf(None)).await?;
+        Ok(ground.valuation(rules, statement, typed))
+    }
+
+    /// Returns one ratio of a period with its formula and inputs, or nothing if there is no such period or
+    /// ratio.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn ratio(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        year: i16,
+        span: Span,
+        ratio: &str,
+    ) -> Result<Option<Figure>, IndexError> {
+        let Some(ratio) = Ratio::find(ratio) else {
+            return Ok(None);
+        };
+        let ground = self
+            .ask(rules, company, &GroundOf(Some((year, span))))
+            .await?;
+        Ok(ground.figure(rules, ratio, year, span))
+    }
+
+    /// Returns one ratio of the newest 12 months with the price that counts now.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn ratio_now(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        ratio: &str,
+        typed: Option<Quote>,
+    ) -> Result<Option<Figure>, IndexError> {
+        let Some(ratio) = Ratio::find(ratio) else {
+            return Ok(None);
+        };
+        let ground = self.ask(rules, company, &GroundOf(None)).await?;
+        Ok(ground.figure_now(rules, ratio, typed))
     }
 
     /// Calculates every company that is new or out of date, and forgets the ones that are gone. A company

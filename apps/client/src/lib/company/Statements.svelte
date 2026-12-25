@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { type Backend, type Filing, PERIODS, STATEMENTS } from "$lib/backend";
+  import { type Backend, type Filing, STATEMENTS } from "$lib/backend";
   import { formName } from "$lib/filing/names";
   import Segmented from "$lib/parts/Segmented.svelte";
   import Select from "$lib/parts/Select.svelte";
   import type { SourcePanel } from "$lib/source/panel.svelte";
   import { words } from "$lib/texts/index.svelte";
-  import { type Choices, FORMS, LENGTHS } from "./choices.svelte";
+  import { type Choices, FORMS } from "./choices.svelte";
+  import PeriodChoices from "./PeriodChoices.svelte";
   import ReportedTable from "./ReportedTable.svelte";
   import StandardTable from "./StandardTable.svelte";
 
@@ -48,24 +49,7 @@
     }}
   />
   {#if choices.form === "standard"}
-    <Select
-      label={t.periodsLabel}
-      labelHidden
-      options={PERIODS.map((value) => ({ value, label: t.periods[value] }))}
-      value={choices.periods}
-      onselect={(value) => {
-        change(() => (choices.periods = value));
-      }}
-    />
-    <Select
-      label={t.lengthLabel}
-      labelHidden
-      options={LENGTHS.map((value) => ({ value, label: value === "all" ? t.allYears : t.years(value) }))}
-      value={choices.length}
-      onselect={(value) => {
-        change(() => (choices.length = value));
-      }}
-    />
+    <PeriodChoices {choices} {change} />
   {:else if accession !== undefined}
     <Select
       label={words.t.statements.filing}
@@ -96,7 +80,7 @@
       {panel}
       {company}
       {used}
-      statement={choices.statement}
+      name={choices.statement}
       periods={choices.periods}
       years={choices.years}
       onretry={focusContent}

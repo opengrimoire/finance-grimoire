@@ -50,9 +50,13 @@ export const en = {
     basis_changed:
       "The company restated its numbers between the filings that this result needs, so they do not belong together.",
     not_derivable: "This number does not add up over time, and no filing gives it for this period.",
-    negative_base: "The number below the line is negative or almost zero, so the result has no meaning.",
+    no_price: "The app has no price for this column.",
+    negative_base: "The number to divide by is negative or almost zero, so the result has no meaning.",
+    small_change: "The number to divide by almost did not change, so the result has no meaning.",
     no_such_item: "The company does not have this kind of item.",
   },
+  /** The reason when a result has a formula, and an input has no number. */
+  reasonOfInput: "The filings do not have every number that this result needs.",
   areas: {
     label: "Areas",
     companies: "Companies",
@@ -149,6 +153,7 @@ export const en = {
     preferred_dividends: "Preferred dividends and other adjustments",
     net_income_to_common: "Net income to common shareholders",
     ebit: "Earnings before interest and taxes (EBIT)",
+    ebitda: "Earnings before interest, taxes, depreciation and amortization (EBITDA)",
     earnings_per_share: "Basic earnings per share",
     diluted_earnings_per_share: "Diluted earnings per share",
     average_shares: "Basic average shares",
@@ -179,6 +184,9 @@ export const en = {
     total_equity: "Total equity",
     liabilities_and_equity: "Total liabilities and equity",
     total_debt: "Total debt",
+    net_debt: "Net debt",
+    invested_capital: "Invested capital",
+    preferred_equity: "Preferred shares",
     shares_outstanding: "Shares outstanding",
     depreciation_and_amortization: "Depreciation and amortization",
     share_based_compensation: "Share-based compensation",
@@ -189,6 +197,7 @@ export const en = {
     other_investing_cash_flow: "Other investing cash flow",
     investing_cash_flow: "Investing cash flow",
     dividends_paid: "Dividends paid",
+    preferred_dividends_paid: "Of these, to preferred shareholders",
     share_repurchases: "Share repurchases",
     net_borrowing: "Net borrowing",
     other_financing_cash_flow: "Other financing cash flow",
@@ -199,6 +208,61 @@ export const en = {
     free_cash_flow: "Free cash flow",
     market_value: "Market value",
   } as Readonly<Record<string, string>>,
+  ratios: {
+    current_ratio: "Current ratio",
+    quick_ratio: "Quick ratio",
+    cash_ratio: "Cash ratio",
+    days_of_inventory: "Days of inventory",
+    days_of_receivables: "Days of receivables",
+    days_of_payables: "Days of payables",
+    cash_conversion_cycle: "Cash conversion cycle, in days",
+    asset_turnover: "Asset turnover",
+    gross_margin: "Gross margin",
+    operating_margin: "Operating margin",
+    net_margin: "Net margin",
+    return_on_assets: "Return on assets",
+    return_on_equity: "Return on equity",
+    return_on_invested_capital: "Return on invested capital",
+    debt_to_equity: "Debt to equity",
+    debt_to_assets: "Debt to assets",
+    net_debt_to_ebitda: "Net debt to EBITDA",
+    interest_coverage: "Interest coverage",
+    operating_leverage: "Degree of operating leverage (DOL)",
+    financial_leverage: "Degree of financial leverage (DFL)",
+    total_leverage: "Degree of total leverage (DTL)",
+    enterprise_value: "Enterprise value",
+    price_to_earnings: "Price to earnings",
+    price_to_sales: "Price to sales",
+    price_to_book: "Price to book",
+    enterprise_value_to_ebitda: "Enterprise value to EBITDA",
+    free_cash_flow_yield: "Free cash flow yield",
+    dividend_yield: "Dividend yield",
+  } as Readonly<Record<string, string>>,
+  /** Results inside a ratio that are not a line of a table. */
+  ratioParts: {
+    days: "Days in the period",
+    cost_per_day: "Cost of revenue per day",
+    revenue_per_day: "Revenue per day",
+    days_of_inventory_and_receivables: "Days of inventory and receivables",
+    quick_assets: "Cash, short-term investments and receivables",
+    cash_and_investments: "Cash and short-term investments",
+    income_after_tax: "Income after tax",
+    part_after_tax: "Part of the income that is left after tax",
+    ebit_after_tax: "EBIT after tax",
+    equity_of_common: "Equity of the common shareholders",
+    dividends_to_common: "Dividends to common shareholders",
+  } as Readonly<Record<string, string>>,
+  /** What a group of ratios answers, and its usual name. */
+  questions: {
+    liquidity: { asks: "Can it pay its bills?", name: "Liquidity" },
+    activity: { asks: "How well does it use its assets?", name: "Activity" },
+    profitability: { asks: "What does it keep from each sale?", name: "Profitability" },
+    debt: { asks: "How much does it depend on debt?", name: "Debt" },
+    leverage: { asks: "How much does profit move when sales move?", name: "Leverage" },
+    value: { asks: "What does the whole company cost?", name: "Value" },
+    multiples: { asks: "How many times its results does it cost?", name: "Multiples" },
+    yields: { asks: "How much cash is there for its price?", name: "Yields" },
+  } as Readonly<Record<string, { readonly asks: string; readonly name: string }>>,
   quarters: {
     name: (quarter: number, year: number): string => `Q${String(quarter)} ${String(year)}`,
   },
@@ -220,6 +284,11 @@ export const en = {
     formLabel: "Lines",
     forms: { standard: "Standard", reported: "As reported" },
     noPeriods: "The filings on this device have no such periods for this company.",
+    /** Above the ratios of quarters. */
+    ratioPeriods:
+      "Days, turnover, returns, leverage, and the ratios with EBITDA or interest use the 12 months that end with the quarter",
+    /** Above the ratios with a price. */
+    pricedPeriods: "Income, cash flow and dividends cover 12 months",
   },
   valuation: {
     /** Under the price, with its day. */
@@ -236,6 +305,11 @@ export const en = {
     notRemoved: "The app could not remove this price.",
     /** The core knows a rule that the form does not. */
     refused: "The app cannot use this price for this day.",
+    /** Names the line with the days above the columns. */
+    priceDay: "Day of the price",
+    noPrice: "No price",
+    latestPrice: "Latest price",
+    typedPrice: "Typed price",
   },
   statements: {
     label: "Statement",
@@ -284,14 +358,18 @@ export const en = {
     signs: { "+": "plus", "\u2212": "minus", "\u00d7": "times", "\u00f7": "divided by", "=": "equals" },
     /** Names a result that is not a line of the statements. */
     together: "Several lines together",
+    averageOf: (name: string): string => `${name}, average`,
+    changeOf: (name: string): string => `${name}, change`,
     given: {
       split: "New shares for each old share",
       mistaken_unit: "Correction of the unit",
+      days: "Days in the period",
     },
     givenWhy: {
       split:
         "The company split its shares after the filing with the other number. This step makes that number count the new shares.",
       mistaken_unit: "The filing gives this number in another unit than it says, and this corrects it.",
+      days: "The app counts the days of the period, with the first and the last one.",
     },
     priceOf: (ticker: string): string => `Price of ${ticker}`,
     coverShares: "Shares on the cover of the filing",
@@ -312,7 +390,7 @@ export const en = {
       without_line: (periods: string): string =>
         `The statement does not have this line in some periods, so it counts as zero there: ${periods}.`,
       left_out: (measures: string): string =>
-        `The company does not report these lines, so their amounts are part of this one: ${measures}.`,
+        `The statement does not have these lines, because the company has none or because another line includes them: ${measures}.`,
       quarters_differ:
         "The four quarters do not add up to this number, because they come from filings with other numbers.",
       of_class: (name: string, listed: string): string =>

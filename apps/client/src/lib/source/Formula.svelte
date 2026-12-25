@@ -1,11 +1,12 @@
 <script lang="ts">
-  import type { Calculated, Figure, FormulaName } from "$lib/backend";
+  import type { Figure, FormulaName } from "$lib/backend";
+  import Amount from "$lib/figure/Amount.svelte";
   import CheckButton from "$lib/figure/CheckButton.svelte";
   import { words } from "$lib/texts/index.svelte";
-  import { isSamePeriod, labelOf } from "./sentence";
+  import { isSamePeriod, labelOf, type WithFormula } from "./sentence";
 
   interface Props {
-    figure: Calculated;
+    figure: WithFormula;
     label: string;
     /** Shows where an input comes from. `from` names the button. */
     onenter: (figure: Figure, from: string) => void;
@@ -20,6 +21,7 @@
     product: "\u00d7",
     quotient: "\u00f7",
     change: "\u00f7",
+    average: "+",
   };
 
   const t = $derived(words.t.source);
@@ -61,11 +63,17 @@
       {@render signed("\u2212")}
       <span class="flex-1 px-2 text-right">1</span>
     </li>
+  {:else if figure.formula === "average"}
+    <!-- The rule shows that the sum comes first. -->
+    <li class="flex min-h-row items-center gap-2 border-t border-rule">
+      {@render signed("\u00f7")}
+      <span class="flex-1 px-2 text-right">{figure.inputs.length}</span>
+    </li>
   {/if}
   <li class="flex min-h-row items-center gap-2 border-t border-rule-strong font-semibold">
     {@render signed("=")}
     <span class="flex-1 px-2 text-right">
-      {words.format.figure(figure, words.format.exactStyle(figure))}
+      <Amount {figure} style={words.format.exactStyle(figure)} />
     </span>
   </li>
 </ol>

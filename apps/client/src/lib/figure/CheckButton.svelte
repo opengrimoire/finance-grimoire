@@ -33,5 +33,5 @@
   }}
 >
   <span class="sr-only">{label}</span>
-  <Amount {figure} {style} />
+  <Amount {figure} {style} {marked} />
 </button>

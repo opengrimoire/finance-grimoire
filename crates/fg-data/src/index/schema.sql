@@ -23,7 +23,7 @@ CREATE TABLE columns (
     PRIMARY KEY (company, position)
 ) STRICT, WITHOUT ROWID;
 
--- What a table shows for one measure in one period. A number is `value / 10^scale`. One that does not fit
+-- What a table shows for one measure or ratio in one period. A number is `value / 10^scale`. One that does not fit
 -- in 64 bits is a text.
 CREATE TABLE cells (
     company TEXT NOT NULL REFERENCES companies ON DELETE CASCADE,

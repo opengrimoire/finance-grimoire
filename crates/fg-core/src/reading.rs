@@ -345,6 +345,7 @@ impl<'a> Content<'a> {
             named(name)
                 .filter(|fact| {
                     fact.dimensions == term.dimensions
+                        && term.since.is_none_or(|day| fact.period_end >= day)
                         && entry.accepts(alternative, term, &fact.namespace)
                         && fact
                             .unit

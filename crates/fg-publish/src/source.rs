@@ -4,10 +4,11 @@ use std::path::Path;
 
 use fg_core::calendar::Calendar;
 use fg_core::fact::{Fact, Line};
+use fg_core::market::Market;
 use fg_core::measures::Measures;
 use fg_core::split::Split;
 use fg_core::standard::Standardizer;
-use fg_data::rows::{RowError, read_facts, read_lines};
+use fg_data::rows::{RowError, read_facts, read_lines, read_prices};
 use fg_data::rules::{RulesError, read_companies, read_measures, read_splits};
 use thiserror::Error;
 
@@ -40,6 +41,8 @@ pub struct Source {
     pub facts: Vec<Fact>,
     /// The lines of all statements.
     pub lines: Vec<Line>,
+    /// Its shares and prices.
+    pub market: Market,
     /// The splits of all companies.
     pub splits: Vec<Split>,
     /// When its fiscal year ends.
@@ -60,13 +63,17 @@ impl Source {
             .find(|company| company.id == id)
             .ok_or_else(|| SourceError::Company(id.to_owned()))?;
         let folder = SourceFolder::new(companies, id);
+        let splits = read_splits(&rules.join("splits.toml"))?;
+        let facts = read_facts(&folder.facts())?;
+        let prices = read_prices(&folder.prices())?;
         Ok(Self {
+            market: Market::new(&splits, id, &company.shares, &facts, &prices),
             company: company.id,
             measures: read_measures(&rules.join("measures.toml"))?,
             first_fiscal_year: list.first_fiscal_year,
-            facts: read_facts(&folder.facts())?,
+            facts,
             lines: read_lines(&folder.lines())?,
-            splits: read_splits(&rules.join("splits.toml"))?,
+            splits,
             calendar: Calendar {
                 year_end_month: company.fiscal_year_end_month,
             },

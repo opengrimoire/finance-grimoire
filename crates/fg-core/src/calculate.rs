@@ -6,9 +6,9 @@ use crate::figure::{Figure, Formula, Meaningless, Missing};
 use crate::period::Period;
 
 /// Decimals of a result that has no last one. Reported numbers have fewer.
-const QUOTIENT_DECIMALS: u32 = 8;
+pub(crate) const QUOTIENT_DECIMALS: u32 = 8;
 /// Unit of a number that a table shows as a percentage. The value 0.05 means 5%.
-const PERCENT: &str = "percent";
+pub(crate) const PERCENT: &str = "percent";
 /// Unit of a number of shares.
 pub(crate) const SHARES: &str = "shares";
 /// End of the unit of an amount for each share.
@@ -27,30 +27,22 @@ pub(crate) fn calculate(
         reason: Missing::NotReported,
     };
     let numbers: Option<Vec<(Decimal, &str)>> = inputs.iter().map(Figure::number).collect();
-    let Some((&(first, unit), others)) = numbers.as_deref().and_then(<[_]>::split_first) else {
+    let Some((&(_, unit), others)) = numbers.as_deref().and_then(<[_]>::split_first) else {
         return missing;
     };
     let same_unit = matches!(
         formula,
-        Formula::Sum | Formula::Difference | Formula::Change
+        Formula::Sum | Formula::Difference | Formula::Change | Formula::Average
     );
     if same_unit && others.iter().any(|(_, other)| *other != unit) {
         return missing;
     }
-    let value = others
-        .iter()
-        .try_fold(first, |all, &(number, _)| match formula {
-            Formula::Sum => all.checked_add(number),
-            Formula::Difference => all.checked_sub(number),
-            Formula::Product => all.checked_mul(number),
-            Formula::Quotient => all.checked_div(number),
-            Formula::Change => all.checked_div(number)?.checked_sub(Decimal::ONE),
-        });
-    let Some(value) = value else {
+    let values: Vec<Decimal> = numbers.iter().flatten().map(|(value, _)| *value).collect();
+    let Some(value) = apply(formula, &values) else {
         return missing;
     };
     let (value, unit) = match formula {
-        Formula::Sum | Formula::Difference => (value, unit),
+        Formula::Sum | Formula::Difference | Formula::Average => (value, unit),
         Formula::Product => (
             value.round_dp(QUOTIENT_DECIMALS),
             product_unit(unit, others),
@@ -70,8 +62,28 @@ pub(crate) fn calculate(
     }
 }
 
+/// Applies a formula to numbers. There is no result without a number, for a division by zero or for a number that
+/// is too large.
+pub(crate) fn apply(formula: Formula, numbers: &[Decimal]) -> Option<Decimal> {
+    let (&first, others) = numbers.split_first()?;
+    let result = others
+        .iter()
+        .try_fold(first, |all, &number| match formula {
+            Formula::Sum | Formula::Average => all.checked_add(number),
+            Formula::Difference => all.checked_sub(number),
+            Formula::Product => all.checked_mul(number),
+            Formula::Quotient => all.checked_div(number),
+            Formula::Change => all.checked_div(number)?.checked_sub(Decimal::ONE),
+        })?;
+    if formula == Formula::Average {
+        result.checked_div(numbers.len().into())
+    } else {
+        Some(result)
+    }
+}
+
 /// Returns the unit of a product. An amount for each share times a number of shares is an amount.
-fn product_unit<'a>(first: &'a str, others: &[(Decimal, &str)]) -> &'a str {
+pub(crate) fn product_unit<'a>(first: &'a str, others: &[(Decimal, &str)]) -> &'a str {
     first
         .strip_suffix(PER_SHARE)
         .filter(|_| others.iter().any(|(_, unit)| *unit == SHARES))
@@ -121,7 +133,7 @@ mod tests {
                 end: date(year, 12, 31),
             },
             origin: Given::Split,
-            address: String::new(),
+            address: None,
         }
     }
 

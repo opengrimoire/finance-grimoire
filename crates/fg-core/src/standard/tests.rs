@@ -22,6 +22,7 @@ fn term(tag: &str) -> Term {
         optional: false,
         origin: Origin::Face,
         dimensions: String::new(),
+        since: None,
     }
 }
 
@@ -941,4 +942,36 @@ fn a_wrong_quarter_of_a_filing_is_not_used() {
     let result = company.known_at(&rules, &[], None);
     assert_eq!(value(&result, 2020, second, "revenue"), None);
     assert_eq!(value(&result, 2020, second, "costs"), Some(120));
+}
+
+#[test]
+fn a_name_with_a_first_day_counts_from_the_period_that_ends_on_it() {
+    let company = plain_year(2024);
+    let mut rules = measures();
+    let since = |day| {
+        Alternative(vec![Term {
+            since: Some(day),
+            ..term(REVENUE)
+        }])
+    };
+    let first = Span::Quarter(1);
+    let second = Span::Quarter(2);
+    rules.measures[0].tags = vec![since(date(2024, 6, 30))];
+    let result = company.known_at(&rules, &[], None);
+    assert_eq!(value(&result, 2024, first, "revenue"), None);
+    assert!(value(&result, 2024, second, "revenue").is_some());
+    rules.measures[0].tags = vec![since(date(2024, 3, 31))];
+    let result = company.known_at(&rules, &[], None);
+    assert!(value(&result, 2024, first, "revenue").is_some());
+}
+
+#[test]
+fn each_span_has_its_12_months() {
+    for (span, whole) in [
+        (Span::Quarter(3), Span::LastTwelveMonths(3)),
+        (Span::LastTwelveMonths(2), Span::LastTwelveMonths(2)),
+        (Span::Year, Span::Year),
+    ] {
+        assert_eq!(span.whole_year(), whole);
+    }
 }

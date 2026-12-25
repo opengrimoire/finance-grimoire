@@ -1,4 +1,14 @@
-import type { Figure, Period, PriceOrigin, Reported, Showable } from "$lib/backend";
+import {
+  type Calculated,
+  causeOf,
+  type Figure,
+  type FormulaName,
+  type NoResult,
+  type Period,
+  type PriceOrigin,
+  type Reported,
+  type Showable,
+} from "$lib/backend";
 import { shift } from "$lib/format/decimal";
 import { measureLabel } from "$lib/statements/standard";
 import type { Words } from "$lib/texts/index.svelte";
@@ -8,9 +18,25 @@ type Language = Pick<Words, "format" | "t">;
 /** Tag of the count of shares on the cover. It is in no statement, so the company gives no name for it. */
 const COVER_SHARES = "EntityCommonStockSharesOutstanding";
 
+/** A number, or a result without a number, that shows its way to the inputs. */
+export type WithFormula = Calculated | (NoResult & { readonly formula: FormulaName });
+
+/** Returns the figure when it has a formula. */
+export function withFormula(figure: Figure): WithFormula | undefined {
+  if (figure.state === "calculated") return figure;
+  if (figure.state !== "no_result" || figure.formula === null) return undefined;
+  return { ...figure, formula: figure.formula };
+}
+
 /** Writes the complete value of a number with its unit, or the reason why there is none. */
 export function sentenceOf(figure: Showable, { format, t }: Language): string {
-  return "value" in figure ? format.exact(figure.value, figure.unit) : t.reasons[figure.reason];
+  if ("value" in figure) return format.exact(figure.value, figure.unit);
+  const { reason } = causeOf(figure);
+  // The formula shows which input has no number, and the input says why.
+  const isOfInput = figure.state === "no_result" && figure.formula !== null;
+  return isOfInput && (reason === "not_reported" || reason === "incomplete")
+    ? t.reasonOfInput
+    : t.reasons[reason];
 }
 
 /** Lists what to know about a number before one trusts it. */
@@ -59,8 +85,13 @@ export function labelOf(figure: Figure, result: string, { t }: Language): string
   }
   if (figure.state === "given") return t.source.given[figure.origin];
   if (figure.state === "price") return t.source.priceOf(figure.ticker);
-  if (figure.state !== "calculated") return result;
-  if (figure.measure !== null) return measureLabel(figure.measure, t);
+  if (figure.state !== "calculated" && figure.state !== "no_result") return result;
+  if (figure.measure !== null) {
+    const name = measureLabel(figure.measure, t);
+    if (figure.formula === "average") return t.source.averageOf(name);
+    return figure.formula === "change" ? t.source.changeOf(name) : name;
+  }
+  if (figure.state === "no_result") return result;
   const part = figure.notes.find((note) => note.name === "of_class");
   return part ? t.source.classOf(part.class) : t.source.together;
 }

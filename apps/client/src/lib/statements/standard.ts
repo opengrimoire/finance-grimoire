@@ -1,21 +1,37 @@
-import type { Heading, KeyedNumber, StandardStatement, StatementName } from "$lib/backend";
+import {
+  type Heading,
+  type KeyedNumber,
+  type StandardStatement,
+  type StatementName,
+  STATEMENTS,
+  type Valuation,
+} from "$lib/backend";
 import { type Format, sizeOf } from "$lib/format/format";
 import type { Column, Row } from "$lib/table/table";
 import type { Texts } from "$lib/texts/en";
 import type { TableContent } from "./reported";
 
+/** A table with the same lines for every company. */
+export type TableName = StatementName | "ratios" | "valuation";
+
 interface Line {
   readonly measure: string;
   readonly depth: number;
   readonly total?: boolean;
+  readonly question?: boolean;
 }
 
 const line = (measure: string): Line => ({ measure, depth: 0 });
 const total = (measure: string): Line => ({ measure, depth: 0, total: true });
 const parts = (...measures: readonly string[]): Line[] => measures.map((measure) => ({ measure, depth: 1 }));
+/** A question, and the lines that answer it. Its key is also the key of its texts. */
+const group = (question: string, ...measures: readonly string[]): Line[] => [
+  { measure: question, depth: 0, question: true },
+  ...measures.map(line),
+];
 
 /** Order and form of the lines. The rules of the core say what each line means. */
-const LAYOUT: Readonly<Record<StatementName, readonly Line[]>> = {
+const LAYOUT: Readonly<Record<TableName, readonly Line[]>> = {
   income: [
     line("revenue"),
     ...parts("cost_of_revenue"),
@@ -33,6 +49,7 @@ const LAYOUT: Readonly<Record<StatementName, readonly Line[]>> = {
     ...parts("preferred_dividends"),
     total("net_income_to_common"),
     line("ebit"),
+    line("ebitda"),
     line("earnings_per_share"),
     line("diluted_earnings_per_share"),
     line("dividends_per_share"),
@@ -54,6 +71,9 @@ const LAYOUT: Readonly<Record<StatementName, readonly Line[]>> = {
     total("total_equity"),
     total("liabilities_and_equity"),
     line("total_debt"),
+    line("net_debt"),
+    line("invested_capital"),
+    line("preferred_equity"),
     line("shares_outstanding"),
   ],
   cash_flow: [
@@ -62,20 +82,47 @@ const LAYOUT: Readonly<Record<StatementName, readonly Line[]>> = {
     total("operating_cash_flow"),
     ...parts("capital_expenditure", "acquisitions", "other_investing_cash_flow"),
     total("investing_cash_flow"),
-    ...parts("dividends_paid", "share_repurchases", "net_borrowing", "other_financing_cash_flow"),
+    ...parts("dividends_paid"),
+    { measure: "preferred_dividends_paid", depth: 2 },
+    ...parts("share_repurchases", "net_borrowing", "other_financing_cash_flow"),
     total("financing_cash_flow"),
     ...parts("exchange_effect", "other_change_in_cash"),
     total("change_in_cash"),
     line("free_cash_flow"),
   ],
+  ratios: [
+    ...group("liquidity", "current_ratio", "quick_ratio", "cash_ratio"),
+    ...group("activity", "days_of_inventory", "days_of_receivables", "days_of_payables"),
+    line("cash_conversion_cycle"),
+    line("asset_turnover"),
+    ...group("profitability", "gross_margin", "operating_margin", "net_margin"),
+    line("return_on_assets"),
+    line("return_on_equity"),
+    line("return_on_invested_capital"),
+    ...group("debt", "debt_to_equity", "debt_to_assets", "net_debt_to_ebitda", "interest_coverage"),
+    ...group("leverage", "operating_leverage", "financial_leverage", "total_leverage"),
+  ],
+  valuation: [
+    ...group("value", "market_value", "enterprise_value"),
+    ...group("multiples", "price_to_earnings", "price_to_sales", "price_to_book"),
+    line("enterprise_value_to_ebitda"),
+    ...group("yields", "free_cash_flow_yield", "dividend_yield"),
+  ],
 };
 
-/** Measures that this version of the app can put in order. */
-export const KNOWN_MEASURES: ReadonlySet<string> = new Set(
-  Object.values(LAYOUT)
-    .flat()
-    .map(({ measure }) => measure),
-);
+const measuresOf = (...tables: readonly TableName[]): ReadonlySet<string> =>
+  new Set(
+    tables.flatMap((table) =>
+      LAYOUT[table].flatMap(({ measure, question }) => (question === true ? [] : [measure])),
+    ),
+  );
+
+/** Measures and ratios that this version of the app can put in order. */
+export const KNOWN_MEASURES = measuresOf(...STATEMENTS);
+export const KNOWN_RATIOS = measuresOf("ratios", "valuation");
+
+/** Key of the column with the price that counts now. */
+export const NOW = "now";
 
 const QUARTERS = 4;
 
@@ -87,15 +134,21 @@ export const columnKey = ({ year, span }: Heading): string =>
 const placeOf = ({ year, span }: Heading): number =>
   year * QUARTERS + ("quarter" in span ? span.quarter : QUARTERS);
 
-/** Returns the label of a measure. New rules can bring a measure that this version of the app does not know. */
+/** Returns the label of a measure, a ratio or a named part of one. New rules can bring a measure that this version of the app does not know. */
 export function measureLabel(measure: string, texts: Texts): string {
   const words = measure.replaceAll("_", " ");
-  return texts.measures[measure] ?? words.charAt(0).toUpperCase() + words.slice(1);
+  const { measures, ratios, ratioParts } = texts;
+  return (
+    measures[measure] ??
+    ratios[measure] ??
+    ratioParts[measure] ??
+    words.charAt(0).toUpperCase() + words.slice(1)
+  );
 }
 
 function columnOf(
   heading: Heading,
-  statement: StatementName,
+  table: TableName,
   { quarters, columnPeriods }: Texts,
   format: Format,
 ): Column {
@@ -104,50 +157,75 @@ function columnOf(
   const day = format.date(period.end);
   if (span.kind === "year") return { key, over: day, name: String(year) };
   // What a company has at the end of twelve months is what it has at the end of the quarter.
-  if (span.kind === "last_twelve_months" && statement !== "balance")
+  if (span.kind === "last_twelve_months" && table !== "balance")
     return { key, over: columnPeriods.twelveMonths, name: day };
   return { key, over: day, name: quarters.name(span.quarter, year) };
 }
 
+type Cells = StandardStatement["rows"][number]["cells"];
+
+/** What a table with prices has besides its numbers. */
+type Prices = Pick<Valuation, "days" | "now">;
+
+/** The column of a price has the day of the price above, because that day is not the end of the period. */
+function pricedColumn(column: Column, day: string | null | undefined, texts: Texts, format: Format): Column {
+  // The name of a quarter or a year already says when it ends, more or less.
+  return { ...column, over: day ? format.date(day) : texts.valuation.noPrice };
+}
+
 /**
- * Prepares a statement with the lines that are the same for every company.
+ * Prepares a statement or the ratios, with the lines that are the same for every company.
  *
  * @param years - How many years to show, counted back from the newest period, or none for all.
+ * @param prices - The day of the price of each column, and the last column with the price of now.
  */
 export function standardTable(
   content: StandardStatement,
-  statement: StatementName,
+  table: TableName,
   years: number | undefined,
   texts: Texts,
   format: Format,
+  prices?: Prices,
 ): TableContent<KeyedNumber> {
   const newest = Math.max(...content.columns.map(placeOf));
   const first = years === undefined ? -Infinity : newest - years * QUARTERS + 1;
-  const isShown = content.columns.map((heading) => placeOf(heading) >= first);
-  const columns = content.columns.filter((_heading, index) => isShown[index]);
+  const shown = content.columns.flatMap((heading, index) =>
+    placeOf(heading) >= first ? [{ heading, index }] : [],
+  );
+  const columns = shown.map(({ heading, index }) => {
+    const column = columnOf(heading, table, texts, format);
+    return prices ? pricedColumn(column, prices.days[index], texts, format) : column;
+  });
+  // Without any price, a column for the newest one says nothing.
+  const now = prices?.now?.day ? prices.now : undefined;
+  if (now) {
+    const name = now.typed ? texts.valuation.typedPrice : texts.valuation.latestPrice;
+    columns.push(pricedColumn({ key: NOW, name }, now.day, texts, format));
+  }
 
   const found = new Map(
-    content.rows.map(({ measure, cells }) => [
-      measure,
-      cells
-        .filter((_cell, index) => isShown[index])
-        .flatMap((cell, index): KeyedNumber[] => {
-          const heading = columns[index];
-          return heading ? [{ ...cell, key: { year: heading.year, span: heading.span, measure } }] : [];
-        }),
-    ]),
+    content.rows.map(({ measure, cells }, row) => {
+      const keyed = (cell: Cells[number] | undefined, { year, span }: Heading): KeyedNumber[] =>
+        cell ? [{ ...cell, key: { year, span, measure } }] : [];
+      const figures = shown.flatMap(({ heading, index }) => keyed(cells[index], heading));
+      return [measure, now ? [...figures, ...keyed(now.cells[row], now.heading)] : figures];
+    }),
   );
-  const known = LAYOUT[statement];
-  const others = [...found.keys()].filter((measure) => !KNOWN_MEASURES.has(measure)).map(line);
-  const rows = [...known, ...others].flatMap(({ measure, depth, total: isTotal }): Row<KeyedNumber>[] => {
+  const others = [...found.keys()]
+    .filter((measure) => !KNOWN_MEASURES.has(measure) && !KNOWN_RATIOS.has(measure))
+    .map(line);
+  const rows = [...LAYOUT[table], ...others].flatMap((one): Row<KeyedNumber>[] => {
+    const { measure, depth, total: isTotal } = one;
+    if (one.question === true) {
+      const question = texts.questions[measure];
+      return question
+        ? [{ key: measure, label: question.asks, note: question.name, depth, figures: [] }]
+        : [];
+    }
     const figures = found.get(measure);
     return figures
       ? [{ key: measure, label: measureLabel(measure, texts), depth, total: isTotal, figures }]
       : [];
   });
-  return {
-    columns: columns.map((heading) => columnOf(heading, statement, texts, format)),
-    rows,
-    scale: sizeOf(rows.flatMap((row) => row.figures)),
-  };
+  return { columns, rows, scale: sizeOf(rows.flatMap((row) => row.figures)) };
 }

@@ -12,6 +12,8 @@ export interface Column {
 export interface Row<F extends Showable> {
   readonly key: string;
   readonly label: string;
+  /** The usual name of what a heading asks. It stands beside the label. */
+  readonly note?: string | undefined;
   /** Steps of indent. */
   readonly depth: number;
   /** A total is heavier and has a thin rule above. */

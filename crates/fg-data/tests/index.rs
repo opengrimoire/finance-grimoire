@@ -1,12 +1,15 @@
 //! Checks the local index with the company of the interface tests.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use fg_core::calendar::Calendar;
 use fg_core::fact::Statement;
-use fg_core::figure::{Figure, Shown};
+use fg_core::figure::{Figure, Missing, Shown};
+use fg_core::market::{Price, PriceOrigin, Quote};
+use fg_core::ratios::{RATIOS, Statements};
 use fg_core::reported::reported_statements;
 use fg_core::standard::{Periods, Span, Standardized, Standardizer};
 use fg_data::company::CompanyError;
@@ -73,22 +76,26 @@ impl Device {
 
     /// Calculates the numbers from the files, as a day knew them.
     fn expected(&self, day: Option<Date>) -> Standardized {
+        self.expected_of(COMPANY, day)
+    }
+
+    fn expected_of(&self, id: &str, day: Option<Date>) -> Standardized {
         let read = |company: &fg_data::company::Company| {
             (
                 company.facts().expect("facts"),
                 company.lines().expect("lines"),
             )
         };
-        let (facts, lines) = self.library.read(COMPANY, read).expect("the company");
-        let company = &self.rules.companies.companies[0];
-        assert_eq!(company.id, COMPANY);
+        let (facts, lines) = self.library.read(id, read).expect("the company");
+        let mut companies = self.rules.companies.companies.iter();
+        let company = companies.find(|one| one.id == id).expect("a known company");
         let calendar = Calendar {
             year_end_month: company.fiscal_year_end_month,
         };
         Standardizer::new(
             &self.rules.measures,
             &self.rules.splits,
-            COMPANY,
+            id,
             calendar,
             &facts,
             &lines,
@@ -472,4 +479,114 @@ async fn many_questions_at_once_get_their_answers() {
     for job in jobs {
         job.await.expect("an answer");
     }
+}
+
+/// Compares every ratio of the index with a calculation from the files.
+#[tokio::test]
+async fn the_index_has_the_ratios_with_their_prices() {
+    const ID: &str = "nflx";
+    let device = Device::with("ratios", ID);
+    let index = device.index().await;
+    let rules = &device.rules;
+    let standard = device.expected_of(ID, None);
+    let market = index.market(rules, ID).await.expect("a market");
+    let measures = rules.measures.measures.iter();
+    let measures: Vec<String> = measures.map(|measure| measure.id.clone()).collect();
+    let statements = Statements {
+        measures: &measures,
+        columns: &standard.columns,
+        market: &market,
+    };
+    let (mut cells, mut priced) = (0, 0);
+    for kind in KINDS {
+        let ratios = index.ratios(rules, ID, kind).await.expect("ratios");
+        let valuation = index.valuation(rules, ID, kind, None).await;
+        let valuation = valuation.expect("a valuation");
+        assert_eq!(ratios.columns, valuation.statement.columns);
+        assert_eq!(valuation.days.len(), ratios.columns.len());
+        for (place, heading) in ratios.columns.iter().enumerate() {
+            let (year, span) = (heading.year, heading.span);
+            let expected = statements.ratios(RATIOS, year, span).expect("a column");
+            let rows = ratios.rows.iter().chain(&valuation.statement.rows);
+            for ((ratio, figure), row) in RATIOS.iter().zip(&expected).zip(rows) {
+                assert_eq!(row.measure, ratio.id);
+                assert_eq!(row.cells[place], Shown::from(figure), "{year} {span:?}");
+                cells += 1;
+                if cells % SAMPLE == 0 {
+                    let one = index.ratio(rules, ID, year, span, ratio.id).await;
+                    assert_eq!(one.expect("an answer").as_ref(), Some(figure));
+                }
+            }
+            let day = heading
+                .published
+                .and_then(|day| Some(market.quote_since(day)?.day()));
+            assert_eq!(valuation.days[place], day);
+            priced += usize::from(day.is_some());
+        }
+    }
+    assert!(cells > 500 && priced > 15, "{cells} {priced}");
+    let none = index.ratio(rules, ID, 1900, Span::Year, "net_margin").await;
+    assert_eq!(none.expect("an answer"), None);
+    let none = index.ratio(rules, ID, 2025, Span::Year, "luck").await;
+    assert_eq!(none.expect("an answer"), None);
+}
+
+/// A typed price changes only the column of now.
+#[tokio::test]
+async fn a_typed_price_changes_the_last_column() {
+    const ID: &str = "nflx";
+    let device = Device::with("typed", ID);
+    let index = device.index().await;
+    let rules = &device.rules;
+    let market = index.market(rules, ID).await.expect("a market");
+    let (last, today) = (date(2026, 11, 27), date(2026, 12, 24));
+    // Twice the last price.
+    let prices = BTreeMap::from([("NFLX".to_owned(), Decimal::new(12_186, 2))]);
+    let typed = market.typed(today, &prices, today).expect("a price");
+    let ask = async |typed| {
+        let answer = index.valuation(rules, ID, Periods::Years, typed).await;
+        answer.expect("a valuation")
+    };
+    let (before, after) = (ask(None).await, ask(Some(typed.clone())).await);
+    assert_eq!(before.statement, after.statement);
+    assert_eq!(before.days, after.days);
+    let (before, after) = (before.now.expect("a column"), after.now.expect("a column"));
+    assert_eq!((before.day, before.typed), (Some(last), false));
+    assert_eq!((after.day, after.typed), (Some(today), true));
+    assert_eq!(before.heading, after.heading);
+    assert_eq!(before.heading.span.whole_year(), before.heading.span);
+    let value = |shown: &Shown| match shown {
+        Shown::Calculated { value, .. } => *value,
+        other => panic!("no number: {other:?}"),
+    };
+    assert_eq!(
+        value(&after.cells[0]),
+        value(&before.cells[0]) * Decimal::TWO
+    );
+    for (ratio, place) in [("market_value", 0), ("price_to_earnings", 2)] {
+        let one = index.ratio_now(rules, ID, ratio, Some(typed.clone())).await;
+        let one = one.expect("an answer").expect("a ratio");
+        assert_eq!(Shown::from(&one), after.cells[place]);
+    }
+
+    // An older typed price does not count any more.
+    let old = Quote::new(vec![Price {
+        ticker: "NFLX".to_owned(),
+        day: last,
+        value: Decimal::ONE,
+        origin: PriceOrigin::Typed,
+    }]);
+    let now = ask(old).await.now.expect("a column");
+    assert_eq!(now, before);
+
+    // Apple has no price in the test data, so its last column says so.
+    let device = Device::new("no-price");
+    let index = device.index().await;
+    let answer = index.valuation(&device.rules, COMPANY, Periods::Years, None);
+    let now = answer.await.expect("a valuation").now.expect("a column");
+    assert_eq!((now.day, now.typed), (None, false));
+    let missing = Shown::Missing {
+        reason: Missing::NoPrice,
+    };
+    assert_eq!(now.cells[0], missing);
 }

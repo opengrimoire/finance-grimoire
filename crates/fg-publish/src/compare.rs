@@ -787,6 +787,7 @@ fn quarters(
 mod tests {
     use fg_core::calendar::Calendar;
     use fg_core::fact::{FilingKey, Line, Place, PlaceKind};
+    use fg_core::market::Market;
     use fg_core::measures::{Alternative, Measure, Measures, Origin, Term};
     use jiff::civil::date;
 
@@ -848,6 +849,7 @@ mod tests {
                 optional: false,
                 origin: Origin::Face,
                 dimensions: String::new(),
+                since: None,
             }])],
             none_when_absent: false,
             formula: None,
@@ -870,6 +872,7 @@ mod tests {
             })
             .collect();
         Source {
+            market: Market::new(&[], "acme", &[], &[], &[]),
             company: "acme".to_owned(),
             measures: Measures {
                 version: 1,

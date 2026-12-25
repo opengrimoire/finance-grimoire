@@ -166,6 +166,9 @@ mod tests {
             Shown::Meaningless {
                 reason: Meaningless::NegativeBase,
             },
+            Shown::Meaningless {
+                reason: Meaningless::SmallChange,
+            },
             Shown::NotApplicable {
                 reason: NotApplicable::NoSuchItem,
             },
@@ -176,6 +179,7 @@ mod tests {
                 Missing::Incomplete,
                 Missing::BasisChanged,
                 Missing::NotDerivable,
+                Missing::NoPrice,
             ]
             .map(|reason| Shown::Missing { reason }),
         );

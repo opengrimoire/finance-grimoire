@@ -86,6 +86,10 @@ async function find(company: string, ...names: readonly string[]): Promise<unkno
   );
 }
 
+/** Finds an answer that depends on the typed price of the company, if it has one. */
+const findPriced = (company: string, ...names: readonly string[]): Promise<unknown> =>
+  localStorage.getItem(TYPED) === company ? find(company, "typed", ...names) : find(company, ...names);
+
 /** `span_name` in `src-tauri/src/commands.rs` makes the same names. */
 const nameOf = (span: Span): string =>
   span.kind === "year" ? span.kind : `${span.kind}-${String(span.quarter)}`;
@@ -115,24 +119,24 @@ export const fixtureBackend: Backend = {
   summary: async (company) => ANSWERS.summary(await find(company, "summary"), "summary"),
   statement: async (company, statement, periods) =>
     ANSWERS.statement(await find(company, "statements", `${statement}-${periods}`), statement),
+  ratios: async (company, periods) =>
+    ANSWERS.ratios(await find(company, "statements", `ratios-${periods}`), "ratios"),
+  valuation: async (company, periods) =>
+    ANSWERS.valuation(await findPriced(company, "valuation", "tables", periods), "valuation"),
   figure: async (company, { year, span, measure }) => {
     const found = await find(company, "figures", `${String(year)}-${nameOf(span)}`, measure);
     return ANSWERS.figure(found ?? null, measure);
   },
-  worth: async (company) =>
-    ANSWERS.worth(
-      localStorage.getItem(TYPED) === company
-        ? await find(company, "typed", "worth")
-        : await find(company, "worth"),
-      "worth",
-    ),
+  figureNow: async (company, measure) =>
+    ANSWERS.figure_now((await findPriced(company, "valuation", "now", measure)) ?? null, measure),
+  worth: async (company) => ANSWERS.worth(await findPriced(company, "worth"), "worth"),
   typePrices: async (company, day, values) => {
     // There is an answer only for the prices of the test.
     const known = [await find(company, "typed", "day"), await find(company, "typed", "values")];
     if (JSON.stringify(known) !== JSON.stringify([day, values]))
       throw new CoreError("wrong_price", JSON.stringify({ day, values }));
     localStorage.setItem(TYPED, company);
-    return ANSWERS.worth(await find(company, "typed", "worth"), "worth");
+    return ANSWERS.worth(await findPriced(company, "worth"), "worth");
   },
   removeTypedPrices: async (company) => {
     localStorage.removeItem(TYPED);

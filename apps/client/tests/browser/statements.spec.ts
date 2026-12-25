@@ -65,10 +65,10 @@ test("the keys choose a part of the company, and one that does not exist yet sta
   page,
 }) => {
   await openCompany(page);
-  await page.keyboard.press("Control+Digit2");
-  const ratios = page.getByRole("tab", { name: "Ratios" });
-  await expect(ratios).toBeFocused();
-  await expect(ratios).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Control+Digit4");
+  const forecast = page.getByRole("tab", { name: "Forecast" });
+  await expect(forecast).toBeFocused();
+  await expect(forecast).toHaveAttribute("aria-disabled", "true");
   await expect(page.getByRole("tooltip")).toHaveText("Work in progress");
   await page.keyboard.press("Control+Digit1");
   await expect(page.getByRole("tab", { name: "Statements" })).toBeFocused();

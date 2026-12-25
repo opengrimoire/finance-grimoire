@@ -8,7 +8,7 @@
 #   tags: ways to read it from one filing, with the best one first. A list inside the list is a sum.
 #     A number counts only when the statement itself shows it. `origin = "note"` also accepts a note, and `origin = "cover"` reads the cover.
 #     `also` lists other names of the same line. `either_sign` is for a cost that some filings show as negative by mistake.
-#     `minus` turns the sign, `optional` marks a part that may be missing, and `dimensions` names one part of the company.
+#     `minus` turns the sign, `optional` marks a part that may be missing, and `dimensions` names one part of the company. `since` ignores periods that end before a day.
 #   none_when_absent: a statement without the line says that there was none of it in that time.
 #   formula: how to calculate it from other measures when the filing does not have it. Inputs in `optional` may be missing. `rest` says that the result is what the other lines leave of a total, so it also takes in a line that only some of the periods have.
 # exception: another rule for one company, with its reason and a filing that shows it. `tags` go before the usual ones, `only` drops the usual ones, and `absent` says that the company has no such item. Only an exception may use a tag that the company invented. `mistaken_unit` corrects filings that tag a number in millions as if it were a number of units: numbers smaller than `below` are multiplied by `factor`. `wrong` lists quarters for which a filing gives a wrong number, which is then not used.
@@ -183,6 +183,12 @@ id = "ebit"
 statement = "income"
 kind = "flow"
 formula = { plus = ["income_before_tax", "interest_expense"] }
+
+[[measure]]
+id = "ebitda"
+statement = "income"
+kind = "flow"
+formula = { plus = ["ebit", "depreciation_and_amortization"] }
 
 [[measure]]
 id = "earnings_per_share"
@@ -445,10 +451,31 @@ kind = "balance"
 tags = ["LiabilitiesAndStockholdersEquity"]
 
 [[measure]]
+id = "preferred_equity"
+statement = "balance"
+kind = "balance"
+tags = [
+  "ConvertiblePreferredStockNonredeemableOrRedeemableIssuerOptionValue",
+  "PreferredStockValue",
+]
+
+[[measure]]
 id = "total_debt"
 statement = "balance"
 kind = "balance"
 formula = { plus = ["long_term_debt", "short_term_debt"], optional = ["short_term_debt"] }
+
+[[measure]]
+id = "net_debt"
+statement = "balance"
+kind = "balance"
+formula = { plus = ["total_debt"], minus = ["cash", "short_term_investments"], optional = ["short_term_investments"] }
+
+[[measure]]
+id = "invested_capital"
+statement = "balance"
+kind = "balance"
+formula = { plus = ["net_debt", "total_equity", "temporary_equity"], optional = ["temporary_equity"] }
 
 [[measure]]
 id = "shares_outstanding"
@@ -529,6 +556,13 @@ id = "dividends_paid"
 statement = "cash_flow"
 kind = "flow"
 tags = ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "PaymentsOfOrdinaryDividends"]
+none_when_absent = true
+
+[[measure]]
+id = "preferred_dividends_paid"
+statement = "cash_flow"
+kind = "flow"
+tags = [{ tag = "DividendsPreferredStockCash", origin = "note" }]
 none_when_absent = true
 
 [[measure]]
@@ -680,6 +714,23 @@ measure = "dividends_per_share"
 absent = true
 reason = "The company does not pay dividends."
 filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm"
+
+[[exception]]
+company = "ba"
+measure = "preferred_equity"
+tags = [
+  { tag = "PreferredStockLiquidationPreferenceValue", origin = "note", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:ConvertiblePreferredStockMember" },
+]
+reason = "The line has only the par value of 6 million dollars. The same line names the 5,750 million that belong to the owners of the preferred shares before the common shares get anything."
+filing = "https://www.sec.gov/Archives/edgar/data/12927/000162828026004357/ba-20251231.htm"
+
+[[exception]]
+company = "ba"
+measure = "preferred_dividends_paid"
+only = true
+tags = [{ tag = "PaymentsOfDividends", since = "2025-01-01" }]
+reason = "Since 2025 the line of dividends is only about the preferred shares. Until 2020 it was about the common shares, and between them the company paid none."
+filing = "https://www.sec.gov/Archives/edgar/data/12927/000162828026004357/ba-20251231.htm"
 
 [[exception]]
 company = "ba"
@@ -854,6 +905,14 @@ tags = [
 ]
 reason = "The statement has one line for each region. The note about the segments has the total, except in some reports of 2026."
 filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-20251231.htm"
+
+[[exception]]
+company = "googl"
+measure = "preferred_dividends_paid"
+only = true
+tags = [{ tag = "DividendsPreferredStockCash", origin = "note", since = "2026-09-30" }]
+reason = "The report of June 2026 uses the tag for 86 million that were owed and not paid. The company paid the first dividend on its preferred shares in August 2026."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000071/goog-20260630.htm"
 
 [[exception]]
 company = "googl"

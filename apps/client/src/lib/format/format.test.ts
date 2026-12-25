@@ -40,9 +40,8 @@ describe("a number in a table", () => {
       ["1.005", "ratio", "1.01"],
       ["9007199254740993000001", "USD", "9,007,199,254,740,993"],
     ] as const) {
-      const own = unit === "ratio" ? "pure" : unit;
       for (const format of [english, spanish])
-        expect(format.figure(calculated(value, own), style)).toBe(expected);
+        expect(format.figure(calculated(value, unit), style)).toBe(expected);
     }
   });
 

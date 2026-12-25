@@ -1,0 +1,93 @@
+# Measures and ratios
+
+Labels such as **Decided** and **Proposed** are explained in [AGENTS.md](../AGENTS.md).
+
+**Proposed:** every definition in this file, until the maintainer has judged the first version.
+
+This file explains how the app calculates a number that no filing states. The formulas themselves are in two places: [data/measures.toml](../data/measures.toml) has the lines of the statements and the sums between them, and `crates/fg-core/src/ratios.rs` has the ratios. In the app, each calculated number shows its formula with the real numbers, and each input leads to its filing.
+
+## Rules for all ratios
+
+- **Periods.** A quarter has less than a full year of sales, so a ratio between a flow and a balance would change four times in size. Activity, returns, leverage, valuation, net debt to EBITDA and interest coverage use the 12 months that end with the quarter. Margins use the quarter itself, because both parts cover the same days.
+- **Averages.** A ratio between a flow and a balance uses the average of the balance at the end of the 12 months and the balance one year before. The exceptions are net debt to EBITDA and the valuation ratios, which use the balance at the end.
+- **Precision.** Amounts are exact decimals. The app rounds one time, at the end of the formula, to 8 decimals. The table shows fewer.
+- **Missing input.** If an input is missing, the ratio is missing. The source panel says which input. Some inputs are optional, for example short-term investments: a company without that line does not have them, and the formula leaves them out.
+- **No meaning (n/m).** A division by zero, by a negative number or by a number close to zero has no meaning. "Close to zero" is less than 10 times the smallest step of the reported number. With fewer steps, the rounding of the filing alone can change the result by more than 5%.
+- **Does not apply (n/a).** A company without inventory has no days of inventory and no cash conversion cycle.
+- **Newest version.** A past column uses the newest version of each number, also when a later filing changed it. It does not show what an investor knew on that day.
+
+## Definitions with more than one use
+
+These names have no single definition in accounting standards. The app has one for each.
+
+| Name | Definition in the app | What to know |
+| --- | --- | --- |
+| EBIT | Income before tax + interest expense | It starts from income before tax, so it includes other income, such as interest received. It leaves out what a company reports after tax, such as discontinued operations. It can differ from operating income. |
+| EBITDA | EBIT + depreciation and amortization | Depreciation and amortization come from the cash flow statement. The app adds nothing else back. Many companies publish an "adjusted EBITDA" that adds more. |
+| Total debt | Long-term debt + short-term debt | It includes finance leases only when they are in the debt lines of the company or have their own debt lines. It leaves out operating leases. |
+| Net debt | Total debt − cash − short-term investments | It leaves out long-term investments. For a company such as Apple, which has many long-term securities, net debt looks higher than in other sources. |
+| Invested capital | Net debt + total equity + temporary equity | Book values of debt and equity, less cash. |
+| EBIT after tax | EBIT × (income before tax − income tax) ÷ income before tax | It uses the tax rate of the same 12 months. With a loss before tax there is no meaningful rate, so the result is n/m. |
+| Free cash flow | Operating cash flow − capital expenditure | Interest paid is already in operating cash flow. |
+| Enterprise value | Market value + net debt + equity of minority owners + temporary equity + preferred shares | All parts except the market value are book values at the end of the period. |
+
+The staff of the SEC says that "earnings" in EBIT and EBITDA means net income as reported, and that a measure with other adjustments needs another name ([Non-GAAP financial measures, question 103.01](https://www.sec.gov/rules-regulations/staff-guidance/corporation-finance-interpretations/non-gaap-financial-measures)). Our EBIT starts from income before tax, so the two agree when a company has nothing after tax except the tax itself. Invested capital and the return on it follow [Damodaran](https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/valpacket2spr25.pdf): book debt plus book equity less cash, and operating income after tax over it. Damodaran often uses the capital at the start of the year. The app uses the average, as in its other returns.
+
+## Ratios
+
+| Ratio | Formula |
+| --- | --- |
+| Current ratio | Current assets ÷ current liabilities |
+| Quick ratio | (Cash + short-term investments + receivables) ÷ current liabilities |
+| Cash ratio | (Cash + short-term investments) ÷ current liabilities |
+| Days of inventory | Average inventories ÷ (cost of revenue ÷ days) |
+| Days of receivables | Average receivables ÷ (revenue ÷ days) |
+| Days of payables | Average payables ÷ (cost of revenue ÷ days) |
+| Cash conversion cycle | Days of inventory + days of receivables − days of payables |
+| Asset turnover | Revenue ÷ average assets |
+| Gross margin | Gross profit ÷ revenue |
+| Operating margin | Operating income ÷ revenue |
+| Net margin | Net income ÷ revenue |
+| Return on assets | Net income ÷ average assets |
+| Return on equity | Net income of the parent company ÷ its average equity |
+| Return on invested capital | EBIT after tax ÷ average invested capital |
+| Debt to equity | Total debt ÷ total equity |
+| Debt to assets | Total debt ÷ assets |
+| Net debt to EBITDA | Net debt ÷ EBITDA |
+| Interest coverage | EBIT ÷ interest expense |
+
+"Days" are the real days of the 12 months, so a fiscal year of 53 weeks has 371.
+
+Operating margin needs a line of operating income in the filing. Disney, Johnson & Johnson, Pfizer and ExxonMobil do not report one, so the ratio is missing for them. The app does not build its own.
+
+## Leverage
+
+These three compare the change of one amount with the change of another one, from one year to the next.
+
+| Degree of leverage | Formula |
+| --- | --- |
+| Operating (DOL) | Change of EBIT ÷ change of revenue |
+| Financial (DFL) | Change of net income of common shares ÷ change of EBIT |
+| Total (DTL) | Change of net income of common shares ÷ change of revenue |
+
+Total leverage is the product of the other two ([source](https://www.wallstreetprep.com/knowledge/degree-of-total-leverage-dtl/)). This is true here because both use the same EBIT, and a test checks it with real numbers.
+
+A change needs a positive amount one year before, so a loss in that year gives n/m. A change below 1% cannot divide another one, and also gives n/m. Below that limit, each point of change above the line becomes 100 or more in the result, so a small accident of one year decides it.
+
+## Valuation
+
+| Ratio | Formula |
+| --- | --- |
+| Market value | Price × shares, for each class of shares, added together |
+| Price to earnings | Market value ÷ net income of common shares |
+| Price to sales | Market value ÷ revenue |
+| Price to book | Market value ÷ (equity of the parent company − preferred shares) |
+| Enterprise value to EBITDA | Enterprise value ÷ EBITDA |
+| Free cash flow yield | Free cash flow ÷ market value |
+| Dividend yield | Dividends paid to common shares ÷ market value |
+
+- **Day of the price.** A past column uses the first price on or after the day of the filing, because the numbers were not public before. The table shows that day. If no price exists in the 31 days after the filing, the column has no valuation.
+- **Last column.** It uses the newest price, or the price that the user typed, with the newest 12 months. Only this column changes when the user types a price.
+- **Splits.** The price and the number of shares are always on the same side of a split. [data-sources.md](data-sources.md) explains the prices.
+- **Whole company.** The ratios use totals and not amounts per share. A price to earnings ratio with diluted earnings per share is a little higher.
+- **Dividends.** The yield uses the dividends that the company paid in the 12 months, from its cash flow statement. If the filings have no line of dividends, the yield is missing and not zero, except for companies that say that they pay none.

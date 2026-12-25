@@ -38,6 +38,8 @@ pub enum Missing {
     BasisChanged,
     /// The number does not add up over time, for example earnings per share, and no filing gives it.
     NotDerivable,
+    /// No price is known from the month after the report became public.
+    NoPrice,
 }
 
 /// Why a result has no meaning, although its inputs exist.
@@ -46,6 +48,8 @@ pub enum Missing {
 pub enum Meaningless {
     /// The divisor is negative or almost zero.
     NegativeBase,
+    /// The divisor is a change that is almost zero, so the result says more about chance than about the company.
+    SmallChange,
 }
 
 /// Why a number does not apply to a company.
@@ -70,6 +74,8 @@ pub enum Formula {
     Quotient,
     /// The part by which the first input is above the second one: the quotient minus one.
     Change,
+    /// The sum of the inputs divided by how many they are.
+    Average,
 }
 
 /// What a user must know about a number to judge it.
@@ -86,7 +92,7 @@ pub enum Note {
         /// The periods, from the oldest to the newest.
         periods: Vec<Period>,
     },
-    /// The company does not report these lines, so they are part of the result.
+    /// The statements do not have these lines, so the result does not have them either.
     LeftOut {
         /// Identifiers of the measures.
         measures: Vec<String>,
@@ -110,6 +116,29 @@ pub enum Given {
     Split,
     /// Corrects a number that the filing gives in another unit than it says.
     MistakenUnit,
+    /// Days that the period covers.
+    Days,
+}
+
+/// Why there is no number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Cause {
+    /// The result has no meaning.
+    Meaningless {
+        /// Why it has no meaning.
+        reason: Meaningless,
+    },
+    /// The number does not exist for this company.
+    NotApplicable {
+        /// Why it does not apply.
+        reason: NotApplicable,
+    },
+    /// There is no number.
+    Missing {
+        /// Why it is missing.
+        reason: Missing,
+    },
 }
 
 /// A number that can be shown and checked.
@@ -166,8 +195,8 @@ pub enum Figure {
         period: Period,
         /// What it is.
         origin: Given,
-        /// Page where it can be checked.
-        address: String,
+        /// Page where it can be checked. A number that follows from the period has none.
+        address: Option<String>,
     },
     /// The closing price of a share on one day. It is never adjusted.
     Price {
@@ -181,6 +210,19 @@ pub enum Figure {
         ticker: String,
         /// Where it comes from.
         origin: PriceOrigin,
+    },
+    /// A named number, or a calculation, without a result. It keeps the inputs, because they show the cause.
+    NoResult {
+        /// Time that the number would cover.
+        period: Period,
+        /// Why there is no number.
+        cause: Cause,
+        /// How it would be calculated, if it is a calculation.
+        formula: Option<Formula>,
+        /// What it would be, if it has a name.
+        measure: Option<String>,
+        /// The inputs, with and without a number.
+        inputs: Vec<Self>,
     },
     /// The result has no meaning.
     Meaningless {
@@ -214,7 +256,10 @@ impl Figure {
             | Self::Calculated { value, unit, .. }
             | Self::Given { value, unit, .. }
             | Self::Price { value, unit, .. } => Some((*value, unit)),
-            Self::Meaningless { .. } | Self::NotApplicable { .. } | Self::Missing { .. } => None,
+            Self::NoResult { .. }
+            | Self::Meaningless { .. }
+            | Self::NotApplicable { .. }
+            | Self::Missing { .. } => None,
         }
     }
 
@@ -226,9 +271,22 @@ impl Figure {
             | Self::Calculated { period, .. }
             | Self::Given { period, .. }
             | Self::Price { period, .. }
+            | Self::NoResult { period, .. }
             | Self::Meaningless { period, .. }
             | Self::NotApplicable { period, .. }
             | Self::Missing { period, .. } => *period,
+        }
+    }
+
+    /// Returns why there is no number, if there is none.
+    #[must_use]
+    pub fn cause(&self) -> Option<Cause> {
+        match *self {
+            Self::NoResult { cause, .. } => Some(cause),
+            Self::Meaningless { reason, .. } => Some(Cause::Meaningless { reason }),
+            Self::NotApplicable { reason, .. } => Some(Cause::NotApplicable { reason }),
+            Self::Missing { reason, .. } => Some(Cause::Missing { reason }),
+            _ => None,
         }
     }
 
@@ -369,6 +427,11 @@ impl From<&Figure> for Shown {
                 value: *value,
                 unit: unit.clone(),
             },
+            Figure::NoResult { cause, .. } => match *cause {
+                Cause::Meaningless { reason } => Self::Meaningless { reason },
+                Cause::NotApplicable { reason } => Self::NotApplicable { reason },
+                Cause::Missing { reason } => Self::Missing { reason },
+            },
             Figure::Meaningless { reason, .. } => Self::Meaningless { reason: *reason },
             Figure::NotApplicable { reason, .. } => Self::NotApplicable { reason: *reason },
             Figure::Missing { reason, .. } => Self::Missing { reason: *reason },
@@ -381,7 +444,7 @@ mod tests {
     use rust_decimal::Decimal;
     use serde_json::json;
 
-    use super::{Figure, Formula, Given, Meaningless, Missing, NotApplicable, Note};
+    use super::{Cause, Figure, Formula, Given, Meaningless, Missing, NotApplicable, Note};
     use crate::market::PriceOrigin;
     use crate::period::Period;
 
@@ -412,7 +475,7 @@ mod tests {
                     unit: "ratio".to_owned(),
                     period,
                     origin: Given::Split,
-                    address: "https://www.sec.gov/".to_owned(),
+                    address: Some("https://www.sec.gov/".to_owned()),
                 },
                 Figure::Missing {
                     period,
@@ -425,6 +488,30 @@ mod tests {
                 Figure::NotApplicable {
                     period,
                     reason: NotApplicable::NoSuchItem,
+                },
+                Figure::Given {
+                    value: Decimal::from(365),
+                    unit: "days".to_owned(),
+                    period,
+                    origin: Given::Days,
+                    address: None,
+                },
+                Figure::NoResult {
+                    period,
+                    cause: Cause::Meaningless {
+                        reason: Meaningless::SmallChange,
+                    },
+                    formula: Some(Formula::Quotient),
+                    measure: Some("operating_leverage".to_owned()),
+                    inputs: vec![Figure::NoResult {
+                        period,
+                        cause: Cause::Missing {
+                            reason: Missing::NoPrice,
+                        },
+                        formula: None,
+                        measure: None,
+                        inputs: Vec::new(),
+                    }],
                 },
                 price(PriceOrigin::Fails {
                     address: "https://www.sec.gov/a.zip".to_owned(),
@@ -490,6 +577,29 @@ mod tests {
                     { "state": "missing", "period": period, "reason": "not_reported" },
                     { "state": "meaningless", "period": period, "reason": "negative_base" },
                     { "state": "not_applicable", "period": period, "reason": "no_such_item" },
+                    {
+                        "state": "given",
+                        "value": "365",
+                        "unit": "days",
+                        "period": period,
+                        "origin": "days",
+                        "address": null,
+                    },
+                    {
+                        "state": "no_result",
+                        "period": period,
+                        "cause": { "state": "meaningless", "reason": "small_change" },
+                        "formula": "quotient",
+                        "measure": "operating_leverage",
+                        "inputs": [{
+                            "state": "no_result",
+                            "period": period,
+                            "cause": { "state": "missing", "reason": "no_price" },
+                            "formula": null,
+                            "measure": null,
+                            "inputs": [],
+                        }],
+                    },
                     price(json!({
                         "name": "fails",
                         "address": "https://www.sec.gov/a.zip",

@@ -3,7 +3,7 @@
 
 mod page;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,8 +12,9 @@ use std::{env, fs};
 use fg_core::calendar::Calendar;
 use fg_core::fact::{PlaceKind, Statement};
 use fg_core::figure::{Figure, Formula, Shown};
+use fg_core::ratios::{RATIOS, Statements};
 use fg_core::reported::reported_statements;
-use fg_core::standard::{Periods, Standardized, Standardizer};
+use fg_core::standard::{Periods, Span, Standardized, Standardizer};
 use fg_data::company::Company;
 use fg_data::index::Index;
 use fg_data::library::Library;
@@ -23,7 +24,7 @@ use fg_data::user::Language;
 use fg_publish::pack::Published;
 use jiff::civil::{Date, date};
 use page::printed;
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, RoundingStrategy};
 
 /// Names the folder with the published files.
 const PUBLISHED: &str = "FG_PUBLISHED";
@@ -337,6 +338,10 @@ fn repeat(formula: Formula, inputs: &[Figure]) -> Option<Decimal> {
         Formula::Product => Some(numbers.iter().product::<Decimal>().round_dp(DECIMALS)),
         Formula::Quotient => Some(quotient()?.round_dp(DECIMALS)),
         Formula::Change => Some((quotient()? - Decimal::ONE).round_dp(DECIMALS)),
+        Formula::Average => {
+            let count = Decimal::from(numbers.len());
+            Some((numbers.iter().sum::<Decimal>() / count).round_dp(DECIMALS))
+        }
     }
 }
 
@@ -507,6 +512,141 @@ async fn every_report_has_a_market_value_and_no_split_changes_it() {
             largest.0, largest.1
         );
         assert!(largest.0 < LARGEST_CHANGE, "{id}: {largest:?}");
+    }
+    index.close().await;
+}
+
+/// Ratios that a company prints in its annual report, in percent, with one or no decimal. They have the same
+/// definition as the ones of the app: Walmart divides its return by the average of the assets at the start and
+/// at the end of the year.
+const PRINTED: [(&str, &str, i16, &str); 20] = [
+    ("aapl", "gross_margin", 2026, "48.8"),
+    ("aapl", "gross_margin", 2025, "46.9"),
+    ("aapl", "gross_margin", 2024, "46.2"),
+    ("nvda", "gross_margin", 2026, "71.1"),
+    ("nvda", "gross_margin", 2025, "75.0"),
+    ("nke", "gross_margin", 2026, "42.9"),
+    ("nke", "gross_margin", 2025, "42.7"),
+    ("nke", "gross_margin", 2024, "44.6"),
+    ("nke", "net_margin", 2026, "6.7"),
+    ("nke", "net_margin", 2025, "7.0"),
+    ("nke", "net_margin", 2024, "11.1"),
+    ("tsla", "gross_margin", 2025, "18.0"),
+    ("tsla", "gross_margin", 2024, "17.9"),
+    ("nflx", "operating_margin", 2025, "29.5"),
+    ("nflx", "operating_margin", 2024, "26.7"),
+    ("mcd", "operating_margin", 2025, "46.1"),
+    ("mcd", "operating_margin", 2024, "45.2"),
+    ("googl", "operating_margin", 2025, "32"),
+    ("wmt", "return_on_assets", 2026, "8.2"),
+    ("wmt", "return_on_assets", 2025, "7.9"),
+];
+/// Longest time to open the ratios of a company that is in the index.
+const OPENING_RATIOS: Duration = Duration::from_millis(100);
+/// The panel shows inputs with eight decimals, so a repeated calculation differs from the exact one by less
+/// than this part of the result.
+const PRECISION: Decimal = Decimal::from_parts(1, 0, 0, false, 5);
+
+/// Repeats every calculation behind a ratio.
+fn check_ratio(figure: &Figure) {
+    let (Figure::Calculated { inputs, .. } | Figure::NoResult { inputs, .. }) = figure else {
+        return;
+    };
+    if let Figure::Calculated { value, formula, .. } = figure {
+        assert!(
+            inputs.iter().all(|input| input.number().is_some()),
+            "{figure:?}"
+        );
+        let again = repeat(*formula, inputs).expect("a result");
+        let room = value.abs().max(Decimal::ONE) * PRECISION;
+        assert!((again - value).abs() <= room, "{again} {figure:?}");
+    }
+    inputs.iter().for_each(check_ratio);
+}
+
+#[tokio::test]
+#[ignore = "needs the published files"]
+async fn every_ratio_of_every_company_has_its_calculation_or_a_reason() {
+    let device = Device::new("ratios");
+    let index = Index::open(device.folder.join("index.sqlite"), device.library.clone())
+        .await
+        .expect("an index");
+    let rules = &device.rules;
+    let mut states: BTreeMap<&str, BTreeMap<String, usize>> = BTreeMap::new();
+    for id in device.library.companies().expect("companies") {
+        index
+            .market(rules, &id)
+            .await
+            .expect("the first calculation");
+        let start = Instant::now();
+        let table = index.ratios(rules, &id, Periods::Quarters).await;
+        let ratios = start.elapsed();
+        table.expect("ratios");
+        let start = Instant::now();
+        let table = index.valuation(rules, &id, Periods::Quarters, None).await;
+        let valuation = start.elapsed();
+        let now = table.expect("a valuation").now.expect("a column of now");
+        assert!(now.day.is_some(), "{id} has no price");
+        println!(
+            "{id}: ratios in {:.1} ms, valuation in {:.1} ms",
+            ratios.as_secs_f64() * 1e3,
+            valuation.as_secs_f64() * 1e3
+        );
+        assert!(ratios.max(valuation) < OPENING_RATIOS, "{id}");
+
+        let market = index.market(rules, &id).await.expect("a market");
+        let columns = device.calculate(&id).columns;
+        let measures = rules.measures.measures.iter();
+        let measures: Vec<String> = measures.map(|measure| measure.id.clone()).collect();
+        let statements = Statements {
+            measures: &measures,
+            columns: &columns,
+            market: &market,
+        };
+        let now = statements.ratios_now(RATIOS, None).expect("12 months");
+        let past = columns
+            .iter()
+            .filter_map(|column| statements.ratios(RATIOS, column.year, column.span));
+        for figures in past.chain([now]) {
+            for (ratio, figure) in RATIOS.iter().zip(&figures) {
+                check_ratio(figure);
+                let state = figure.cause().map_or("number".to_owned(), |cause| {
+                    let cause = serde_json::to_value(cause).expect("JSON");
+                    cause["reason"].as_str().expect("a reason").to_owned()
+                });
+                *states
+                    .entry(ratio.id)
+                    .or_default()
+                    .entry(state)
+                    .or_default() += 1;
+            }
+            let of = |id: &str| {
+                let place = RATIOS.iter().position(|ratio| ratio.id == id);
+                let (value, _) = figures[place.expect("a ratio")].number()?;
+                Some(value)
+            };
+            if let (Some(operating), Some(financial), Some(total)) = (
+                of("operating_leverage"),
+                of("financial_leverage"),
+                of("total_leverage"),
+            ) {
+                let room = total.abs().max(Decimal::ONE) * PRECISION;
+                let product = operating * financial;
+                assert!((product - total).abs() <= room, "{id}: {product} {total}");
+            }
+        }
+        for (_, ratio, year, printed) in PRINTED.iter().filter(|(company, ..)| *company == id) {
+            let figure = index.ratio(rules, &id, *year, Span::Year, ratio).await;
+            let figure = figure.expect("an answer").expect("a year");
+            let (value, _) = figure.number().expect("a number");
+            let printed: Decimal = printed.parse().expect("a number");
+            let value = (value * Decimal::ONE_HUNDRED)
+                .round_dp_with_strategy(printed.scale(), RoundingStrategy::MidpointAwayFromZero);
+            assert_eq!(value, printed, "{id} {ratio} {year}");
+        }
+    }
+    for (ratio, states) in states {
+        println!("{ratio}: {states:?}");
     }
     index.close().await;
 }

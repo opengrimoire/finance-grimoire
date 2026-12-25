@@ -5,13 +5,14 @@
     KeyedNumber,
     PeriodsName,
     StandardStatement,
-    StatementName,
+    Valuation,
+    Worth,
   } from "$lib/backend";
   import Button from "$lib/parts/Button.svelte";
   import Notice from "$lib/parts/Notice.svelte";
   import TableShape from "$lib/parts/TableShape.svelte";
   import type { Checked, SourcePanel } from "$lib/source/panel.svelte";
-  import { columnKey, measureLabel, standardTable } from "$lib/statements/standard";
+  import { columnKey, measureLabel, NOW, standardTable, type TableName } from "$lib/statements/standard";
   import DataTable from "$lib/table/DataTable.svelte";
   import type { Cell } from "$lib/table/table";
   import { words } from "$lib/texts/index.svelte";
@@ -23,39 +24,50 @@
     company: string;
     /** Bytes of the company on this device. New files change it. */
     used: number;
-    statement: StatementName;
+    name: TableName;
     periods: PeriodsName;
     /** How many years to show, or none for all. */
     years: number | undefined;
+    /** The price that counts now. A new one changes the ratios with a price. */
+    worth?: Worth | undefined;
     /** The button to try again goes away, so the focus moves to the place of the new content. */
     onretry: () => void;
   }
 
-  const { backend, panel, company, used, statement, periods, years, onretry }: Props = $props();
+  const { backend, panel, company, used, name, periods, years, worth, onretry }: Props = $props();
 
-  /** A statement with the choices that it answers, because the choices can be ahead of it. */
+  /** A table with the choices that it answers, because the choices can be ahead of it. */
   interface Answer {
     readonly id: string;
-    readonly statement: StatementName;
+    readonly name: TableName;
     readonly content: StandardStatement;
+    readonly prices?: Valuation;
   }
 
   let table = $state<ReturnType<typeof DataTable>>();
   const latest = new Latest(
     // New files do not change the question, but its answer.
-    () => ({ company, statement, periods, used }),
-    async (asked): Promise<Answer> => ({
-      id: `${asked.statement} ${asked.periods}`,
-      statement: asked.statement,
-      content: await backend.statement(asked.company, asked.statement, asked.periods),
-    }),
+    () => ({ company, name, periods, used, worth }),
+    async (asked): Promise<Answer> => {
+      const id = `${asked.name} ${asked.periods}`;
+      if (asked.name === "valuation") {
+        const prices = await backend.valuation(asked.company, asked.periods);
+        return { id, name: asked.name, content: prices.statement, prices };
+      }
+      const content =
+        asked.name === "ratios"
+          ? await backend.ratios(asked.company, asked.periods)
+          : await backend.statement(asked.company, asked.name, asked.periods);
+      return { id, name: asked.name, content };
+    },
     (next) => {
-      panel.renew(next?.id);
+      // A number of another part of the page is still there.
+      if (latest.answer && panel.cellIn(latest.answer.id)) panel.renew(next?.id);
     },
   );
   const answer = $derived(latest.answer);
   const content = $derived(
-    answer && standardTable(answer.content, answer.statement, years, words.t, words.format),
+    answer && standardTable(answer.content, answer.name, years, words.t, words.format, answer.prices),
   );
 
   function retry(): void {
@@ -63,8 +75,18 @@
     latest.retry();
   }
 
-  const headingOf = ({ content: { columns } }: Answer, column: string): Heading | undefined =>
-    columns.find((heading) => columnKey(heading) === column);
+  const headingOf = ({ content: { columns }, prices }: Answer, column: string): Heading | undefined =>
+    column === NOW ? prices?.now?.heading : columns.find((heading) => columnKey(heading) === column);
+
+  /** Names a table for a screen reader. */
+  const labelOf = (table: TableName): string =>
+    table === "ratios" || table === "valuation" ? words.t.company.tabs[table] : words.t.statements[table];
+
+  /** Says which lines do not cover the period of their column. */
+  function noteOf({ id, name: table }: Answer): string | undefined {
+    if (table === "valuation") return words.t.company.pricedPeriods;
+    return id === "ratios quarters" ? words.t.company.ratioPeriods : undefined;
+  }
 
   function check(from: Answer, cell: Cell, shown: KeyedNumber): Checked | undefined {
     const heading = headingOf(from, cell.column);
@@ -77,7 +99,9 @@
       period: heading.period,
       shown,
       figure: async () => {
-        const figure = await backend.figure(company, shown.key);
+        const figure = await (cell.column === NOW
+          ? backend.figureNow(company, shown.key.measure)
+          : backend.figure(company, shown.key));
         if (!figure)
           throw new Error(`The company ${company} has no number for ${cell.row} in ${cell.column}`);
         return figure;
@@ -103,7 +127,9 @@
   {#key from.id}
     <DataTable
       bind:this={table}
-      label={words.t.statements[from.statement]}
+      label={labelOf(from.name)}
+      overLabel={from.prices && words.t.valuation.priceDay}
+      note={noteOf(from)}
       {...content}
       marked={panel.cellIn(from.id)}
       oncheck={(cell: Cell, shown: KeyedNumber) => {

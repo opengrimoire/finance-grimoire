@@ -46,7 +46,7 @@ const source = object({
 });
 
 /** How a number is calculated from its inputs. */
-const FORMULAS = ["difference", "sum", "product", "quotient", "change"] as const;
+const FORMULAS = ["difference", "sum", "product", "quotient", "change", "average"] as const;
 export type FormulaName = (typeof FORMULAS)[number];
 
 /** What a user must know about a number to judge it. */
@@ -86,7 +86,32 @@ export interface Calculated extends FromStatements {
   readonly inputs: readonly Figure[];
 }
 
-const MISSING = ["not_reported", "incomplete", "basis_changed", "not_derivable"] as const;
+/** A calculation without a result. */
+export interface NoResult {
+  readonly state: "no_result";
+  readonly period: Period;
+  /** Why there is no number. */
+  readonly cause: Cause;
+  /** Nothing if there was not enough to calculate with. */
+  readonly formula: FormulaName | null;
+  readonly measure: string | null;
+  readonly inputs: readonly Figure[];
+}
+
+const missing = {
+  state: oneOf("missing"),
+  reason: oneOf("not_reported", "incomplete", "basis_changed", "not_derivable", "no_price"),
+};
+const meaningless = { state: oneOf("meaningless"), reason: oneOf("negative_base", "small_change") };
+const notApplicable = { state: oneOf("not_applicable"), reason: oneOf("no_such_item") };
+
+/** Why there is no number. */
+const cause = variant("state", {
+  missing: object(missing),
+  meaningless: object(meaningless),
+  not_applicable: object(notApplicable),
+});
+export type Cause = Infer<typeof cause>;
 
 /** Where the closing price of a day comes from. */
 const priceOrigin = variant("name", {
@@ -112,21 +137,22 @@ const simpleFigure = variant("state", {
     value: decimal,
     unit: string,
     period,
-    origin: oneOf("split", "mistaken_unit"),
-    address: string,
+    origin: oneOf("split", "mistaken_unit", "days"),
+    /** Page that proves it, if it needs one. */
+    address: nullable(string),
   }),
-  missing: object({ state: oneOf("missing"), period, reason: oneOf(...MISSING) }),
-  meaningless: object({ state: oneOf("meaningless"), period, reason: oneOf("negative_base") }),
-  not_applicable: object({ state: oneOf("not_applicable"), period, reason: oneOf("no_such_item") }),
+  missing: object({ ...missing, period }),
+  meaningless: object({ ...meaningless, period }),
+  not_applicable: object({ ...notApplicable, period }),
 });
 
 /** A number that can be shown, with its source, or the reason why it is missing. */
-export type Figure = Infer<typeof simpleFigure> | Reported | Calculated;
+export type Figure = Infer<typeof simpleFigure> | Reported | Calculated | NoResult;
 
 /** The inputs have the same type, so the reader is found only when it is needed. */
 const figures: Schema<readonly Figure[]> = (value, path) => array(figure)(value, path);
 
-const nestedFigure: Schema<Reported | Calculated> = variant("state", {
+const nestedFigure: Schema<Reported | Calculated | NoResult> = variant("state", {
   reported: object({
     state: oneOf("reported"),
     value: decimal,
@@ -148,18 +174,24 @@ const nestedFigure: Schema<Reported | Calculated> = variant("state", {
     notes: array(note),
     versions: figures,
   }),
+  no_result: object({
+    state: oneOf("no_result"),
+    period,
+    cause,
+    formula: nullable(oneOf(...FORMULAS)),
+    measure: nullable(string),
+    inputs: figures,
+  }),
 });
+
+/** States of figures that have other figures. */
+const NESTED: ReadonlySet<unknown> = new Set(["reported", "calculated", "no_result"]);
 
 const figure: Schema<Figure> = (value, path) =>
   isNested(value) ? nestedFigure(value, path) : simpleFigure(value, path);
 
 function isNested(value: unknown): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "state" in value &&
-    (value.state === "reported" || value.state === "calculated")
-  );
+  return typeof value === "object" && value !== null && "state" in value && NESTED.has(value.state);
 }
 
 /** What a table shows of a number. Its source is asked for when the user checks it. */
@@ -167,9 +199,9 @@ const shown = variant("state", {
   reported: object({ state: oneOf("reported"), value: decimal, unit: string, restated: boolean }),
   calculated: object({ state: oneOf("calculated"), value: decimal, unit: string, restated: boolean }),
   given: object({ state: oneOf("given"), value: decimal, unit: string }),
-  missing: object({ state: oneOf("missing"), reason: oneOf(...MISSING) }),
-  meaningless: object({ state: oneOf("meaningless"), reason: oneOf("negative_base") }),
-  not_applicable: object({ state: oneOf("not_applicable"), reason: oneOf("no_such_item") }),
+  missing: object(missing),
+  meaningless: object(meaningless),
+  not_applicable: object(notApplicable),
 });
 
 /** Which part of a fiscal year a column covers. */
@@ -218,6 +250,22 @@ const worth = object({
   value: nullable(figure),
 });
 
+const valuation = object({
+  statement: standardStatement,
+  /** Day of the price of each column. A column without a price has none. */
+  days: array(nullable(date)),
+  /** The newest 12 months with the price that counts now, if the company has 12 months. */
+  now: nullable(
+    object({
+      heading,
+      day: nullable(date),
+      /** The user typed the price. */
+      typed: boolean,
+      cells: array(shown),
+    }),
+  ),
+});
+
 /** Leads from a number in a table to its source. */
 export interface FigureKey {
   readonly year: number;
@@ -230,6 +278,11 @@ export type KeyedNumber = Infer<typeof shown> & { readonly key: FigureKey };
 
 /** Everything that the interface can show as a number. A number alone is not enough. */
 export type Showable = Figure | KeyedNumber;
+
+/** Tells why there is no number. */
+export function causeOf(figure: Exclude<Showable, { readonly value: string }>): Cause {
+  return figure.state === "no_result" ? figure.cause : figure;
+}
 
 const reportedStatement = object({
   filing: filingKey,
@@ -365,7 +418,10 @@ export const ANSWERS = {
   page_sections: array(section),
   summary: nullable(summary),
   statement: standardStatement,
+  ratios: standardStatement,
+  valuation,
   figure: nullable(figure),
+  figure_now: nullable(figure),
   worth,
   preferences,
   about,
@@ -382,6 +438,7 @@ export type StandardStatement = Infer<typeof standardStatement>;
 export type Heading = Infer<typeof heading>;
 export type Summary = Infer<typeof summary>;
 export type Worth = Infer<typeof worth>;
+export type Valuation = Infer<typeof valuation>;
 export type ReportedStatement = Infer<typeof reportedStatement>;
 export type Section = Infer<typeof section>;
 export type Filing = Infer<typeof filing>;

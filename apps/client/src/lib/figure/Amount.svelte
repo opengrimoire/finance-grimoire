@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Showable } from "$lib/backend";
+  import { causeOf, type Showable } from "$lib/backend";
   import type { Style } from "$lib/format/format";
   import { words } from "$lib/texts/index.svelte";
 
@@ -7,9 +7,11 @@
     /** A number always comes with its source, the way to it, or the reason why it is missing, so a bare number cannot be shown. */
     figure: Showable;
     style: Style;
+    /** The number stands on the color of a marker, where a muted text is hard to read. */
+    marked?: boolean;
   }
 
-  const { figure, style }: Props = $props();
+  const { figure, style, marked = false }: Props = $props();
 
   /** Filings give this number with other values too. */
   const hasVersions = $derived(
@@ -30,8 +32,8 @@
     {words.format.figure(figure, style)}
   {/if}
 {:else}
-  <span class="text-text-3">
+  <span class={marked ? undefined : "text-text-3"}>
     <span aria-hidden="true">{words.format.figure(figure, style)}</span>
-    <span class="sr-only">{words.t.spokenStates[figure.state]}</span>
+    <span class="sr-only">{words.t.spokenStates[causeOf(figure).state]}</span>
   </span>
 {/if}

@@ -14,7 +14,7 @@
   import About from "./About.svelte";
   import BackButton from "./BackButton.svelte";
   import Formula from "./Formula.svelte";
-  import { labelOf, notesOf, originOf, sentenceOf, writtenAs } from "./sentence";
+  import { labelOf, notesOf, originOf, sentenceOf, withFormula, writtenAs } from "./sentence";
   import OriginalLink from "./OriginalLink.svelte";
   import Trail from "./Trail.svelte";
   import type { Checked, SourcePanel } from "./panel.svelte";
@@ -61,7 +61,9 @@
   const own = $derived(
     figure?.state === "reported" && figure.source.label !== label ? figure.source.label : null,
   );
-  const shown = $derived(panel.path.at(-1)?.figure ?? checked.shown);
+  /** The number of the table shows until its source is there. */
+  const shown = $derived(figure ?? checked.shown);
+  const calculation = $derived(figure && withFormula(figure));
   const written = $derived(figure?.state === "reported" ? writtenAs(figure, words) : undefined);
   const source = $derived(figure?.state === "reported" ? figure.source : undefined);
   const place = $derived(panel.place);
@@ -75,7 +77,7 @@
   });
   /** Address of the document at the regulator. */
   const original = $derived.by(() => {
-    if (figure?.state === "given") return figure.address;
+    if (figure?.state === "given") return figure.address ?? undefined;
     if (figure?.state === "price") return "address" in figure.origin ? figure.origin.address : undefined;
     return source && originalAddress(source, source.place);
   });
@@ -225,8 +227,8 @@
     {/if}
     {#if figure}
       <div class={["overflow-auto px-4", figure.state !== "reported" && "min-h-0 flex-1", hasMore && "pb-3"]}>
-        {#if figure.state === "calculated"}
-          <Formula {figure} {label} onenter={enter} />
+        {#if calculation}
+          <Formula figure={calculation} {label} onenter={enter} />
         {:else if figure.state === "given"}
           <p class="max-w-prose">{t.givenWhy[figure.origin]}</p>
         {:else if figure.state === "price"}

@@ -4,8 +4,10 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use fg_core::fact::Statement;
-use fg_core::figure::{Figure, Missing};
+use fg_core::figure::{Cause, Figure, Missing};
+use fg_core::market::Market;
 use fg_core::measures::{Kind, Measures, Quantity};
+use fg_core::ratios::{self, RATIOS, Ratio, Statements};
 use fg_core::standard::{Column, Span, Standardized};
 use rust_decimal::Decimal;
 
@@ -21,6 +23,7 @@ pub struct Table {
     pub measures: Measures,
     /// The result, with all filings.
     pub standardized: Standardized,
+    market: Market,
     first_fiscal_year: i16,
 }
 
@@ -36,6 +39,7 @@ impl Table {
         Ok(Self {
             measures: source.measures,
             standardized,
+            market: source.market,
             first_fiscal_year: source.first_fiscal_year,
         })
     }
@@ -68,20 +72,84 @@ impl Table {
         text
     }
 
+    /// Shows the ratios of the statements or the ones with prices, with one column for each period of the wanted
+    /// kind. The second kind has one column more, with the newest price.
+    #[must_use]
+    pub fn ratios(&self, wanted_table: ratios::Table, wanted: fn(Span) -> bool) -> String {
+        let names = self.names();
+        let statements = self.statements(&names);
+        let ratios: Vec<&Ratio> = RATIOS
+            .iter()
+            .filter(|one| one.table == wanted_table)
+            .collect();
+        let columns = self
+            .standardized
+            .columns
+            .iter()
+            .filter(|one| wanted(one.span));
+        let mut columns: Vec<(String, Vec<Figure>)> = columns
+            .filter_map(|one| {
+                let figures = statements.ratios(ratios.iter().copied(), one.year, one.span)?;
+                Some((name(one), figures))
+            })
+            .collect();
+        if wanted_table == ratios::Table::Valuation {
+            let now = statements.ratios_now(ratios.iter().copied(), None);
+            columns.extend(now.map(|figures| ("now".to_owned(), figures)));
+        }
+        let mut text = format!("{:36}", "");
+        for (name, _) in &columns {
+            let _ = write!(text, "{name:>11}");
+        }
+        text.push('\n');
+        for (position, ratio) in ratios.iter().enumerate() {
+            let _ = write!(text, "{:36}", ratio.id);
+            for (_, figures) in &columns {
+                let figure = &figures[position];
+                let quantity = match figure.number() {
+                    Some((_, "USD")) => Quantity::Money,
+                    _ => Quantity::PerShare,
+                };
+                let _ = write!(text, "{:>11}", cell(figure, quantity));
+            }
+            text.push('\n');
+        }
+        text
+    }
+
+    fn names(&self) -> Vec<String> {
+        let measures = self.measures.measures.iter();
+        measures.map(|measure| measure.id.clone()).collect()
+    }
+
+    fn statements<'a>(&'a self, measures: &'a [String]) -> Statements<'a> {
+        Statements {
+            measures,
+            columns: &self.standardized.columns,
+            market: &self.market,
+        }
+    }
+
     /// Shows how a measure was made in the columns of a fiscal year, down to the numbers of the filings.
     #[must_use]
     pub fn trace(&self, id: &str, year: i16) -> String {
         let mut text = String::new();
         let position = self.measures.measures.iter().position(|one| one.id == id);
+        let names = self.names();
+        let ratio = Ratio::find(id);
         for column in self
             .standardized
             .columns
             .iter()
             .filter(|one| one.year == year)
         {
-            if let Some(position) = position {
+            let ratios = self
+                .statements(&names)
+                .ratios(ratio, column.year, column.span);
+            let ratio = ratios.as_deref().and_then(<[_]>::first);
+            if let Some(figure) = position.map(|position| &column.figures[position]).or(ratio) {
                 let _ = writeln!(text, "{}", name(column));
-                describe(&column.figures[position], 1, &mut text);
+                describe(figure, 1, &mut text);
             }
         }
         text
@@ -180,9 +248,15 @@ fn describe(figure: &Figure, depth: usize, text: &mut String) {
             ticker,
             ..
         } => writeln!(text, "{indent}{value} {ticker} {}", period.end),
+        Figure::NoResult { measure, .. } => writeln!(
+            text,
+            "{indent}no number {} {}",
+            measure.as_deref().unwrap_or_default(),
+            state(figure).unwrap_or_default()
+        ),
         other => writeln!(text, "{indent}{}", state(other).unwrap_or_default()),
     };
-    if let Figure::Calculated { inputs, .. } = figure {
+    if let Figure::Calculated { inputs, .. } | Figure::NoResult { inputs, .. } = figure {
         for input in inputs {
             describe(input, depth + 1, text);
         }
@@ -190,20 +264,17 @@ fn describe(figure: &Figure, depth: usize, text: &mut String) {
 }
 
 fn state(figure: &Figure) -> Option<&'static str> {
-    match figure {
-        Figure::Reported { .. }
-        | Figure::Calculated { .. }
-        | Figure::Given { .. }
-        | Figure::Price { .. } => None,
-        Figure::Meaningless { .. } => Some("(n/m)"),
-        Figure::NotApplicable { .. } => Some("(n/a)"),
-        Figure::Missing { reason, .. } => Some(match reason {
+    Some(match figure.cause()? {
+        Cause::Meaningless { .. } => "(n/m)",
+        Cause::NotApplicable { .. } => "(n/a)",
+        Cause::Missing { reason } => match reason {
             Missing::NotReported => "",
             Missing::Incomplete => "(part)",
             Missing::BasisChanged => "(basis)",
             Missing::NotDerivable => "(average)",
-        }),
-    }
+            Missing::NoPrice => "(price)",
+        },
+    })
 }
 
 fn cell(figure: &Figure, quantity: Quantity) -> String {

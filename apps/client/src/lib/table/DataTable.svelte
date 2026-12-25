@@ -14,6 +14,10 @@
     /** Oldest period first. The table opens at the newest one. */
     columns: readonly Column[];
     rows: readonly Row<F>[];
+    /** What the line above the names of the columns is, if they do not say it. */
+    overLabel?: string | undefined;
+    /** What to know about all the numbers. */
+    note?: string | undefined;
     /** Power of ten that money and shares are divided by. */
     scale: number;
     /** The number that is being checked. */
@@ -24,7 +28,7 @@
     onmove?: ((cell: Cell, figure: F) => void) | undefined;
   }
 
-  const { label, columns, rows, scale, marked, oncheck, onmove }: Props = $props();
+  const { label, columns, rows, overLabel, note, scale, marked, oncheck, onmove }: Props = $props();
 
   const id = $props.id();
   let scroller = $state<HTMLElement>();
@@ -35,6 +39,8 @@
   let labelWidth = $state(0);
   /** All periods have the same width, or their own until it is measured. */
   let columnWidth = $state<number>();
+  /** A question can be longer than the labels, but not wider than what is visible. */
+  let questionWidth = $state<number>();
   let headHeight = $state(0);
   let before = $state(false);
   let after = $state(false);
@@ -53,6 +59,8 @@
 
   const figures = $derived(rows.flatMap((row) => row.figures));
   const unit = $derived(words.format.tableUnit(figures, scale));
+  /** The line above the table. */
+  const above = $derived([unit, note].filter(Boolean).join(". "));
   const styles = $derived(rows.map((row) => rowStyle(row.figures, scale)));
   const headings = $derived(rows.map((row) => row.figures.length === 0));
 
@@ -219,7 +227,9 @@
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const bar = scroller.offsetWidth - scroller.clientWidth;
     columnWidth = width;
-    labelWidth = labelWidthFor(block.clientWidth - bar, width, widths.length, rem);
+    const area = block.clientWidth - bar;
+    labelWidth = labelWidthFor(area, width, widths.length, rem);
+    questionWidth = Math.min(area, labelWidth + width * widths.length);
   }
 
   function revealMarked(): void {
@@ -270,10 +280,11 @@
 
 <!-- The text of the labels is in line with the title above. Only the band under the pointer is wider. -->
 <div bind:this={block} class="-ml-2 flex min-h-0 min-w-0 flex-col">
-  {#if unit !== ""}
-    <p id="{id}-unit" class="pb-2 pl-2 text-note text-text-2">{unit}</p>
+  {#if above !== ""}
+    <p id="{id}-above" class="max-w-prose pb-2 pl-2 text-note text-text-2">{above}</p>
   {/if}
-  <div class="relative flex min-h-0 w-fit max-w-full flex-col">
+  <!-- The layers of the table stay inside it, so that they are never above a panel. -->
+  <div class="relative isolate flex min-h-0 w-fit max-w-full flex-col">
     <div
       bind:this={scroller}
       class="relative min-h-0 snap-x snap-mandatory overflow-auto overscroll-x-contain pb-4"
@@ -284,9 +295,10 @@
         bind:this={table}
         role="grid"
         aria-label={label}
-        aria-describedby={unit === "" ? undefined : `${id}-unit`}
+        aria-describedby={above === "" ? undefined : `${id}-above`}
         aria-multiselectable="true"
         style:--labels={labelWidth === 0 ? undefined : `${String(labelWidth)}px`}
+        style:--question={questionWidth === undefined ? undefined : `${String(questionWidth)}px`}
         class="w-max border-separate border-spacing-0 text-body tabular-nums"
         {onkeydown}
         {onmousedown}
@@ -294,12 +306,16 @@
       >
         <thead bind:offsetHeight={headHeight}>
           <tr>
-            <td class="sticky top-0 left-0 z-20 border-b border-rule-strong bg-surface"></td>
+            <td
+              class="sticky top-0 left-0 z-40 border-b border-rule-strong bg-surface pl-2 align-top text-note text-text-2"
+            >
+              {overLabel}
+            </td>
             {#each columns as column (column.key)}
               <th
                 scope="col"
                 style:min-width={columnWidth === undefined ? undefined : `${String(columnWidth)}px`}
-                class="sticky top-0 z-10 min-w-22 snap-start border-b border-rule-strong bg-surface px-2 pb-1 text-right align-bottom font-normal whitespace-nowrap text-text-2"
+                class="sticky top-0 z-30 min-w-22 snap-start border-b border-rule-strong bg-surface px-2 pb-1 text-right align-bottom font-normal whitespace-nowrap text-text-2"
               >
                 {#if column.over !== undefined}<span class="block text-note">{column.over}</span>{/if}
                 {column.name}
@@ -318,14 +334,24 @@
                 style:padding-left="{row.depth + 0.5}rem"
                 style:box-shadow={edges({ row: index, column: 0 })}
                 class={[
-                  "sticky left-0 z-10 h-row w-(--labels) max-w-(--labels) min-w-(--labels) bg-surface py-1 pr-4 text-left align-bottom -outline-offset-2 group-hover:bg-hover",
+                  "sticky left-0 h-row w-(--labels) max-w-(--labels) min-w-(--labels) bg-surface py-1 pr-4 text-left align-bottom -outline-offset-2 group-hover:bg-hover",
                   row.total === true ? "font-semibold" : "font-normal",
-                  headings[index] === true && "text-text-2",
+                  headings[index] === true && row.note === undefined && "text-text-2",
+                  // A question stands above the shade of the edge.
+                  row.note === undefined ? "z-10" : "z-20",
+                  row.note !== undefined && index > 0 && "pt-4",
                   range && isInRange({ row: index, column: 0 }, range) && "bg-hover",
                   edge,
                 ]}
               >
-                {row.label}
+                {#if row.note === undefined}
+                  {row.label}
+                {:else}
+                  <span class="block w-max max-w-[calc(var(--question)-1rem)]">
+                    <span class="font-semibold">{row.label}</span>
+                    <span class="ml-1 text-text-2">{row.note}</span>
+                  </span>
+                {/if}
               </th>
               {#if headings[index] === true}
                 <td colspan={columns.length} class={["group-hover:bg-hover", edge]}></td>
@@ -353,7 +379,7 @@
                       edge,
                     ]}
                   >
-                    <Amount {figure} style={styles[index] ?? { scale }} />
+                    <Amount {figure} style={styles[index] ?? { scale }} marked={isMarked} />
                   </td>
                 {/each}
               {/if}
@@ -377,7 +403,7 @@
     {#if below}
       <div
         bind:this={fade}
-        class="pointer-events-none absolute inset-x-0 z-20 h-6 bg-linear-to-t from-surface to-transparent"
+        class="pointer-events-none absolute inset-x-0 z-50 h-6 bg-linear-to-t from-surface to-transparent"
         style:bottom="{bars.bottom}px"
       ></div>
     {/if}

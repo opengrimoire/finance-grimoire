@@ -10,18 +10,22 @@
   import type { SourcePanel } from "$lib/source/panel.svelte";
   import { measureLabel } from "$lib/statements/standard";
   import { words } from "$lib/texts/index.svelte";
+  import type { Choices } from "./choices.svelte";
   import { Latest } from "./latest.svelte";
+  import PeriodChoices from "./PeriodChoices.svelte";
   import { dayOf, daysToType, readPrice } from "./price";
+  import StandardTable from "./StandardTable.svelte";
 
   interface Props {
     backend: Backend;
     panel: SourcePanel;
+    choices: Choices;
     company: string;
     /** Bytes of the company on this device. New files change it. */
     used: number;
   }
 
-  const { backend, panel, company, used }: Props = $props();
+  const { backend, panel, choices, company, used }: Props = $props();
 
   /** Name of the line of prices for the source panel. */
   const TABLE = "worth";
@@ -30,7 +34,11 @@
   /** Most days in the list. An older price has little to do with the newest reports. */
   const MOST_DAYS = 60;
 
+  /** Every ratio with a price is over 12 months, so the quarters and the 12 months have the same numbers. */
+  const PRICED = ["quarters", "years"] as const;
+
   let content = $state<HTMLElement>();
+  let table = $state<HTMLElement>();
   /** The core stores or removes a price. */
   let isSaving = $state(false);
   /** Why the last change did not work. */
@@ -170,7 +178,7 @@
   </div>
 {/snippet}
 
-<div bind:this={content} tabindex="-1" class="flex flex-col gap-4 pb-6 outline-none">
+<div bind:this={content} tabindex="-1" class="flex grow flex-col gap-4 outline-none">
   {#if latest.isBroken}
     <Notice>
       {words.t.problems.data}
@@ -261,5 +269,28 @@
         {/each}
       </div>
     {/if}
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <PeriodChoices
+        {choices}
+        options={PRICED}
+        change={(choose: () => void) => {
+          panel.clear();
+          choose();
+        }}
+      />
+    </div>
+    <div bind:this={table} tabindex="-1" class="flex min-h-64 grow basis-0 flex-col outline-none">
+      <StandardTable
+        {backend}
+        {panel}
+        {company}
+        {used}
+        worth={answer}
+        name="valuation"
+        periods={choices.periods === "years" ? "years" : "quarters"}
+        years={choices.years}
+        onretry={() => table?.focus()}
+      />
+    </div>
   {/if}
 </div>

@@ -40,6 +40,17 @@ pub enum Span {
     Year,
 }
 
+impl Span {
+    /// Returns the 12 months that end with it. A year is them already.
+    #[must_use]
+    pub fn whole_year(self) -> Self {
+        match self {
+            Self::Quarter(quarter) => Self::LastTwelveMonths(quarter),
+            whole => whole,
+        }
+    }
+}
+
 /// The kind of periods that a table shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -738,7 +749,7 @@ impl<'s, 'a> View<'s, 'a> {
             unit: "ratio".to_owned(),
             period,
             origin: Given::MistakenUnit,
-            address: address.clone(),
+            address: Some(address.clone()),
         };
         let inputs = vec![figure, given];
         Some(calculate(
