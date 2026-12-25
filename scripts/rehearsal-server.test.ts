@@ -26,11 +26,12 @@ afterEach(async () => {
 
 const DATA_FILE = "releases/download/batch-1/aapl-1-facts.parquet";
 
-test("a data file comes from another address", async () => {
+test("a data file comes from a temporary address on the same port", async () => {
   const first = await fetch(server.address + DATA_FILE, { redirect: "manual" });
   expect(first.status).toBe(302);
   const target = new URL(first.headers.get("location") ?? "");
-  expect(target.origin).not.toBe(new URL(server.address).origin);
+  expect(target.origin).toBe(new URL(server.address).origin);
+  expect(target.pathname).not.toBe(`/${DATA_FILE}`);
   expect(await (await fetch(target)).text()).toBe("0123456789");
 });
 

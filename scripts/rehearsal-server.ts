@@ -15,8 +15,7 @@ const HOST = "127.0.0.1";
 /** The same paths as in `crates/fg-updates/src/source.rs`. */
 const PAGE = "/page/";
 const RELEASES = "/releases/download/";
-/** Another name of this device, so a download changes the host as it does at GitHub. */
-const STORAGE_HOST = "localhost";
+/** Where the redirect of a download leads. */
 const STORAGE = "/storage/";
 /** One folder and one file, such as `batch-1/aapl-1-facts.parquet`. A name never starts with a dot. */
 const FILE = /^[\w-][\w.-]*\/[\w-][\w.-]*$/u;
@@ -101,8 +100,9 @@ async function close(server: Server): Promise<void> {
 /**
  * Serves the data with the paths of GitHub Pages and GitHub Releases.
  *
- * GitHub answers the download of a release with a temporary address at another host. Here, the other host is
- * another name of this device, so one port is enough, also for a tunnel from another computer.
+ * GitHub answers the download of a release with a temporary address at another host. Here, the address has the
+ * same host and port, because the app follows a redirect only to a host that it knows, and because a tunnel from
+ * another computer then needs one port. The tests of `fg-updates` cover the hosts.
  */
 export async function serve(folders: Folders, port: number): Promise<Rehearsal> {
   const server = await listen((request, response) => {
@@ -112,7 +112,7 @@ export async function serve(folders: Folders, port: number): Promise<Rehearsal> 
     } else if (pathname.startsWith(STORAGE)) {
       void send(request, response, folders.published, pathname.slice(STORAGE.length));
     } else if (pathname.startsWith(RELEASES)) {
-      const target = `http://${STORAGE_HOST}:${String(portOf(server))}${STORAGE}${pathname.slice(RELEASES.length)}`;
+      const target = `http://${HOST}:${String(portOf(server))}${STORAGE}${pathname.slice(RELEASES.length)}`;
       response.writeHead(302, { location: `${target}?temporary=key`, "content-length": 0 }).end();
     } else {
       refuse(response, 404);
