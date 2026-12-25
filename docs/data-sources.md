@@ -47,6 +47,8 @@ This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.h
 2. **Complete daily prices** from a private provider, with the user's own free key. This is optional.
 3. **The user's own source,** as a file, a typed price or a plugin.
 
+The first version has the public prices and the typed price.
+
 Two SEC data sets contain real closing prices of US companies. Tested in December 2026 with the current S&P 500 members:
 
 - **[Fails-to-deliver data](https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data):** each row has the closing price of the previous trading day. The files go back to 2004. In the last 10 years they had a price for 41% of the trading days on average, and for 99% of the months. All 1,529 IBM prices matched Alpha Vantage. New files arrive 2 to 4 weeks late.

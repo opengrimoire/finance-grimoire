@@ -2,7 +2,7 @@
 
 Finance Grimoire helps people access, export, visualize, analyze and chat with clean financial data from public companies. It starts with the United States and Mexico and later expands to all countries. It is a free, open-source (AGPL 3.0), local-first app, centered on the desktop.
 
-The first version is in development.
+The first version works from the source on Linux and Windows, with 20 companies of the United States. It has no public release and no public data yet.
 
 ## How to read this file
 
@@ -32,9 +32,9 @@ Good data does not replace judgment. The app helps users build and test their ow
 1. Investment analysis of public companies and portfolios.
 2. Later: accounting for people and private companies. This data is more sensitive and has more variables.
 
-**Decided first version:** about 20 US companies with statements, ratios, one forecast, charts and export. The ratios include valuation ratios, which need share prices.
+**Decided first version, built:** 20 US companies with statements, ratios, one forecast, charts, comparison and export. The ratios include valuation ratios, which need share prices.
 
-**Intended capabilities.** None of these exist yet:
+**Intended capabilities.** The first version has the statements, a revenue forecast, and all the ratios of the third point. The other points do not exist yet:
 
 - **Statements:** income statement, balance sheet and cash flow across periods and companies, with charts, tables and export.
 - **Forecasts:** several methods, compared by measured error, for the statements and their main drivers.
