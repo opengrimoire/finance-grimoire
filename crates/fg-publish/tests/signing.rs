@@ -170,6 +170,22 @@ async fn a_list_is_signed_and_renewed() {
 }
 
 #[tokio::test]
+async fn a_list_that_changed_after_the_review_is_not_signed() {
+    let desk = Desk::new("signing-swapped").await;
+    desk.sign(false).await.expect("a signature");
+    let before = desk.timestamp();
+
+    let review = desk.review().expect("a review");
+    desk.pack(&["other"]);
+    let signed = desk
+        .site
+        .sign(&desk.published, &review, &desk.publishing, &days(), false)
+        .await;
+    assert!(matches!(signed, Err(SigningError::NotReviewed(_))));
+    assert_eq!(desk.timestamp(), before);
+}
+
+#[tokio::test]
 async fn a_changed_file_is_never_signed() {
     let desk = Desk::new("signing-changed").await;
     desk.sign(false).await.expect("a signature");

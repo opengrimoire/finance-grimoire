@@ -10,6 +10,9 @@ const MARK: &[u8] = "\u{feff}".as_bytes();
 /// Characters that make a table program read a text as a formula, at least after it removes spaces.
 const STARTS_OF_FORMULAS: [char; 4] = ['=', '+', '-', '@'];
 
+/// Characters inside a text that can end a cell or a line when the comma is not the separator.
+const OTHER_SEPARATORS: [char; 4] = [';', '\t', '\n', '\r'];
+
 /// Writes the only sheet of a file as CSV: UTF-8, a comma between cells, a point for decimals, days such as
 /// `2026-09-26`, and numbers with all their digits.
 ///
@@ -41,12 +44,24 @@ fn write(cell: &Cell) -> Cow<'_, str> {
     }
 }
 
-/// Puts an apostrophe before a text that a table program would read as a formula.
+/// Puts an apostrophe before each part of a text that a table program would read as a formula.
+///
+/// In many countries the program divides a line at `;` and not at the comma. A formula in the middle of a text can
+/// then start a cell of its own, and quotes do not help, because they do not stand at the start of a cell.
 fn plain(text: &str) -> Cow<'_, str> {
-    let start = text.trim_start_matches(|one: char| one.is_whitespace() || one.is_control());
-    if start.starts_with(STARTS_OF_FORMULAS) {
-        Cow::Owned(format!("'{text}"))
-    } else {
-        Cow::Borrowed(text)
+    if !text.split(OTHER_SEPARATORS).any(is_formula) {
+        return Cow::Borrowed(text);
     }
+    let parts = text.split_inclusive(OTHER_SEPARATORS);
+    Cow::Owned(parts.fold(String::new(), |mut safe, part| {
+        if is_formula(part) {
+            safe.push('\'');
+        }
+        safe + part
+    }))
+}
+
+fn is_formula(text: &str) -> bool {
+    text.trim_start_matches(|one: char| one.is_whitespace() || one.is_control())
+        .starts_with(STARTS_OF_FORMULAS)
 }

@@ -121,7 +121,7 @@ fn a_text_is_never_a_formula() {
     let workbook = workbook(vec![sheet("Sheet", rows.to_vec())]);
 
     for record in records(&csv(&workbook).expect("a file")) {
-        assert!(record[0].starts_with('\''), "{record:?}");
+        assert!(record[0].trim_start().starts_with('\''), "{record:?}");
         // A negative number is not a text.
         assert_eq!(record[1], "-1");
     }
@@ -133,6 +133,22 @@ fn a_text_is_never_a_formula() {
     let mut file: Xlsx<_> = Xlsx::new(Cursor::new(content)).expect("an Excel file");
     let formulas = file.worksheet_formula("Sheet").expect("the sheet");
     assert!(formulas.is_empty());
+}
+
+/// In many countries `;` divides the cells, so a text can start a new cell in its middle.
+#[test]
+fn a_part_of_a_text_is_never_a_formula() {
+    for (written, safe) in [
+        ("Revenue;=1+1;", "Revenue;'=1+1;"),
+        ("Revenue; =1+1", "Revenue;' =1+1"),
+        ("Revenue\t@A1", "Revenue\t'@A1"),
+        ("Revenue\n+1", "Revenue\n'+1"),
+        ("Costs; net-of-tax = all", "Costs; net-of-tax = all"),
+    ] {
+        let sheet = sheet("Sheet", vec![line(RowKind::Line, vec![text(written)])]);
+        let file = csv(&workbook(vec![sheet])).expect("a file");
+        assert_eq!(records(&file)[0][0], safe);
+    }
 }
 
 #[test]

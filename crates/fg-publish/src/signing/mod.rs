@@ -108,6 +108,9 @@ pub enum SigningError {
     /// A file of the list is not the one of the rules.
     #[error("{0} changed after the last pack. Run pack again.")]
     OldRules(String),
+    /// A file of the list changed after the review.
+    #[error("{0} changed after the summary. Nothing was signed. Run the command again.")]
+    NotReviewed(String),
     /// A data file is not the one of the catalog.
     #[error("{0} is not the file that the catalog names")]
     OtherFile(PathBuf),

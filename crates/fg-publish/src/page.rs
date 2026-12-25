@@ -546,9 +546,12 @@ fn safe_style(style: &str) -> String {
         .filter(|part| {
             part.split_once(':').is_some_and(|(name, value)| {
                 // Superscripts and page footers use these two. The others keep something in view while the page scrolls.
-                let moves = name.trim().eq_ignore_ascii_case("position");
+                let name = name.trim();
+                // An escaped letter could hide the name of a property.
+                let known = name.bytes().all(|c| c.is_ascii_alphabetic() || c == b'-');
+                let moves = name.eq_ignore_ascii_case("position");
                 let value = value.trim();
-                safe(value) && (!moves || ["relative", "absolute"].contains(&value))
+                known && safe(value) && (!moves || ["relative", "absolute"].contains(&value))
             })
         })
         .collect::<Vec<_>>()
@@ -585,7 +588,8 @@ mod tests {
             <table background="https://evil.test/k"><tr><td style="color:red;background:url(https://evil.test/l)">Four</td>
             <td style="background-image:url('//evil.test/m');width:10%">Five</td>
             <td style="width:e\78pression(steal());background:\75rl(//evil.test/n);height:5pt">Six</td>
-            <td style="position:fixed;top:0;behavior:url(#x);-moz-binding:url(//evil.test/o)" onclick="steal()">Seven</td></tr></table>
+            <td style="position:fixed;top:0;behavior:url(#x);-moz-binding:url(//evil.test/o)" onclick="steal()">Seven</td>
+            <td style="p\6fsition:\66ixed;p\6fsition:sticky;height:6pt">Eight</td></tr></table>
             <noscript><p title="</noscript><img src=x onerror=steal()>"></noscript><audio src="https://evil.test/p"></audio>
             </body></html>"##;
         let clean = body(hostile, &[]);

@@ -52,6 +52,8 @@ pub struct Review {
     pub files: usize,
     /// Bytes of all data files.
     pub size: u64,
+    /// Hashes of the files of the list, taken before the first check. Only these files are signed.
+    list: BTreeMap<&'static str, String>,
 }
 
 impl fmt::Display for Review {
@@ -178,6 +180,10 @@ impl Site {
     /// Fails if a file is not the one of the catalog, if the rules changed after the last pack, or if a
     /// signed batch changed.
     pub fn review(&self, published: &Published, rules: &Path) -> Result<Review, SigningError> {
+        let mut list = BTreeMap::new();
+        for name in signed_files() {
+            list.insert(name, sha256(&read(&published.list().join(name))?));
+        }
         let root = read_root(&self.root()?)?;
         let last = self.last()?;
         let catalog = published.catalog()?;
@@ -186,6 +192,7 @@ impl Site {
         let mut review = Review {
             version: next(last.as_ref().map_or(0, |last| last.version))?.get(),
             test: is_test(&root),
+            list,
             ..Review::default()
         };
         let signed = match last.as_ref().and_then(|last| last.files.get(CATALOG)) {
@@ -208,7 +215,7 @@ impl Site {
                     Some(old) if old == batch => {}
                     Some(_) => return Err(changed_batch(company, batch)),
                     // A number that is used can only come back with the same files, because everybody who
-                    // has the old list would refuse other ones, so everybody who has the old list would refuse these files.
+                    // has the old list would refuse other ones.
                     None => {
                         if !self.was_signed(company, batch)? {
                             if batch.number <= signed.last_batch {
@@ -335,7 +342,7 @@ impl Site {
         signed
             .copy_targets(published.list(), staging.targets(), PathExists::Fail)
             .await?;
-        check_staging(&staging, &root, published).await?;
+        check_staging(&staging, &root, review).await?;
         move_files(&staging.targets(), &self.targets())?;
         move_files(&staging.metadata(), &self.metadata())?;
         remove(&staging.0)
@@ -398,12 +405,9 @@ fn check_files(published: &Published, catalog: &Catalog) -> Result<(), SigningEr
     Ok(())
 }
 
-/// Opens the new files as the app does and compares them with the list.
-async fn check_staging(
-    staging: &Site,
-    root: &Path,
-    published: &Published,
-) -> Result<(), SigningError> {
+/// Opens the new files as the app does. They must be the ones of the review, because another build can replace
+/// the list while the maintainer types the password.
+async fn check_staging(staging: &Site, root: &Path, review: &Review) -> Result<(), SigningError> {
     let folder = |path: PathBuf| {
         let path = fs::canonicalize(&path).map_err(|source| PrepareError::File {
             path: path.clone(),
@@ -426,8 +430,8 @@ async fn check_staging(
             .ok_or_else(|| SigningError::Missing(name.to_owned()))?
             .into_vec()
             .await?;
-        if content != read(&published.list().join(name))? {
-            return Err(SigningError::Missing(name.to_owned()));
+        if review.list.get(name) != Some(&sha256(&content)) {
+            return Err(SigningError::NotReviewed(name.to_owned()));
         }
     }
     Ok(())
