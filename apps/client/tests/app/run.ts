@@ -21,6 +21,8 @@ import { Session, command, until } from "./webdriver.ts";
 const IS_WINDOWS = process.platform === "win32";
 const DRIVER = process.env["WEBVIEW_DRIVER"] ?? (IS_WINDOWS ? "msedgedriver" : "WebKitWebDriver");
 const HOST = "127.0.0.1";
+/** The driver of a Windows runner is newer than its web view, and refuses the pair without this option. */
+const DRIVER_OPTIONS = IS_WINDOWS ? ["--disable-build-check"] : [];
 
 /** One way to use the app from the start to the end. */
 interface Run {
@@ -75,7 +77,7 @@ async function startDriver(
   variables: Record<string, string>,
 ): Promise<{ address: string; driver: ChildProcess }> {
   const port = await freePort();
-  const driver = spawn(DRIVER, [`--port=${String(port)}`], {
+  const driver = spawn(DRIVER, [`--port=${String(port)}`, ...DRIVER_OPTIONS], {
     stdio: ["ignore", "inherit", "inherit"],
     env: { ...process.env, ...variables },
   });

@@ -217,7 +217,8 @@ jobs:
 
       - name: Use the app
         run: |
-          export WEBVIEW_DRIVER="$EDGEWEBDRIVER/msedgedriver.exe"
+          # Bash keeps the case of a name, and Windows calls this variable EdgeWebDriver.
+          export WEBVIEW_DRIVER="${EdgeWebDriver:?}/msedgedriver.exe"
           pnpm run test:app --app "$LOCALAPPDATA/Finance Grimoire test/finance-grimoire.exe" \
             --site test-packages/site --pictures test-packages/pictures
 
