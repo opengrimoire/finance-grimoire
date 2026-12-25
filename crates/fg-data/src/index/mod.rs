@@ -14,6 +14,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use fg_core::fact::Statement;
 use fg_core::figure::Figure;
@@ -49,6 +50,8 @@ const SCHEMA: &str = include_str!("schema.sql");
 /// Files that SQLite keeps next to a database.
 const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];
 const CONNECTIONS: u32 = 4;
+const TRIES_TO_DELETE: u32 = 20;
+const WAIT_TO_DELETE: Duration = Duration::from_millis(50);
 
 /// Why the index has no answer.
 #[derive(Debug, Error)]
@@ -426,7 +429,7 @@ impl Index {
 /// a reason that another one does not solve, for example a full disk.
 async fn fresh(path: &Path, turn: u32) -> Result<Store, IndexError> {
     if turn <= 1 {
-        match delete(path) {
+        match delete(path).await {
             Err(error) => eprintln!("the index cannot be deleted: {error}"),
             Ok(()) => match open_file(path).await {
                 Err(error) => eprintln!("the index cannot be made: {error}"),
@@ -455,7 +458,19 @@ async fn fresh(path: &Path, turn: u32) -> Result<Store, IndexError> {
     })
 }
 
-fn delete(path: &Path) -> io::Result<()> {
+/// Deletes the database. Windows does not delete a file that is still open, and SQLite closes a file that it
+/// could not read a moment after its error.
+async fn delete(path: &Path) -> io::Result<()> {
+    for _ in 0..TRIES_TO_DELETE {
+        if delete_now(path).is_ok() {
+            return Ok(());
+        }
+        tokio::time::sleep(WAIT_TO_DELETE).await;
+    }
+    delete_now(path)
+}
+
+fn delete_now(path: &Path) -> io::Result<()> {
     for companion in ["", COMPANIONS[0], COMPANIONS[1], COMPANIONS[2]] {
         let mut name = path.as_os_str().to_owned();
         name.push(companion);
