@@ -56,3 +56,9 @@ CREATE TABLE reported (
     content BLOB NOT NULL,
     PRIMARY KEY (company, accession, statement)
 ) STRICT;
+
+-- The forecast of the revenue with all its tests, as compressed JSON. It is there after the first question for it.
+CREATE TABLE forecasts (
+    company TEXT PRIMARY KEY NOT NULL REFERENCES companies ON DELETE CASCADE,
+    content BLOB NOT NULL
+) STRICT;

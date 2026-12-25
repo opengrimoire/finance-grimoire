@@ -8,6 +8,8 @@ use super::{
     Forecast, Known, LEAST_ERRORS, LEAST_QUARTERS, Method, NEWEST_ERRORS, NoForecast, Parameter,
     Quarter, STEPS, Test, choose, forecast, ranges,
 };
+use crate::figure::{Figure, Given};
+use crate::period::Period;
 
 /// Results of `statsmodels`, made by `pipeline/forecast_references.py`.
 const REFERENCES: &str = include_str!("../../tests/fixtures/forecast_references.json");
@@ -96,6 +98,7 @@ fn states(amounts: &[Decimal]) -> Vec<Known> {
     (1..=all.len())
         .map(|known| Known {
             day: day(known),
+            unit: "USD".to_owned(),
             quarters: all[..known].to_vec(),
         })
         .collect()
@@ -350,10 +353,105 @@ fn missed(step: usize, place: usize, actual: Decimal) -> Test {
         method: Method::LastYear,
         forecast: Decimal::ONE_HUNDRED,
         actual,
+        published: day(place + step),
         error: Decimal::ZERO,
         errors: [Decimal::ZERO; 4],
         range: None,
+        known_errors: 0,
     }
+}
+
+/// Quarters of a company with these amounts, as the statements have them.
+fn figures(amounts: &[Decimal]) -> Vec<(Quarter, Figure)> {
+    let first = Quarter {
+        year: 2010,
+        quarter: 1,
+    };
+    let figure = |(place, amount): (usize, &Decimal)| {
+        let quarter = first.after(place);
+        let month = i8::try_from(quarter.quarter).unwrap() * 3;
+        let start = date(quarter.year, month - 2, 1);
+        let given = Figure::Given {
+            value: *amount,
+            unit: "USD".to_owned(),
+            period: Period {
+                end: start.checked_add(2.months()).unwrap().last_of_month(),
+                start: Some(start),
+            },
+            origin: Given::Days,
+            address: None,
+        };
+        (quarter, given)
+    };
+    amounts.iter().enumerate().map(figure).collect()
+}
+
+fn borrowed(known: &[(Quarter, Figure)]) -> Vec<(Quarter, &Figure)> {
+    known.iter().map(|(at, figure)| (*at, figure)).collect()
+}
+
+/// The quarters that a forecast lists as its inputs, by the amount of each one.
+fn inputs(figure: &Figure) -> Vec<Decimal> {
+    let Figure::Forecast { inputs, .. } = figure else {
+        panic!("not a forecast");
+    };
+    inputs.iter().map(|one| one.number().unwrap().0).collect()
+}
+
+#[test]
+fn a_forecast_names_the_quarters_that_its_method_used() {
+    let amounts = amounts(24);
+    let known = figures(&amounts);
+    let mut made = made(&amounts);
+    let third = made.ahead[2].quarter;
+    for (method, used) in [
+        (Method::LastYear, &amounts[22..23]),
+        (Method::LastYearWithChange, &amounts[16..]),
+        (Method::HoltWinters, &amounts[..]),
+        (Method::Theta, &amounts[..]),
+    ] {
+        made.method = method;
+        let figure = made.figure(third, &borrowed(&known)).unwrap();
+        assert_eq!(inputs(&figure), used, "{method:?}");
+        assert_eq!(figure.number(), Some((made.ahead[2].value, "USD")));
+        // The 24 quarters end in 2015, so the third one ahead is the third one of 2016.
+        let expected = Period {
+            start: Some(date(2016, 7, 1)),
+            end: date(2016, 9, 30),
+        };
+        assert_eq!(figure.period(), expected);
+    }
+    // A quarter that is not ahead, and quarters of another day.
+    assert_eq!(made.figure(third.after(2), &borrowed(&known)), None);
+    assert_eq!(made.figure(third, &borrowed(&known[1..])), None);
+}
+
+#[test]
+fn a_forecast_of_the_past_explains_itself_with_the_quarters_of_its_day() {
+    let amounts = amounts(40);
+    let made = made(&amounts);
+    let mut parameters_seen = false;
+    for test in &made.tests {
+        let newest = (0..40).find(|place| day(place + 1) == test.day).unwrap();
+        let then = figures(&amounts[..=newest]);
+        let figure = test.figure("USD", &borrowed(&then)).unwrap();
+        assert_eq!(figure.number(), Some((test.forecast, "USD")));
+        let Figure::Forecast {
+            method, parameters, ..
+        } = &figure
+        else {
+            panic!("not a forecast");
+        };
+        assert_eq!(*method, test.method);
+        assert_eq!(parameters.is_empty(), *method == Method::LastYear);
+        parameters_seen |= !parameters.is_empty();
+        // One quarter more is another day.
+        assert_eq!(
+            test.figure("USD", &borrowed(&figures(&amounts[..newest]))),
+            None
+        );
+    }
+    assert!(parameters_seen);
 }
 
 #[test]

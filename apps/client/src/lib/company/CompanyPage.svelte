@@ -5,8 +5,9 @@
   import type { Companies } from "$lib/data/companies.svelte";
   import type { SourcePanel } from "$lib/source/panel.svelte";
   import { words } from "$lib/texts/index.svelte";
-  import { type Choices, type TabName, TABS } from "./choices.svelte";
+  import { type Choices, TABS } from "./choices.svelte";
   import Filings from "./Filings.svelte";
+  import Forecast from "./Forecast.svelte";
   import MissingFiles from "./MissingFiles.svelte";
   import { nameOf } from "./search";
   import Ratios from "./Ratios.svelte";
@@ -27,8 +28,6 @@
 
   const { backend, companies, panel, choices, company, status, zoom }: Props = $props();
 
-  /** Tabs that have something to show. The others keep their place. */
-  const READY: ReadonlySet<TabName> = new Set<TabName>(["statements", "ratios", "valuation", "filings"]);
   const CONTENT = "company-content";
 
   let content = $state<HTMLElement>();
@@ -82,7 +81,6 @@
       tabs={TABS.map((value) => ({
         value,
         label: t.tabs[value],
-        unavailable: READY.has(value) ? undefined : words.t.areas.inProgress,
       }))}
       value={choices.tab}
       onselect={(value) => {
@@ -107,6 +105,8 @@
         <Ratios {backend} {panel} {choices} {company} used={status?.used ?? 0} />
       {:else if choices.tab === "valuation"}
         <Valuation {backend} {panel} {choices} {company} used={status?.used ?? 0} />
+      {:else if choices.tab === "forecast"}
+        <Forecast {backend} {panel} {company} used={status?.used ?? 0} />
       {:else}
         <Statements {backend} {panel} {choices} {company} used={status?.used ?? 0} />
       {/if}

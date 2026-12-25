@@ -312,6 +312,93 @@ export const en = {
     latestPrice: "Latest price",
     typedPrice: "Typed price",
   },
+  chart: {
+    /** What a screen reader says for a number of a chart. */
+    point: (period: string, name: string, value: string, range: string | undefined): string =>
+      [`${period}, ${name}: ${value}`, ...(range === undefined ? [] : [range])].join(", "),
+    range: (low: string, high: string): string => `${low} to ${high}`,
+    empty: "There are no numbers.",
+    period: "Period",
+  },
+  forecast: {
+    /** Names one number for the source panel. */
+    name: "Revenue forecast",
+    chart: "Revenue by quarter",
+    history: "History",
+    lengths: { short: "5 years", all: "All" },
+    next: "Next quarters",
+    quarter: "Quarter",
+    value: "Forecast",
+    range: "Range (80%)",
+    noRange: "No range",
+    noError: "No tests",
+    methods: "Methods in past tests",
+    method: "Method",
+    average: "Average error",
+    /** Heads the distance to the error of "same as last year", in points of percentage. */
+    difference: "Against last year",
+    points: (value: string): string => `${value} points`,
+    process: "Method chosen each time",
+    inUse: "used now",
+    names: {
+      last_year: "Same as last year",
+      last_year_with_change: "Last year with its change",
+      holt_winters: "Holt-Winters",
+      theta: "Theta",
+    },
+    /** Which method the forecast uses, and why. */
+    chosen: {
+      best: (method: string): string =>
+        `The forecast uses ${method}, the method with the lowest average error so far.`,
+      last_year: "No method has a lower average error than “same as last year”, so the forecast uses it.",
+      untested: "There are too few past tests to choose a method, so the forecast uses “same as last year”.",
+    },
+    result: (tests: number, process: string, lastYear: string): string =>
+      `In ${String(tests)} past tests, the method chosen each time missed by ${process} on average, and “same as last year” missed by ${lastYear}.`,
+    /** The choice of a method made the forecasts worse. */
+    worse: "In this company, choosing a method did not reduce the error.",
+    ranges: (count: string): string =>
+      `The range is wide enough for 80% of the newest past errors, with ${count} errors for each quarter ahead.`,
+    between: (least: number, most: number): string => `${String(least)} to ${String(most)}`,
+    noRanges: "There are too few past errors for a range. The past forecasts below show each error.",
+    onlyRevenue: "The methods know only past revenue.",
+    tooFew: (found: number, needed: number): string =>
+      `A forecast needs ${String(needed)} quarters of revenue without a gap, and the newest filings have ${String(found)}.`,
+    past: "Past forecasts",
+    ahead: "Quarters ahead",
+    all: "All",
+    made: "Made on",
+    actual: "First reported",
+    error: "Error",
+    errors: "Error of each method",
+    averageRow: "Average",
+    how: {
+      last_year: "The forecast is the number of the same quarter one year before.",
+      last_year_with_change:
+        "The forecast is the number of the same quarter one year before, multiplied by 1 plus the average change. The average change compares each of the last four quarters with the same quarter one year before.",
+      holt_winters:
+        "The method follows the level of the revenue, its trend and its seasons, from the first quarter to the last one. The weights say how fast each of them follows a new number. They are the ones with the smallest error in the known quarters.",
+      theta:
+        "The method takes the season out of each quarter and smooths the rest, so newer quarters count more. Then it adds the same amount for each quarter ahead and puts the season back.",
+    },
+    found: "What the method found",
+    parameters: {
+      change: "Average change",
+      level: "Weight of a new quarter in the level",
+      trend: "Weight of a new change in the trend",
+      season: "Weight of a new year in the seasons",
+      damping: "Part of the trend that stays each quarter",
+      slope: "Amount added for each quarter",
+    },
+    known: (day: string): string => `It uses only filings that were public on ${day}.`,
+    rangeOf: (low: string, high: string, errors: number): string =>
+      `Range (80%): ${low} to ${high}. Its width comes from ${String(errors)} past errors.`,
+    noRangeOf: (errors: number): string =>
+      errors === 0
+        ? "It has no range, because no past error was known."
+        : `It has no range, because only ${String(errors)} past ${errors === 1 ? "error was" : "errors were"} known.`,
+    used: "Revenue that the method used",
+  },
   statements: {
     label: "Statement",
     filing: "Filing",

@@ -62,6 +62,14 @@ export function array<T>(schema: Schema<T>): Schema<readonly T[]> {
   };
 }
 
+/** A list of exactly two values. */
+export function pair<A, B>(first: Schema<A>, second: Schema<B>): Schema<readonly [A, B]> {
+  return (value, path) => {
+    if (!Array.isArray(value) || value.length !== 2) throw new SchemaError(path, "a pair");
+    return [first(value[0], `${path}[0]`), second(value[1], `${path}[1]`)];
+  };
+}
+
 type Fields = Readonly<Record<string, Schema<unknown>>>;
 type Shape<F extends Fields> = { readonly [K in keyof F]: Infer<F[K]> };
 

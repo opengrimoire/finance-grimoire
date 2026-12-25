@@ -9,6 +9,7 @@ import tauri from "./src-tauri/tauri.conf.json" with { type: "json" };
 const PAGES_ROUTE = "/filing/";
 const PARTS_ROUTE = "/parts/";
 const NUMBERS_ROUTE = "/numbers/";
+const FORECASTS_ROUTE = "/forecasts/";
 const COMPANY = /^[a-z][a-z0-9-]*$/u;
 const fixtures = new URL("fixtures/", import.meta.url);
 const POLICY = "Content-Security-Policy";
@@ -84,17 +85,19 @@ const servePart: Connect.NextHandleFunction = (request, response) => {
   response.end(JSON.stringify({ part: Math.max(part, 0) + 1, lost: place !== "" && part === -1 }));
 };
 
-/** Serves the recorded numbers of a company. */
-const serveNumbers: Connect.NextHandleFunction = (request, response) => {
-  const company = (request.url ?? "").slice(1);
-  const answer = readAnswer(company, "numbers");
-  if (answer === undefined) {
-    refuse(response);
-    return;
-  }
-  response.setHeader("Content-Type", "application/json");
-  response.end(answer);
-};
+/** Serves one of the large recorded answers of a company. */
+const serveAnswer =
+  (name: string): Connect.NextHandleFunction =>
+  (request, response) => {
+    const company = (request.url ?? "").slice(1);
+    const answer = readAnswer(company, name);
+    if (answer === undefined) {
+      refuse(response);
+      return;
+    }
+    response.setHeader("Content-Type", "application/json");
+    response.end(answer);
+  };
 
 /** Serves the recorded numbers, and the pages of the filings as `src-tauri/src/filing_pages.rs` does. */
 export function fixtureFiles(): Plugin {
@@ -104,13 +107,15 @@ export function fixtureFiles(): Plugin {
     configureServer(server) {
       server.middlewares.use(PAGES_ROUTE, servePage);
       server.middlewares.use(PARTS_ROUTE, servePart);
-      server.middlewares.use(NUMBERS_ROUTE, serveNumbers);
+      server.middlewares.use(NUMBERS_ROUTE, serveAnswer("numbers"));
+      server.middlewares.use(FORECASTS_ROUTE, serveAnswer("forecast"));
     },
     // The browser tests use this server, so a style or a script that the app would block fails there too.
     configurePreviewServer(server) {
       server.middlewares.use(PAGES_ROUTE, servePage);
       server.middlewares.use(PARTS_ROUTE, servePart);
-      server.middlewares.use(NUMBERS_ROUTE, serveNumbers);
+      server.middlewares.use(NUMBERS_ROUTE, serveAnswer("numbers"));
+      server.middlewares.use(FORECASTS_ROUTE, serveAnswer("forecast"));
       server.middlewares.use((_, response, next) => {
         response.setHeader(POLICY, windowPolicy);
         next();

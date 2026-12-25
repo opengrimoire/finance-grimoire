@@ -61,15 +61,13 @@ test("a number that is missing says why", async ({ page }) => {
   );
 });
 
-test("the keys choose a part of the company, and one that does not exist yet stays closed", async ({
-  page,
-}) => {
+test("the keys choose a part of the company", async ({ page }) => {
   await openCompany(page);
   await page.keyboard.press("Control+Digit4");
   const forecast = page.getByRole("tab", { name: "Forecast" });
   await expect(forecast).toBeFocused();
-  await expect(forecast).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByRole("tooltip")).toHaveText("Work in progress");
+  await expect(forecast).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("A forecast needs 20 quarters")).toBeVisible();
   await page.keyboard.press("Control+Digit1");
   await expect(page.getByRole("tab", { name: "Statements" })).toBeFocused();
   await expect(page.getByRole("grid")).toBeVisible();

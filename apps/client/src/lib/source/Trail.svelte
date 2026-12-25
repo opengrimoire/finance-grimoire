@@ -1,13 +1,13 @@
 <script lang="ts">
-  import type { Figure, Period } from "$lib/backend";
+  import type { Figure, Period, Quarter } from "$lib/backend";
   import { words } from "$lib/texts/index.svelte";
-  import { labelOf } from "./sentence";
+  import { labelOf, whenOf } from "./sentence";
   import type { Step } from "./panel.svelte";
 
   interface Props {
     /** Label and period of the number in the table. */
     label: string;
-    period: Period;
+    period: Period | Quarter;
     path: readonly Step[];
     /** Goes back until this many steps are left. */
     onback: (left: number) => void;
@@ -25,10 +25,10 @@
       const name = labelOf(figure, names.at(-1) ?? label, words);
       // The parts of a sum over time have the same name, so their period says more.
       crumbs.push(
-        name === names.at(-1) && figure.period !== before ? words.format.period(figure.period) : name,
+        name === names.at(-1) && whenOf(figure) !== before ? words.format.period(whenOf(figure)) : name,
       );
       names.push(name);
-      before = figure.period;
+      before = whenOf(figure);
     }
     return crumbs;
   });

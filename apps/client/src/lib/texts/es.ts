@@ -295,6 +295,90 @@ export const es: Texts = {
     latestPrice: "Último precio",
     typedPrice: "Precio escrito",
   },
+  chart: {
+    point: (period, name, value, range) =>
+      [`${period}, ${name}: ${value}`, ...(range === undefined ? [] : [range])].join(", "),
+    range: (low, high) => `${low} a ${high}`,
+    empty: "No hay cifras.",
+    period: "Periodo",
+  },
+  forecast: {
+    name: "Pronóstico de ingresos",
+    chart: "Ingresos por trimestre",
+    history: "Historia",
+    lengths: { short: "5 años", all: "Todo" },
+    next: "Próximos trimestres",
+    quarter: "Trimestre",
+    value: "Pronóstico",
+    range: "Rango (80%)",
+    noRange: "Sin rango",
+    noError: "Sin pruebas",
+    methods: "Métodos en pruebas pasadas",
+    method: "Método",
+    average: "Error promedio",
+    difference: "Contra el año anterior",
+    points: (value) => `${value} puntos`,
+    process: "Método elegido cada vez",
+    inUse: "en uso",
+    names: {
+      last_year: "Igual que el año anterior",
+      last_year_with_change: "Año anterior con su variación",
+      holt_winters: "Holt-Winters",
+      theta: "Theta",
+    },
+    chosen: {
+      best: (method) => `El pronóstico usa ${method}, el método con el menor error promedio hasta ahora.`,
+      last_year:
+        "Ningún método tiene un error promedio menor que “igual que el año anterior”, así que el pronóstico usa ese.",
+      untested:
+        "Hay muy pocas pruebas pasadas para elegir un método, así que el pronóstico usa “igual que el año anterior”.",
+    },
+    result: (tests, process, lastYear) =>
+      `En ${String(tests)} pruebas pasadas, el método elegido cada vez tuvo un error promedio de ${process}, e “igual que el año anterior” tuvo uno de ${lastYear}.`,
+    worse: "En esta empresa, elegir un método no redujo el error.",
+    ranges: (count) =>
+      `El rango abarca el 80% de los errores pasados más recientes, con ${count} errores por cada trimestre de distancia.`,
+    between: (least, most) => `${String(least)} a ${String(most)}`,
+    noRanges:
+      "Hay muy pocos errores pasados para dar un rango. Los pronósticos pasados de abajo muestran cada error.",
+    onlyRevenue: "Los métodos solo conocen los ingresos pasados.",
+    tooFew: (found, needed) =>
+      `Un pronóstico necesita ${String(needed)} trimestres de ingresos sin huecos, y los reportes más recientes tienen ${String(found)}.`,
+    past: "Pronósticos pasados",
+    ahead: "Trimestres de distancia",
+    all: "Todos",
+    made: "Hecho el",
+    actual: "Primera cifra reportada",
+    error: "Error",
+    errors: "Error de cada método",
+    averageRow: "Promedio",
+    how: {
+      last_year: "El pronóstico es la cifra del mismo trimestre del año anterior.",
+      last_year_with_change:
+        "El pronóstico es la cifra del mismo trimestre del año anterior, multiplicada por 1 más la variación promedio. La variación promedio compara cada uno de los últimos cuatro trimestres con el mismo trimestre del año anterior.",
+      holt_winters:
+        "El método sigue el nivel de los ingresos, su tendencia y su estacionalidad, desde el primer trimestre hasta el último. Los pesos indican qué tan rápido se ajusta cada uno a una cifra nueva. Son los que dan el menor error en los trimestres conocidos.",
+      theta:
+        "El método quita la estacionalidad de cada trimestre y suaviza el resto, así que los trimestres más recientes pesan más. Después suma la misma cantidad por cada trimestre de distancia y devuelve la estacionalidad.",
+    },
+    found: "Lo que encontró el método",
+    parameters: {
+      change: "Variación promedio",
+      level: "Peso de un trimestre nuevo en el nivel",
+      trend: "Peso de un cambio nuevo en la tendencia",
+      season: "Peso de un año nuevo en la estacionalidad",
+      damping: "Parte de la tendencia que queda cada trimestre",
+      slope: "Cantidad que se suma por trimestre",
+    },
+    known: (day) => `Usa solo reportes que eran públicos el ${day}.`,
+    rangeOf: (low, high, errors) =>
+      `Rango (80%): ${low} a ${high}. Su amplitud viene de ${String(errors)} errores pasados.`,
+    noRangeOf: (errors) =>
+      errors === 0
+        ? "No tiene rango, porque no se conocía ningún error pasado."
+        : `No tiene rango, porque solo se ${errors === 1 ? "conocía 1 error pasado" : `conocían ${String(errors)} errores pasados`}.`,
+    used: "Ingresos que usó el método",
+  },
   statements: {
     label: "Estado financiero",
     filing: "Reporte",

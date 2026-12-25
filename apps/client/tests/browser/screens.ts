@@ -8,6 +8,7 @@ import {
   openFilings,
   openReported,
 } from "./company";
+import { forecastChart, openForecast } from "./forecast";
 import { putList } from "./list";
 import { openRatios, ratioCell } from "./ratios";
 import { openValuation, typePrice } from "./valuation";
@@ -221,6 +222,49 @@ export const SCREENS: readonly Screen[] = [
     },
   },
   {
+    name: "forecast",
+    open: async (page: Page): Promise<void> => {
+      await openForecast(page);
+      await forecastChart(page).waitFor();
+    },
+  },
+  {
+    name: "forecast-pointer",
+    open: async (page: Page): Promise<void> => {
+      await openForecast(page);
+      const { width = 0 } = (await forecastChart(page).boundingBox()) ?? {};
+      await forecastChart(page).hover({ position: { x: width - 40, y: 60 } });
+    },
+  },
+  {
+    name: "forecast-past",
+    open: async (page: Page): Promise<void> => {
+      await openForecast(page);
+      await page
+        .getByRole("radio", { name: /^(All|Todos)$/u })
+        .last()
+        .click();
+      await page.getByRole("table").last().scrollIntoViewIfNeeded();
+      await page.mouse.move(400, 500);
+      await page.mouse.wheel(0, 600);
+    },
+  },
+  {
+    name: "forecast-source",
+    open: async (page: Page): Promise<void> => {
+      await openForecast(page);
+      await page.getByRole("button", { name: /13,250/u }).click();
+      await page.locator('[data-step="input-1"]').waitFor();
+    },
+  },
+  {
+    name: "forecast-none",
+    open: async (page: Page): Promise<void> => {
+      await openForecast(page, "Boeing");
+      await page.getByText(/20/u).last().waitFor();
+    },
+  },
+  {
     name: "filings",
     open: async (page: Page): Promise<void> => {
       await openFilings(page, "Netflix");
@@ -262,6 +306,14 @@ export const SCREENS: readonly Screen[] = [
       await enlargeText(page);
       await openValuation(page, "Netflix");
       await typePrice(page);
+    },
+  },
+  {
+    name: "large-text-forecast",
+    open: async (page: Page): Promise<void> => {
+      await enlargeText(page);
+      await openForecast(page);
+      await forecastChart(page).waitFor();
     },
   },
   { name: "settings", open: openSettings },

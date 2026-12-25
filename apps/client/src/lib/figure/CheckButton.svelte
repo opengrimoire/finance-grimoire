@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { HTMLButtonAttributes } from "svelte/elements";
-  import type { Figure } from "$lib/backend";
+  import type { Showable } from "$lib/backend";
   import type { Style } from "$lib/format/format";
   import Amount from "./Amount.svelte";
 
   interface Props extends Omit<HTMLButtonAttributes, "type" | "class" | "style" | "onclick"> {
     /** What the number is, for a screen reader. */
     label: string;
-    figure: Figure;
+    figure: Showable;
     style: Style;
     /** It is the number that is being checked. */
     marked: boolean;

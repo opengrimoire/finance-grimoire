@@ -44,6 +44,10 @@ export const tauriBackend: Backend = {
     ask("figure", ANSWERS.figure, { company, year, span, measure }),
   figureNow: (company, measure) => ask("figure_now", ANSWERS.figure_now, { company, measure }),
   worth: (company) => ask("worth", ANSWERS.worth, { company }),
+  forecast: (company) => ask("forecast", ANSWERS.forecast, { company }),
+  forecastFigure: (company, quarter, day) =>
+    ask("forecast_figure", ANSWERS.forecast_figure, { company, quarter, day }),
+  revenueOn: (company, quarter, day) => ask("revenue_on", ANSWERS.revenue_on, { company, quarter, day }),
   typePrices: (company, day, values) => ask("type_prices", ANSWERS.worth, { company, day, values }),
   removeTypedPrices: (company) => ask("remove_typed_prices", ANSWERS.worth, { company }),
   filings: (company) => ask("filings", ANSWERS.filings, { company }),

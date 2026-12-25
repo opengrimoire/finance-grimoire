@@ -6,9 +6,11 @@ import type {
   Filing,
   Language,
   ListState,
+  Outlook,
   PeriodsName,
   Place,
   Preferences,
+  Quarter,
   ReportedStatement,
   Section,
   Setting,
@@ -49,6 +51,12 @@ export interface Backend {
   figureNow(company: string, measure: string): Promise<Figure | null>;
   /** Returns what a company is worth now, with the newest prices of the SEC or the ones that the user typed. */
   worth(company: string): Promise<Worth>;
+  /** Returns the forecast of the revenue. The first time takes a second or two. */
+  forecast(company: string): Promise<Outlook>;
+  /** Returns the forecast that was made on a day for a quarter, with everything that it was made from. */
+  forecastFigure(company: string, quarter: Quarter, day: string): Promise<Figure | null>;
+  /** Returns the revenue of a quarter as it was known on a day. */
+  revenueOn(company: string, quarter: Quarter, day: string): Promise<Figure | null>;
   /** Stores the prices of a day that the user typed, one for each symbol. They stay on this device. */
   typePrices(company: string, day: string, values: Readonly<Record<string, string>>): Promise<Worth>;
   /** Forgets the prices that the user typed for a company. */

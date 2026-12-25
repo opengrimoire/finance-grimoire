@@ -3,7 +3,15 @@ import { zstdDecompressSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { pageAddress } from "./backend";
 import { fixtureBackend } from "./fixtures";
-import { ANSWERS, type CompanyStatus, type Figure, PERIODS, STATEMENTS } from "./types";
+import {
+  ANSWERS,
+  type CompanyStatus,
+  type Figure,
+  METHODS,
+  PERIODS,
+  type Quarter,
+  STATEMENTS,
+} from "./types";
 
 const place = {
   kind: "inline",
@@ -18,7 +26,13 @@ interface RecordedValuation {
   readonly now: Record<string, unknown>;
 }
 
-/** Reads the recorded numbers of a company as the server of the fixtures does. */
+/** Reads a large recorded answer as the server of the fixtures does. */
+function unpacked(company: string, name: string): unknown {
+  const file = readFileSync(`fixtures/answers/${company}/${name}.json.zst`);
+  return JSON.parse(zstdDecompressSync(file).toString("utf8"));
+}
+
+/** Reads the recorded numbers of a company. */
 function recorded(company: string): {
   summary: unknown;
   statements: Record<string, unknown>;
@@ -28,8 +42,15 @@ function recorded(company: string): {
   valuation: RecordedValuation;
   typed: { worth: unknown; valuation: RecordedValuation };
 } {
-  const file = readFileSync(`fixtures/answers/${company}/numbers.json.zst`);
-  return JSON.parse(zstdDecompressSync(file).toString("utf8")) as ReturnType<typeof recorded>;
+  return unpacked(company, "numbers") as ReturnType<typeof recorded>;
+}
+
+/** The recorded forecast of a company with the numbers behind it, by day and quarter. */
+interface RecordedForecasts {
+  readonly outlook: unknown;
+  readonly history: Record<string, unknown>;
+  readonly forecasts: Record<string, Record<string, unknown>>;
+  readonly revenue: Record<string, Record<string, unknown>>;
 }
 
 describe("answers of the core", () => {
@@ -128,6 +149,39 @@ describe("answers of the core", () => {
     expect(restated).toBeGreaterThan(0);
   });
 
+  it("have a forecast with every number that it shows, or the reason why there is none", () => {
+    const forecastsOf = (company: string): RecordedForecasts =>
+      unpacked(company, "forecast") as RecordedForecasts;
+    for (const [company, found] of [
+      ["aapl", 0],
+      ["ba", 13],
+    ] as const) {
+      const outlook = ANSWERS.forecast(forecastsOf(company).outlook, company);
+      expect(outlook).toEqual({ state: "none", reason: "too_few_quarters", found, needed: 20 });
+    }
+    const { outlook, history, forecasts, revenue } = forecastsOf("nflx");
+    const made = ANSWERS.forecast(outlook, "nflx");
+    if (made.state !== "ready") throw new Error("Netflix has no forecast");
+    expect(made.scores.map(({ method }) => method)).toEqual(METHODS);
+    expect(made.ahead).toHaveLength(4);
+    expect(made.tests.length).toBeGreaterThan(80);
+    const name = ({ year, quarter }: Quarter): string => `${String(year)}-${String(quarter)}`;
+    for (const [quarter, value] of made.quarters)
+      expect(ANSWERS.figure(history[name(quarter)], "history")).toMatchObject({ value });
+    const all = [
+      ...made.ahead.map(({ quarter, value }) => ({ quarter, value, day: made.day })),
+      ...made.tests.map(({ quarter, forecast, day }) => ({ quarter, value: forecast, day })),
+    ];
+    for (const { quarter, value, day } of all) {
+      const figure = ANSWERS.forecast_figure(forecasts[day]?.[name(quarter)], day);
+      expect(figure).toMatchObject({ state: "forecast", quarter, value, day });
+    }
+    for (const { quarter, actual, published } of made.tests) {
+      const figure = ANSWERS.revenue_on(revenue[published]?.[name(quarter)], published);
+      expect(figure).toMatchObject({ value: actual });
+    }
+  });
+
   it("are refused when a field is unknown, missing or of another type", () => {
     const filing = {
       cik: 1,
@@ -142,6 +196,32 @@ describe("answers of the core", () => {
     expect(() => ANSWERS.filings([{ ...filing, cik: undefined }], "filings")).toThrow("filings[0].cik");
     expect(() => ANSWERS.filings([{ ...filing, filed: "today" }], "filings")).toThrow("a date");
     expect(() => ANSWERS.companies([{ id: "../aapl" }], "companies")).toThrow("an identifier");
+  });
+
+  /** The core writes exactly this shape. Its own test has the same example. */
+  it("can have a forecast", () => {
+    const period = { end: "2027-12-27", start: "2027-09-28" };
+    const forecast = {
+      state: "forecast",
+      value: "1250",
+      unit: "USD",
+      period,
+      quarter: { year: 2028, quarter: 1 },
+      day: "2026-10-30",
+      method: "holt_winters",
+      parameters: [
+        ["level", "0.25"],
+        ["damping", "0.98"],
+      ],
+      range: { low: "1000", high: "1500" },
+      errors: 14,
+      inputs: [{ state: "missing", period, reason: "not_reported" }],
+    };
+    expect(ANSWERS.forecast_figure(forecast, "answer")).toEqual(forecast);
+    expect(ANSWERS.forecast_figure({ ...forecast, range: null }, "answer")).toMatchObject({ range: null });
+    expect(() => ANSWERS.forecast_figure({ ...forecast, inputs: undefined }, "answer")).toThrow("inputs");
+    const wrong = { ...forecast, parameters: [["level", "0.25", "1"]] };
+    expect(() => ANSWERS.forecast_figure(wrong, "answer")).toThrow("parameters[0] is not a pair");
   });
 
   /** The core writes exactly this shape. Its own test has the same example. */

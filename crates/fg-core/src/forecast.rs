@@ -18,7 +18,9 @@ use serde::{Deserialize, Serialize};
 pub use methods::{Fit, Method, Parameter};
 use methods::{distance, factor};
 
-use crate::standard::{Span, Standardized, Standardizer};
+use crate::figure::Figure;
+use crate::period::Period;
+use crate::standard::{Column, Span, Standardized, Standardizer};
 
 /// Quarters in a year.
 const SEASONS: usize = 4;
@@ -52,6 +54,18 @@ pub struct Quarter {
 }
 
 impl Quarter {
+    /// Returns the quarter of a column, if it is one.
+    #[must_use]
+    pub fn of(column: &Column) -> Option<Self> {
+        match column.span {
+            Span::Quarter(quarter) => Some(Self {
+                year: column.year,
+                quarter,
+            }),
+            _ => None,
+        }
+    }
+
     /// Returns the quarter some steps later.
     #[must_use]
     pub fn after(self, steps: usize) -> Self {
@@ -73,38 +87,29 @@ impl Quarter {
 pub struct Known {
     /// The day.
     pub day: Date,
+    /// Currency of the amounts, or nothing without any quarter.
+    pub unit: String,
     /// The quarters and their amounts, from the oldest to the newest. All amounts are above zero.
     pub quarters: Vec<(Quarter, Decimal)>,
 }
 
 impl Known {
-    /// Takes the quarters of one measure from the statements of a day.
-    ///
-    /// A missing quarter ends the list, because nothing may fill it silently.
+    /// Takes the quarters of one measure from the statements of a day, see [`newest_quarters`].
     #[must_use]
     pub fn new(day: Date, statements: &Standardized, measure: usize) -> Self {
-        let mut quarters: Vec<(Quarter, Decimal)> = Vec::new();
-        for column in &statements.columns {
-            let Span::Quarter(quarter) = column.span else {
-                continue;
-            };
-            let at = Quarter {
-                year: column.year,
-                quarter,
-            };
-            if quarters.last().is_some_and(|(last, _)| last.after(1) != at) {
-                quarters.clear();
-            }
-            match column
-                .figures
-                .get(measure)
-                .and_then(|figure| figure.number())
-            {
-                Some((value, _)) if value > Decimal::ZERO => quarters.push((at, value)),
-                _ => quarters.clear(),
+        let mut quarters = Vec::new();
+        let mut unit = String::new();
+        for (quarter, figure) in newest_quarters(statements, measure) {
+            if let Some((value, currency)) = figure.number() {
+                currency.clone_into(&mut unit);
+                quarters.push((quarter, value));
             }
         }
-        Self { day, quarters }
+        Self {
+            day,
+            unit,
+            quarters,
+        }
     }
 
     fn newest(&self) -> Option<Quarter> {
@@ -115,6 +120,35 @@ impl Known {
         let number = |(_, value): &(Quarter, Decimal)| value.to_f64().unwrap_or(f64::NAN);
         self.quarters.iter().map(number).collect()
     }
+}
+
+/// Returns the newest quarters without a gap with everything behind their amounts, from the oldest to the newest.
+///
+/// A missing quarter or another currency ends the list, because nothing may fill or convert it silently.
+#[must_use]
+pub fn newest_quarters(statements: &Standardized, measure: usize) -> Vec<(Quarter, &Figure)> {
+    let mut quarters: Vec<(Quarter, &Figure)> = Vec::new();
+    let mut currency = "";
+    for column in &statements.columns {
+        let Some(at) = Quarter::of(column) else {
+            continue;
+        };
+        let figure = column.figures.get(measure);
+        let Some((figure, unit)) = figure.and_then(|figure| match figure.number() {
+            Some((value, unit)) if value > Decimal::ZERO => Some((figure, unit)),
+            _ => None,
+        }) else {
+            quarters.clear();
+            continue;
+        };
+        let follows = quarters.last().is_some_and(|(last, _)| last.after(1) == at);
+        if !follows || unit != currency {
+            quarters.clear();
+            currency = unit;
+        }
+        quarters.push((at, figure));
+    }
+    quarters
 }
 
 /// Returns what was known of one measure on each day with a filing, from the oldest day to the newest one.
@@ -141,12 +175,16 @@ pub struct Test {
     pub forecast: Decimal,
     /// The number as it first became public.
     pub actual: Decimal,
+    /// Day on which it became public.
+    pub published: Date,
     /// Distance between them as a part of the real number.
     pub error: Decimal,
     /// The same distance for each method, in the order of [`Method::ALL`].
     pub errors: [Decimal; Method::ALL.len()],
     /// The range that was known on that day, if there were enough errors.
     pub range: Option<Range>,
+    /// Past errors of the step that the range used. Without a range, all that were known on that day.
+    pub known_errors: usize,
 }
 
 /// Where 8 of 10 real numbers should be.
@@ -191,12 +229,16 @@ pub struct Score {
 /// A forecast with everything that explains it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Forecast {
+    /// Day of the newest filing that it uses.
+    pub day: Date,
+    /// Currency of the amounts.
+    pub unit: String,
     /// The method with the smallest error in the past.
     pub method: Method,
     /// The numbers that the method found.
     pub parameters: Vec<(Parameter, Decimal)>,
-    /// First quarter that the method used.
-    pub first: Quarter,
+    /// The quarters that were known, from the oldest to the newest.
+    pub quarters: Vec<(Quarter, Decimal)>,
     /// The next quarters.
     pub ahead: Vec<Ahead>,
     /// All methods, in the order of [`Method::ALL`].
@@ -221,6 +263,28 @@ pub enum NoForecast {
 }
 
 impl Forecast {
+    /// Explains the forecast of a quarter that is still ahead.
+    ///
+    /// `known` has the [`newest_quarters`] of the day of the forecast. Returns nothing if a quarter that the method used is not there.
+    #[must_use]
+    pub fn figure(&self, quarter: Quarter, known: &[(Quarter, &Figure)]) -> Option<Figure> {
+        let ahead = self.ahead.iter().find(|one| one.quarter == quarter)?;
+        let (first, next) = (self.quarters.first()?.0, self.ahead.first()?.quarter);
+        let used = self.method.used(first, next, quarter);
+        explain(known, &used, quarter, |period, inputs| Figure::Forecast {
+            value: ahead.value,
+            unit: self.unit.clone(),
+            period,
+            quarter,
+            day: self.day,
+            method: self.method,
+            parameters: self.parameters.clone(),
+            range: ahead.range,
+            errors: ahead.errors,
+            inputs,
+        })
+    }
+
     /// Returns the days in the past on which a forecast was made that has a real number now.
     #[must_use]
     pub fn days(&self) -> usize {
@@ -230,6 +294,80 @@ impl Forecast {
     }
 }
 
+impl Test {
+    /// Explains a forecast of the past.
+    ///
+    /// `known` has the [`newest_quarters`] as they were known on the day of the test.
+    /// Returns nothing if they are not the quarters of the test.
+    #[must_use]
+    pub fn figure(&self, unit: &str, known: &[(Quarter, &Figure)]) -> Option<Figure> {
+        let (first, newest) = (known.first()?.0, known.last()?.0);
+        if newest.after(self.step) != self.quarter {
+            return None;
+        }
+        let amounts: Option<Vec<f64>> = known
+            .iter()
+            .map(|(_, figure)| figure.number()?.0.to_f64())
+            .collect();
+        let fit = self.method.fit(&amounts?);
+        let used = self.method.used(first, newest.after(1), self.quarter);
+        explain(known, &used, self.quarter, |period, inputs| {
+            Figure::Forecast {
+                value: self.forecast,
+                unit: unit.to_owned(),
+                period,
+                quarter: self.quarter,
+                day: self.day,
+                method: self.method,
+                parameters: parameters(&fit),
+                range: self.range,
+                errors: self.known_errors,
+                inputs,
+            }
+        })
+    }
+}
+
+impl Method {
+    /// Lists the quarters that the forecast of a quarter uses, from the oldest to the newest. `next` is the first
+    /// quarter that was still ahead.
+    fn used(self, first: Quarter, next: Quarter, quarter: Quarter) -> Vec<Quarter> {
+        let all = std::iter::successors(Some(first), |one| Some(one.after(1)));
+        let known: Vec<Quarter> = all.take_while(|one| *one < next).collect();
+        match self {
+            Self::LastYear => known
+                .into_iter()
+                .filter(|one| one.after(SEASONS) == quarter)
+                .collect(),
+            Self::LastYearWithChange => known[known.len().saturating_sub(2 * SEASONS)..].to_vec(),
+            Self::HoltWinters | Self::Theta => known,
+        }
+    }
+}
+
+/// Finds the quarters that a forecast used, and the time that it is about.
+fn explain(
+    known: &[(Quarter, &Figure)],
+    used: &[Quarter],
+    quarter: Quarter,
+    show: impl FnOnce(Period, Vec<Figure>) -> Figure,
+) -> Option<Figure> {
+    let find = |wanted: Quarter| {
+        let found = known.iter().find(|(one, _)| *one == wanted);
+        found.map(|(_, figure)| *figure)
+    };
+    let inputs: Option<Vec<Figure>> = used.iter().map(|one| find(*one).cloned()).collect();
+    let before = used.iter().find(|one| one.after(SEASONS) == quarter)?;
+    Some(show(find(*before)?.period().a_year_later(), inputs?))
+}
+
+fn parameters(fit: &Fit) -> Vec<(Parameter, Decimal)> {
+    let numbers = fit.parameters.iter();
+    numbers
+        .map(|(parameter, value)| (*parameter, digits(*value)))
+        .collect()
+}
+
 /// A forecast of the past that waits for its real numbers.
 struct Open {
     day: Date,
@@ -237,6 +375,7 @@ struct Open {
     method: Method,
     values: [[f64; STEPS]; Method::ALL.len()],
     ranges: Option<[(f64, f64); STEPS]>,
+    known_errors: [usize; STEPS],
 }
 
 /// Tests all methods in the past and forecasts the next quarters.
@@ -266,14 +405,12 @@ pub fn forecast(states: &[Known]) -> Result<Forecast, NoForecast> {
         errors: newest_errors(&tests, index + 1).len(),
     });
     Ok(Forecast {
+        day: now.day,
+        unit: now.unit.clone(),
         method: chosen,
         ahead: ahead.collect(),
-        parameters: fit
-            .parameters
-            .iter()
-            .map(|(parameter, value)| (*parameter, digits(*value)))
-            .collect(),
-        first: now.quarters[0].0,
+        parameters: parameters(&fit),
+        quarters: now.quarters.clone(),
         scores: Method::ALL
             .iter()
             .enumerate()
@@ -300,7 +437,10 @@ fn test(states: &[Known]) -> Vec<Test> {
                 continue;
             }
             seen.insert(*quarter, *actual);
-            tests.extend(open.iter().filter_map(|one| one.compare(*quarter, *actual)));
+            tests.extend(
+                open.iter()
+                    .filter_map(|one| one.compare(*quarter, *actual, state.day)),
+            );
         }
         let newest = state.newest();
         if newest <= last {
@@ -318,6 +458,7 @@ fn test(states: &[Known]) -> Vec<Test> {
             newest,
             method,
             ranges: ranges(&tests, &values[place(method)]),
+            known_errors: std::array::from_fn(|index| newest_errors(&tests, index + 1).len()),
             values,
         });
     }
@@ -326,7 +467,7 @@ fn test(states: &[Known]) -> Vec<Test> {
 }
 
 impl Open {
-    fn compare(&self, quarter: Quarter, actual: Decimal) -> Option<Test> {
+    fn compare(&self, quarter: Quarter, actual: Decimal, published: Date) -> Option<Test> {
         let step = (1..=STEPS).find(|step| self.newest.after(*step) == quarter)?;
         let real = actual.to_f64()?;
         let error = |value: f64| rounded(libm::fabs(real - value) / real);
@@ -339,9 +480,11 @@ impl Open {
             method: self.method,
             forecast: shown(values[chosen], self.method),
             actual,
+            published,
             error: error(values[chosen]),
             errors: values.map(error),
             range: self.ranges.map(|all| range(all[step - 1])),
+            known_errors: self.known_errors[step - 1],
         })
     }
 }

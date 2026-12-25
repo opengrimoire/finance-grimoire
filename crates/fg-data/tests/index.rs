@@ -8,12 +8,13 @@ use std::sync::Arc;
 use fg_core::calendar::Calendar;
 use fg_core::fact::Statement;
 use fg_core::figure::{Figure, Missing, Shown};
+use fg_core::forecast::{Forecast, LEAST_QUARTERS, NoForecast, Quarter, STEPS};
 use fg_core::market::{Price, PriceOrigin, Quote};
 use fg_core::ratios::{RATIOS, Statements};
 use fg_core::reported::reported_statements;
 use fg_core::standard::{Periods, Span, Standardized, Standardizer};
 use fg_data::company::CompanyError;
-use fg_data::index::{INDEX_VERSION, Index, IndexError};
+use fg_data::index::{INDEX_VERSION, Index, IndexError, Outlook};
 use fg_data::library::Library;
 use fg_data::rules::Rules;
 use jiff::civil::{Date, date};
@@ -23,7 +24,14 @@ use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 const COMPANY: &str = "aapl";
 /// One of this many figures is also read with its inputs.
 const SAMPLE: usize = 7;
-const TABLES: [&str; 5] = ["companies", "columns", "cells", "figures", "reported"];
+const TABLES: [&str; 6] = [
+    "companies",
+    "columns",
+    "cells",
+    "figures",
+    "reported",
+    "forecasts",
+];
 const KINDS: [Periods; 3] = [Periods::Quarters, Periods::Years, Periods::LastTwelveMonths];
 
 /// A device with one company. Its folder disappears with the test.
@@ -39,11 +47,17 @@ impl Device {
     }
 
     fn with(name: &str, company: &str) -> Self {
+        Self::from("companies", name, company)
+    }
+
+    /// Copies a company from a folder of the fixtures.
+    fn from(fixtures: &str, name: &str, company: &str) -> Self {
         let folder = std::env::temp_dir().join(format!("fg-index-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         let companies = folder.join("companies");
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../apps/client/fixtures/companies")
+            .join("../../apps/client/fixtures")
+            .join(fixtures)
             .join(company);
         fs::create_dir_all(companies.join(company)).expect("a folder");
         for entry in fs::read_dir(source).expect("the fixture") {
@@ -386,6 +400,8 @@ async fn a_changed_file_is_never_used() {
 async fn a_removed_company_leaves_no_rows() {
     let device = Device::new("removed");
     let index = device.index().await;
+    let outlook = index.forecast(&device.rules, COMPANY).await;
+    outlook.expect("an answer");
     let damaged = index.follow(&device.rules).await.expect("no error");
     assert!(damaged.is_empty());
     let database = device.database().await;
@@ -589,4 +605,99 @@ async fn a_typed_price_changes_the_last_column() {
         reason: Missing::NoPrice,
     };
     assert_eq!(now.cells[0], missing);
+}
+
+async fn netflix(index: &Index, rules: &Arc<Rules>) -> Forecast {
+    match index.forecast(rules, "nflx").await.expect("an answer") {
+        Outlook::Ready(made) => made,
+        Outlook::None(reason) => panic!("no forecast: {reason:?}"),
+    }
+}
+
+/// Netflix is here with all its income statements, because a forecast needs many years.
+#[tokio::test]
+async fn a_forecast_is_kept_and_explains_every_number() {
+    const ID: &str = "nflx";
+    let device = Device::from("histories", "forecast", ID);
+    let rules = &device.rules;
+    let index = device.index().await;
+    let made = netflix(&index, rules).await;
+    assert_eq!(made.unit, "USD");
+    assert_eq!(made.ahead.len(), STEPS);
+    let (last, _) = made.quarters.last().expect("a quarter");
+    assert_eq!(made.ahead[0].quarter, last.after(1));
+
+    for ahead in &made.ahead {
+        let figure = index
+            .forecast_figure(rules, ID, ahead.quarter, made.day)
+            .await;
+        let figure = figure.expect("an answer").expect("a forecast");
+        assert_eq!(figure.number(), Some((ahead.value, "USD")));
+        let Figure::Forecast { range, inputs, .. } = figure else {
+            panic!("another figure");
+        };
+        assert_eq!(range, ahead.range);
+        assert!(inputs.iter().all(|input| input.number().is_some()));
+    }
+    // The first and the last test, and some between.
+    for test in made.tests.iter().step_by(made.tests.len() / 3) {
+        let figure = index
+            .forecast_figure(rules, ID, test.quarter, test.day)
+            .await;
+        let figure = figure.expect("an answer").expect("a forecast");
+        assert_eq!(figure.number(), Some((test.forecast, "USD")));
+        let real = index
+            .revenue_on(rules, ID, test.quarter, test.published)
+            .await;
+        let real = real.expect("an answer").expect("a number");
+        assert_eq!(real.number(), Some((test.actual, "USD")));
+        // On the day of the forecast nobody knew the number.
+        let before = index.revenue_on(rules, ID, test.quarter, test.day).await;
+        let before = before.expect("an answer");
+        assert_eq!(
+            before.and_then(|one| one.number().map(|(value, _)| value)),
+            None
+        );
+    }
+    let far = made.ahead[0].quarter.after(STEPS);
+    let none = index.forecast_figure(rules, ID, far, made.day).await;
+    assert_eq!(none.expect("an answer"), None);
+
+    // The next time it comes from the index: without this file nothing can be calculated.
+    index.close().await;
+    fs::remove_file(device.library.path().join("nflx/nflx-1-facts.parquet"))
+        .expect("the file goes");
+    let index = device.index().await;
+    assert_eq!(netflix(&index, rules).await, made);
+}
+
+#[tokio::test]
+async fn a_company_with_few_quarters_says_how_many_it_has() {
+    let device = Device::with("few", "nflx");
+    let index = device.index().await;
+    let answer = index.forecast(&device.rules, "nflx").await;
+    let statement = index
+        .statement(
+            &device.rules,
+            "nflx",
+            Statement::Income,
+            Periods::Quarters,
+            None,
+        )
+        .await
+        .expect("a statement");
+    let needed = LEAST_QUARTERS;
+    let Outlook::None(NoForecast::TooFewQuarters { found, needed: of }) =
+        answer.expect("an answer")
+    else {
+        panic!("a forecast from few quarters");
+    };
+    assert_eq!(of, needed);
+    assert!(0 < found && found < needed && found <= statement.columns.len());
+    let quarter = Quarter {
+        year: 2027,
+        quarter: 1,
+    };
+    let figure = index.forecast_figure(&device.rules, "nflx", quarter, date(2026, 10, 16));
+    assert_eq!(figure.await.expect("an answer"), None);
 }

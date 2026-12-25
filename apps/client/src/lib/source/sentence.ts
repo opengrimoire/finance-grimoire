@@ -6,6 +6,7 @@ import {
   type NoResult,
   type Period,
   type PriceOrigin,
+  type Quarter,
   type Reported,
   type Showable,
 } from "$lib/backend";
@@ -95,6 +96,10 @@ export function labelOf(figure: Figure, result: string, { t }: Language): string
   const part = figure.notes.find((note) => note.name === "of_class");
   return part ? t.source.classOf(part.class) : t.source.together;
 }
+
+/** Returns what a number is about. The end of a quarter that is still ahead is not known, so it has only a name. */
+export const whenOf = (figure: Figure): Period | Quarter =>
+  figure.state === "forecast" ? figure.quarter : figure.period;
 
 /** Returns whether two periods are the same for a reader. A moment is the end of its period. */
 export function isSamePeriod(a: Period, b: Period): boolean {

@@ -242,6 +242,7 @@ fn describe(figure: &Figure, depth: usize, text: &mut String) {
             measure.as_deref().unwrap_or_default()
         ),
         Figure::Given { value, origin, .. } => writeln!(text, "{indent}{value} {origin:?}"),
+        Figure::Forecast { value, method, .. } => writeln!(text, "{indent}{value} {method:?}"),
         Figure::Price {
             value,
             period,

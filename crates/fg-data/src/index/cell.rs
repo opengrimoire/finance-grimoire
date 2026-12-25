@@ -9,6 +9,7 @@ use super::damaged;
 const REPORTED: &str = "reported";
 const CALCULATED: &str = "calculated";
 const GIVEN: &str = "given";
+const FORECAST: &str = "forecast";
 
 /// A number as it is stored.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -98,6 +99,7 @@ impl CellRow {
                 restated,
             } => number(CALCULATED, *value, unit, *restated),
             Shown::Given { value, unit } => number(GIVEN, *value, unit, false),
+            Shown::Forecast { value, unit } => number(FORECAST, *value, unit, false),
             other => match serde_json::to_value(other).map_err(damaged)? {
                 Value::Object(names) => Self {
                     reason: names
@@ -133,6 +135,10 @@ impl CellRow {
                 restated: self.restated,
             },
             GIVEN => Shown::Given {
+                value: self.number.read()?,
+                unit: unit()?,
+            },
+            FORECAST => Shown::Forecast {
                 value: self.number.read()?,
                 unit: unit()?,
             },
@@ -195,6 +201,10 @@ mod tests {
                 restated: false,
             });
             cells.push(Shown::Given {
+                value,
+                unit: unit(),
+            });
+            cells.push(Shown::Forecast {
                 value,
                 unit: unit(),
             });

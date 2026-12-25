@@ -1,7 +1,7 @@
 import { type Backend, pageAddress } from "./backend";
 import { CoreError } from "./errors";
 import type { Schema } from "./schema";
-import { type About, ANSWERS, type CompanyStatus, type Preferences, type Span } from "./types";
+import { type About, ANSWERS, type CompanyStatus, type Preferences, type Quarter, type Span } from "./types";
 
 /** Where the choices of a test stay when the page loads again. */
 const CHOICES = "choices";
@@ -17,8 +17,12 @@ const RECENT = "recent";
 const TYPED = "typed";
 /** These must match the routes in `vite.fixtures.ts`. */
 const NUMBERS = "/numbers/";
+const FORECASTS = "/forecasts/";
 const PAGES = "/filing/";
 const PARTS = "/parts/";
+
+/** The measure of the forecast. */
+const REVENUE = "revenue";
 
 /** Bytes to download again after a company was removed. */
 const REMOVED_SIZE = 5_300_000;
@@ -65,26 +69,31 @@ function recent(): readonly string[] {
   return stored === null ? [] : ANSWERS.recent_companies(JSON.parse(stored), RECENT);
 }
 
-/** The recorded numbers of the companies that a test asked for. */
-const numbers = new Map<string, Promise<unknown>>();
+/** The large recorded answers that a test asked for, by their address. */
+const files = new Map<string, Promise<unknown>>();
 
-/** Finds a recorded answer by its names. The numbers of a company are one large file. */
-async function find(company: string, ...names: readonly string[]): Promise<unknown> {
+/** Finds a part of a large recorded answer by its names. */
+async function findIn(route: string, company: string, ...names: readonly string[]): Promise<unknown> {
   const { ready } = (await companies()).find(({ id }) => id === company) ?? { ready: false };
   if (!ready) throw new CoreError("unknown_company", company);
-  let file = numbers.get(company);
+  const address = route + company;
+  let file = files.get(address);
   if (file === undefined) {
-    file = fetch(NUMBERS + company).then((answer): Promise<unknown> => {
-      if (!answer.ok) throw new Error(`There are no recorded numbers of ${company}`);
+    file = fetch(address).then((answer): Promise<unknown> => {
+      if (!answer.ok) throw new Error(`There is no recorded answer at ${address}`);
       return answer.json();
     });
-    numbers.set(company, file);
+    files.set(address, file);
   }
   return names.reduce<unknown>(
     (part, name) => (typeof part === "object" && part !== null ? Reflect.get(part, name) : undefined),
     await file,
   );
 }
+
+/** Finds a recorded answer by its names. The numbers of a company are one large file. */
+const find = (company: string, ...names: readonly string[]): Promise<unknown> =>
+  findIn(NUMBERS, company, ...names);
 
 /** Finds an answer that depends on the typed price of the company, if it has one. */
 const findPriced = (company: string, ...names: readonly string[]): Promise<unknown> =>
@@ -93,6 +102,9 @@ const findPriced = (company: string, ...names: readonly string[]): Promise<unkno
 /** `span_name` in `src-tauri/src/commands.rs` makes the same names. */
 const nameOf = (span: Span): string =>
   span.kind === "year" ? span.kind : `${span.kind}-${String(span.quarter)}`;
+
+/** The recorded forecasts use these names. */
+const nameOfQuarter = ({ year, quarter }: Quarter): string => `${String(year)}-${String(quarter)}`;
 
 /** Answers that the core gave before. They serve tests and screenshots, and are never in a release. */
 export const fixtureBackend: Backend = {
@@ -125,11 +137,25 @@ export const fixtureBackend: Backend = {
     ANSWERS.valuation(await findPriced(company, "valuation", "tables", periods), "valuation"),
   figure: async (company, { year, span, measure }) => {
     const found = await find(company, "figures", `${String(year)}-${nameOf(span)}`, measure);
+    // The history of the forecast is longer than the statements that a test has.
+    if (found === undefined && measure === REVENUE && span.kind === "quarter") {
+      const name = nameOfQuarter({ year, quarter: span.quarter });
+      return ANSWERS.figure((await findIn(FORECASTS, company, "history", name)) ?? null, name);
+    }
     return ANSWERS.figure(found ?? null, measure);
   },
   figureNow: async (company, measure) =>
     ANSWERS.figure_now((await findPriced(company, "valuation", "now", measure)) ?? null, measure),
   worth: async (company) => ANSWERS.worth(await findPriced(company, "worth"), "worth"),
+  forecast: async (company) => ANSWERS.forecast(await findIn(FORECASTS, company, "outlook"), "forecast"),
+  forecastFigure: async (company, quarter, day) => {
+    const found = await findIn(FORECASTS, company, "forecasts", day, nameOfQuarter(quarter));
+    return ANSWERS.forecast_figure(found ?? null, "forecast");
+  },
+  revenueOn: async (company, quarter, day) => {
+    const found = await findIn(FORECASTS, company, "revenue", day, nameOfQuarter(quarter));
+    return ANSWERS.revenue_on(found ?? null, REVENUE);
+  },
   typePrices: async (company, day, values) => {
     // There is an answer only for the prices of the test.
     const known = [await find(company, "typed", "day"), await find(company, "typed", "values")];

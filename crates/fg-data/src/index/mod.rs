@@ -6,6 +6,7 @@
 
 mod cell;
 mod content;
+mod forecast;
 mod ratios;
 mod read;
 
@@ -36,12 +37,14 @@ use content::{Content, origin};
 use ratios::GroundOf;
 use read::{AsReported, Figures, InShort, Presence, Prices, Question, Rows};
 
+pub use content::REVENUE;
+pub use forecast::Outlook;
 pub use ratios::{Now, Valuation};
 pub use read::{Heading, MeasureRow, StandardStatement, Summary};
 
 /// Changes with the tables and with every change of the code that gives other numbers for the same files.
 /// `tests/periods.rs` compares it with a hash of the numbers.
-pub const INDEX_VERSION: u32 = 6;
+pub const INDEX_VERSION: u32 = 7;
 const SCHEMA: &str = include_str!("schema.sql");
 /// Files that SQLite keeps next to a database.
 const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];
@@ -87,6 +90,8 @@ pub struct Index {
     store: RwLock<Store>,
     /// Only one company at a time is calculated, because it needs much memory.
     building: Mutex<()>,
+    /// Only one forecast at a time is made, so that two questions do not make the same one twice.
+    forecasting: Mutex<()>,
 }
 
 impl Index {
@@ -114,6 +119,7 @@ impl Index {
             library,
             store: RwLock::new(store),
             building: Mutex::new(()),
+            forecasting: Mutex::new(()),
         })
     }
 

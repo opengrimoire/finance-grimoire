@@ -13,6 +13,7 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `tailwindcss` | MIT | Layout classes over our own tokens. It leaves only CSS in the app. |
 | `@fontsource-variable/source-sans-3` | OFL-1.1 | The font of the interface, included so that the app never asks the network for it. Its digits have equal width. |
 | `@floating-ui/dom` | MIT | Keeps menus and notes inside the window. CSS cannot do it yet in the oldest WebKitGTK that we support. |
+| `d3-scale`, `d3-shape` | ISC | Round numbers for the axes, and the paths of lines and areas. Svelte draws them. `d3-scale` brings the small packages `d3-array`, `d3-interpolate`, `d3-format`, `d3-time` and `d3-time-format` of the same project. |
 | `@lucide/svelte` | ISC | Icons. Only the ones that we import are in the app. |
 | `serde`, `serde_json`, `thiserror` | MIT or Apache-2.0 | Typed data files and errors |
 | `parquet` | Apache-2.0 | Reads the shared numbers. Only its `zstd` part is on, without Arrow. |
@@ -44,7 +45,7 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | Package | License | Reason |
 | --- | --- | --- |
 | `vite`, `@sveltejs/vite-plugin-svelte`, `@tailwindcss/vite`, `@tauri-apps/cli` | MIT, Apache-2.0 | Build tools of the parts above |
-| `typescript`, `svelte-check`, `@types/node` | Apache-2.0, MIT | Type checks |
+| `typescript`, `svelte-check`, `@types/node`, `@types/d3-scale`, `@types/d3-shape` | Apache-2.0, MIT | Type checks |
 | `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals`, `prettier`, `prettier-plugin-svelte` | MIT | Lint and format |
 | `vitest`, `jsdom`, `@playwright/test` (Apache-2.0), `axe-core` (MPL-2.0) | MIT | Tests, screenshots and accessibility checks |
 

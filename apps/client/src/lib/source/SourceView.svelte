@@ -13,8 +13,9 @@
   import { originalAddress } from "./address";
   import About from "./About.svelte";
   import BackButton from "./BackButton.svelte";
+  import ForecastSource from "./ForecastSource.svelte";
   import Formula from "./Formula.svelte";
-  import { labelOf, notesOf, originOf, sentenceOf, withFormula, writtenAs } from "./sentence";
+  import { labelOf, notesOf, originOf, sentenceOf, whenOf, withFormula, writtenAs } from "./sentence";
   import OriginalLink from "./OriginalLink.svelte";
   import Trail from "./Trail.svelte";
   import type { Checked, SourcePanel } from "./panel.svelte";
@@ -190,7 +191,7 @@
           {#if written !== undefined}<span class="text-note text-text-2">{written}</span>{/if}
         </p>
         <p class="flex flex-wrap gap-x-3 text-note text-text-2">
-          <span>{words.format.period(figure?.period ?? checked.period)}</span>
+          <span>{words.format.period(figure ? whenOf(figure) : checked.period)}</span>
           {#if source}<span>
               {t.filed(source.filing.form, words.format.date(source.filing.filed))}
             </span>{/if}
@@ -231,6 +232,8 @@
           <Formula figure={calculation} {label} onenter={enter} />
         {:else if figure.state === "given"}
           <p class="max-w-prose">{t.givenWhy[figure.origin]}</p>
+        {:else if figure.state === "forecast"}
+          <ForecastSource {figure} onenter={enter} />
         {:else if figure.state === "price"}
           <p class="max-w-prose">{originOf(figure.origin, words)}</p>
         {/if}

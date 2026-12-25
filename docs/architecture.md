@@ -97,6 +97,8 @@ The index also has what the market value needs: the prices of the SEC, the share
 
 The index has the numbers as they are known today. For another day, `fg-data` calculates the company from its files with only the filings that were public on that day.
 
+The forecast needs the numbers of every past day, so it takes longer than a table. The app calculates it when the user opens it for the first time, and keeps the answer in the index with the rows of the company. A forecast that the user checks, and the first number that a filing gave for a quarter, are calculated from the files for that one day.
+
 The answers of the commands for a few small companies are in `apps/client/fixtures/answers`. The tests and the screenshots of the interface use them. A Rust test checks that they are current, and `UPDATE_FIXTURES=1 cargo test -p finance-grimoire` records them again after a wanted change.
 
 **Open:** when to merge old batches.

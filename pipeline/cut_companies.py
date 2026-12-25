@@ -5,6 +5,9 @@ and Netflix has no inventories and a share split. The files keep the layout of t
 only with the filings of some years, the facts that the statements can use, and the parts of the pages
 that show them. The result goes to ``apps/client/fixtures/companies``.
 
+The forecast needs many years, so ``apps/client/fixtures/histories`` has the income statements of all filings
+of one company. Its archive of pages is empty, and it has no prices.
+
 The published files must be on this device. Start it with ``uv run --frozen python -I cut_companies.py``
 in this folder, and then record the answers again.
 """
@@ -34,6 +37,7 @@ from fg_pipeline.rows import FACT_SCHEMA, LINE_SCHEMA  # noqa: E402
 from fg_pipeline.store import write_rows  # noqa: E402
 
 TARGET = REPOSITORY / "apps/client/fixtures/companies"
+HISTORIES = REPOSITORY / "apps/client/fixtures/histories"
 MEASURES = REPOSITORY / "data/measures.toml"
 
 FILED = {
@@ -41,6 +45,9 @@ FILED = {
     "nflx": (date(2024, 1, 1), date(2026, 12, 31)),
 }
 """First and last filing date of each company."""
+
+HISTORY = "nflx"
+"""The company with all its income statements."""
 
 CONTENTS_LINKS = 5
 """A part of a page with at least this many links to other parts is a table of contents."""
@@ -133,6 +140,74 @@ def write_pages(source: Path, target: Path, facts: list[dict[str, Any]]) -> None
             small.addfile(header, io.BytesIO(page))
 
 
+def install(
+    target: Path, batch: dict[str, Any], names: dict[str, str], filings: list[dict[str, Any]]
+) -> None:
+    """Write the list of the files of a small company.
+
+    Parameters
+    ----------
+    target : Path
+        Folder with the files.
+    batch : dict
+        The published batch.
+    names : dict of str
+        Name of the file of each kind.
+    filings : list of dict
+        The filings that the files have.
+    """
+    files = []
+    for kind, name in names.items():
+        content = (target / name).read_bytes()
+        files.append(
+            {"kind": kind, "name": name, "size": len(content), "sha256": sha256(content).hexdigest()}
+        )
+        print(f"{name}: {len(content):,} bytes")
+    installed = {
+        "version": INSTALLED_VERSION,
+        "batches": [batch | {"number": BATCH, "files": files, "filings": filings}],
+    }
+    (target / "installed.json").write_text(json.dumps(installed, indent=2) + "\n")
+
+
+def cut_history(published: Path, company: str) -> None:
+    """Write all income statements of one company.
+
+    Every line of a statement stays, because the number of lines decides which filing gives a number.
+
+    Parameters
+    ----------
+    published : Path
+        Folder with the published files.
+    company : str
+        Identifier of the company.
+    """
+    catalog = json.loads((published / "list/catalog.json").read_text())
+    batch = catalog["companies"][company][0]
+    source = published / f"batch-{batch['number']}"
+    files = {file["kind"]: source / file["name"] for file in batch["files"]}
+    lines = [
+        row
+        for row in pq.read_table(files["lines"], schema=LINE_SCHEMA).to_pylist()
+        if row["statement"] == "income"
+    ]
+    shown = {(row["accession"], row["namespace"], row["tag"]) for row in lines}
+    facts = [
+        row
+        for row in pq.read_table(files["facts"], schema=FACT_SCHEMA).to_pylist()
+        if not row["dimensions"] and (row["accession"], row["namespace"], row["tag"]) in shown
+    ]
+    target = HISTORIES / company
+    target.mkdir(parents=True, exist_ok=True)
+    names = {kind: f"{company}-{BATCH}-{kind}.parquet" for kind in ("facts", "lines")}
+    write_rows(target / names["facts"], FACT_SCHEMA, facts)
+    write_rows(target / names["lines"], LINE_SCHEMA, lines)
+    names["pages"] = f"{company}-{BATCH}-pages.tar"
+    with tarfile.open(target / names["pages"], "w", format=tarfile.USTAR_FORMAT):
+        pass
+    install(target, batch, names, batch["filings"])
+
+
 def cut(published: Path, company: str, first: date, last: date) -> None:
     """Write one small company.
 
@@ -187,21 +262,11 @@ def cut(published: Path, company: str, first: date, last: date) -> None:
     write_rows(target / names["facts"], FACT_SCHEMA, facts)
     write_rows(target / names["lines"], LINE_SCHEMA, lines)
     write_pages(newest["pages"], target / names["pages"], facts)
-    files = []
-    for kind, name in names.items():
-        content = (target / name).read_bytes()
-        files.append(
-            {"kind": kind, "name": name, "size": len(content), "sha256": sha256(content).hexdigest()}
-        )
-        print(f"{name}: {len(content):,} bytes")
-    installed = {
-        "version": INSTALLED_VERSION,
-        "batches": [batch | {"number": BATCH, "files": files, "filings": filings}],
-    }
-    (target / "installed.json").write_text(json.dumps(installed, indent=2) + "\n")
+    install(target, batch, names, filings)
     print(f"{company}: {len(filings)} filings, {len(facts)} facts, {len(lines)} lines")
 
 
 if __name__ == "__main__":
     for company, (first, last) in FILED.items():
         cut(load_config().data_dir / "published", company, first, last)
+    cut_history(load_config().data_dir / "published", HISTORY)

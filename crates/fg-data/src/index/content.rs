@@ -4,9 +4,9 @@ use std::io;
 
 use fg_core::calculate::change;
 use fg_core::calendar::Calendar;
-use fg_core::fact::Statement;
+use fg_core::fact::{Fact, Line, Statement};
 use fg_core::figure::Shown;
-use fg_core::market::Market;
+use fg_core::market::{Market, Price};
 use fg_core::ratios::{RATIOS, Statements};
 use fg_core::reported::{ReportedStatement, reported_statements};
 use fg_core::standard::{Column, Periods, Standardized, Standardizer};
@@ -22,7 +22,7 @@ use crate::batch::FileKind;
 use crate::company::{Company, CompanyError};
 use crate::hash::sha256;
 use crate::library::Library;
-use crate::rules::Rules;
+use crate::rules::{Company as ListedCompany, Rules};
 
 /// Level of zstd. A higher one takes much longer and saves little.
 const COMPRESSION: i32 = 3;
@@ -41,8 +41,8 @@ pub fn origin(company: &Company, rules: &Rules) -> String {
     sha256(format!("{INDEX_VERSION} {app} {} {}", rules.hash, files.join(" ")).as_bytes())
 }
 
-/// Measure that the list of companies shows.
-const REVENUE: &str = "revenue";
+/// Measure that the list of companies and the forecast show.
+pub const REVENUE: &str = "revenue";
 
 /// The statements of a company, ready to be stored.
 #[derive(Debug)]
@@ -57,6 +57,55 @@ pub struct Content {
     pub reported: Vec<(Statement, ReportedStatement)>,
     /// Its shares and prices.
     pub market: Market,
+}
+
+/// The files of a company with what the rules say about it.
+pub struct Files<'r> {
+    pub origin: String,
+    rules: &'r Rules,
+    company: &'r ListedCompany,
+    facts: Vec<Fact>,
+    lines: Vec<Line>,
+    prices: Vec<Price>,
+}
+
+impl<'r> Files<'r> {
+    /// Reads the files of a company after a check that they are the installed ones.
+    pub fn read(library: &Library, rules: &'r Rules, id: &str) -> Result<Self, IndexError> {
+        let mut listed = rules.companies.companies.iter();
+        let listed = listed
+            .find(|company| company.id == id)
+            .ok_or_else(|| IndexError::Unlisted(id.to_owned()))?;
+        library.read(id, |company| {
+            for kind in [FileKind::Facts, FileKind::Lines, FileKind::Prices] {
+                if !company.is_right(kind).map_err(CompanyError::File)? {
+                    return Err(IndexError::Damaged(id.to_owned()));
+                }
+            }
+            Ok(Self {
+                origin: origin(company, rules),
+                rules,
+                company: listed,
+                facts: company.facts()?,
+                lines: company.lines()?,
+                prices: company.prices()?,
+            })
+        })?
+    }
+
+    pub fn standardizer(&self) -> Standardizer<'_> {
+        let calendar = Calendar {
+            year_end_month: self.company.fiscal_year_end_month,
+        };
+        Standardizer::new(
+            &self.rules.measures,
+            &self.rules.splits,
+            &self.company.id,
+            calendar,
+            &self.facts,
+            &self.lines,
+        )
+    }
 }
 
 /// The compressed parts of a content.
@@ -78,38 +127,23 @@ impl Content {
         id: &str,
         day: Option<Date>,
     ) -> Result<Self, IndexError> {
-        let known = rules
-            .companies
-            .companies
-            .iter()
-            .find(|company| company.id == id)
-            .ok_or_else(|| IndexError::Unlisted(id.to_owned()))?;
-        let calendar = Calendar {
-            year_end_month: known.fiscal_year_end_month,
-        };
-        let (origin, facts, lines, prices) = library.read(id, |company| {
-            for kind in [FileKind::Facts, FileKind::Lines, FileKind::Prices] {
-                if !company.is_right(kind).map_err(CompanyError::File)? {
-                    return Err(IndexError::Damaged(id.to_owned()));
-                }
-            }
-            Ok((
-                origin(company, rules),
-                company.facts()?,
-                company.lines()?,
-                company.prices()?,
-            ))
-        })??;
-        let Standardized { columns } =
-            Standardizer::new(&rules.measures, &rules.splits, id, calendar, &facts, &lines)
-                .known_at(day);
+        let files = Files::read(library, rules, id)?;
+        let Standardized { columns } = files.standardizer().known_at(day);
+        let Files {
+            origin,
+            company,
+            facts,
+            lines,
+            prices,
+            ..
+        } = files;
         let measures: Vec<String> = rules
             .measures
             .measures
             .iter()
             .map(|measure| measure.id.clone())
             .collect();
-        let market = Market::new(&rules.splits, id, &known.shares, &facts, &prices);
+        let market = Market::new(&rules.splits, id, &company.shares, &facts, &prices);
         let statements = Statements {
             measures: &measures,
             columns: &columns,
@@ -301,7 +335,8 @@ fn rows_of<T>(
         .collect()
 }
 
-fn pack(part: &impl Serialize) -> io::Result<Vec<u8>> {
+/// Compresses a part.
+pub fn pack(part: &impl Serialize) -> io::Result<Vec<u8>> {
     zstd::encode_all(serde_json::to_vec(part)?.as_slice(), COMPRESSION)
 }
 

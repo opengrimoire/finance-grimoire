@@ -1,4 +1,4 @@
-import { causeOf, type Figure, type Period, type Showable } from "$lib/backend";
+import { causeOf, type Figure, type Period, type Quarter, type Showable } from "$lib/backend";
 import type { Texts } from "$lib/texts/en";
 import { type Decimal, isZero, shift, wholeDigits } from "./decimal";
 
@@ -64,6 +64,13 @@ const valueOf = (figure: Showable): { value: Decimal; measure: Measure } | undef
   "value" in figure ? { value: figure.value, measure: measureOf(figure.unit) } : undefined;
 
 const isScaled = (measure: Measure): boolean => measure === "money" || measure === "shares";
+
+/** Returns the power of ten that turns a value into the number that a table shows. */
+export function powerOf(unit: string, scale: number): number {
+  const measure = measureOf(unit);
+  if (measure === "percent") return 2;
+  return isScaled(measure) ? -scale : 0;
+}
 
 /**
  * Returns the power of ten in which a document writes most of its money: 0, 3 or 6. The precision of
@@ -157,10 +164,14 @@ export class Format {
       if (state === "missing") return DASH;
       return state === "meaningless" ? this.#texts.states.meaningless : this.#texts.states.notApplicable;
     }
-    const measure = measureOf(figure.unit);
-    const decimals = style.decimals ?? DECIMALS[measure];
-    if (measure === "percent") return `${this.number(shift(figure.value, 2), decimals)}%`;
-    return this.number(isScaled(measure) ? shift(figure.value, -style.scale) : figure.value, decimals);
+    return this.amount(figure.value, figure.unit, style);
+  }
+
+  /** Writes a value as a table shows it. */
+  amount(value: Decimal, unit: string, style: Style): string {
+    const measure = measureOf(unit);
+    const digits = this.number(shift(value, powerOf(unit, style.scale)), style.decimals ?? DECIMALS[measure]);
+    return measure === "percent" ? `${digits}%` : digits;
   }
 
   /** Writes a figure for a spreadsheet: no groups, and the plain hyphen as the minus sign. */
@@ -242,8 +253,14 @@ export class Format {
     return this.#monthName.format(Date.UTC(2000, month - 1));
   }
 
-  /** Writes a period as "Year to 26 Sep 2026". */
-  period(period: Period): string {
+  /** Names a quarter of a fiscal year, for example "Q3 2026". */
+  quarter({ quarter, year }: Quarter): string {
+    return this.#texts.quarters.name(quarter, year);
+  }
+
+  /** Writes a period as "Year to 26 Sep 2026", or the name of a quarter whose last day is not known. */
+  period(period: Period | Quarter): string {
+    if ("quarter" in period) return this.quarter(period);
     return `${this.#texts.periods[lengthOf(period)]} ${this.date(period.end)}`;
   }
 }

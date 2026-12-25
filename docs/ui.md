@@ -111,6 +111,15 @@ A filing appears in parts, because a whole one would stop the window for seconds
 
 **Known limit:** the page of a filing is isolated from the app. After a click inside it, the keys go to the page until the user clicks outside it.
 
+## Charts
+
+- The parts are in `apps/client/src/lib/chart`. D3 calculates scales and paths, and Svelte draws the SVG.
+- A chart has one unit and one axis, with three to five horizontal lines on round numbers. Lines are 2 px. The axis starts at zero when the smallest value is under half of the largest.
+- A missing number is a gap in the line. The app never joins the two sides.
+- A forecast has a dashed line and hollow dots. Its range has a pattern of thin lines, so it does not depend on color.
+- The pointer shows one note with all series of the closest period, from the largest value. A click checks the number.
+- The chart is one stop of the Tab key. The left and right arrows change the period, up and down change the series, and Enter checks the number. A hidden table has the same numbers for a screen reader.
+
 ## Explaining a term
 
 A term with an explanation has a dotted underline. It opens a small surface that says what it is, how it is calculated, and what can mislead, in one sentence each. It never says that a value is good, bad, cheap or expensive, and never what to do.

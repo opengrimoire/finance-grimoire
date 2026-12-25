@@ -6,6 +6,7 @@ import {
   nullable,
   object,
   oneOf,
+  pair,
   type Schema,
   string,
   text,
@@ -86,6 +87,42 @@ export interface Calculated extends FromStatements {
   readonly inputs: readonly Figure[];
 }
 
+/** A quarter of a fiscal year of the company. */
+const quarter = object({ year: integer, quarter: integer });
+export type Quarter = Infer<typeof quarter>;
+
+/** The methods of the forecast, in the order in which every list has them. */
+export const METHODS = ["last_year", "last_year_with_change", "holt_winters", "theta"] as const;
+export type MethodName = (typeof METHODS)[number];
+
+/** The numbers that a method finds in the quarters. */
+const parameters = array(pair(oneOf("change", "level", "trend", "season", "damping", "slope"), decimal));
+export type Parameters = Infer<typeof parameters>;
+
+/** Where 8 of 10 real numbers should be. */
+const range = object({ low: decimal, high: decimal });
+export type Range = Infer<typeof range>;
+
+/** What a method expects for a quarter. */
+export interface Forecast {
+  readonly state: "forecast";
+  readonly value: string;
+  readonly unit: string;
+  /** About the time of the quarter. Its real end is not known. */
+  readonly period: Period;
+  readonly quarter: Quarter;
+  /** Day of the newest filing that it uses. */
+  readonly day: string;
+  readonly method: MethodName;
+  readonly parameters: Parameters;
+  /** Nothing if there are too few past errors. */
+  readonly range: Range | null;
+  /** Past errors that the range uses. Without a range, all that there are. */
+  readonly errors: number;
+  /** The quarters that the method used. The oldest is first. */
+  readonly inputs: readonly Figure[];
+}
+
 /** A calculation without a result. */
 export interface NoResult {
   readonly state: "no_result";
@@ -147,12 +184,12 @@ const simpleFigure = variant("state", {
 });
 
 /** A number that can be shown, with its source, or the reason why it is missing. */
-export type Figure = Infer<typeof simpleFigure> | Reported | Calculated | NoResult;
+export type Figure = Infer<typeof simpleFigure> | Reported | Calculated | Forecast | NoResult;
 
 /** The inputs have the same type, so the reader is found only when it is needed. */
 const figures: Schema<readonly Figure[]> = (value, path) => array(figure)(value, path);
 
-const nestedFigure: Schema<Reported | Calculated | NoResult> = variant("state", {
+const nestedFigure: Schema<Reported | Calculated | Forecast | NoResult> = variant("state", {
   reported: object({
     state: oneOf("reported"),
     value: decimal,
@@ -174,6 +211,19 @@ const nestedFigure: Schema<Reported | Calculated | NoResult> = variant("state", 
     notes: array(note),
     versions: figures,
   }),
+  forecast: object({
+    state: oneOf("forecast"),
+    value: decimal,
+    unit: string,
+    period,
+    quarter,
+    day: date,
+    method: oneOf(...METHODS),
+    parameters,
+    range: nullable(range),
+    errors: integer,
+    inputs: figures,
+  }),
   no_result: object({
     state: oneOf("no_result"),
     period,
@@ -185,7 +235,7 @@ const nestedFigure: Schema<Reported | Calculated | NoResult> = variant("state", 
 });
 
 /** States of figures that have other figures. */
-const NESTED: ReadonlySet<unknown> = new Set(["reported", "calculated", "no_result"]);
+const NESTED: ReadonlySet<unknown> = new Set(["reported", "calculated", "forecast", "no_result"]);
 
 const figure: Schema<Figure> = (value, path) =>
   isNested(value) ? nestedFigure(value, path) : simpleFigure(value, path);
@@ -199,6 +249,7 @@ const shown = variant("state", {
   reported: object({ state: oneOf("reported"), value: decimal, unit: string, restated: boolean }),
   calculated: object({ state: oneOf("calculated"), value: decimal, unit: string, restated: boolean }),
   given: object({ state: oneOf("given"), value: decimal, unit: string }),
+  forecast: object({ state: oneOf("forecast"), value: decimal, unit: string }),
   missing: object(missing),
   meaningless: object(meaningless),
   not_applicable: object(notApplicable),
@@ -264,6 +315,54 @@ const valuation = object({
       cells: array(shown),
     }),
   ),
+});
+
+const ready = object({
+  state: oneOf("ready"),
+  /** Day of the newest filing that the forecast uses. */
+  day: date,
+  unit: string,
+  /** The method that missed by the least so far. */
+  method: oneOf(...METHODS),
+  parameters,
+  /** The quarters that the method used. The oldest is first. */
+  quarters: array(pair(quarter, decimal)),
+  /** The next quarters. */
+  ahead: array(object({ quarter, value: decimal, range: nullable(range), errors: integer })),
+  /** Average error of each method in the tests, as a part of the real number. */
+  scores: array(object({ method: oneOf(...METHODS), error: nullable(decimal) })),
+  /** Average error of the whole process, with the choice of the method. */
+  error: nullable(decimal),
+  /** Every forecast of the past whose real number is known. */
+  tests: array(
+    object({
+      day: date,
+      quarter,
+      /** Quarters ahead, from 1. */
+      step: integer,
+      method: oneOf(...METHODS),
+      forecast: decimal,
+      /** The number as it first became public. */
+      actual: decimal,
+      published: date,
+      error: decimal,
+      /** The same error for each method, in the order of `METHODS`. */
+      errors: array(decimal),
+      range: nullable(range),
+      known_errors: integer,
+    }),
+  ),
+});
+
+/** The forecast of the revenue, or why there is none. */
+const outlook = variant("state", {
+  ready,
+  none: object({
+    state: oneOf("none"),
+    reason: oneOf("too_few_quarters"),
+    found: integer,
+    needed: integer,
+  }),
 });
 
 /** Leads from a number in a table to its source. */
@@ -423,6 +522,9 @@ export const ANSWERS = {
   figure: nullable(figure),
   figure_now: nullable(figure),
   worth,
+  forecast: outlook,
+  forecast_figure: nullable(figure),
+  revenue_on: nullable(figure),
   preferences,
   about,
 };
@@ -439,6 +541,9 @@ export type Heading = Infer<typeof heading>;
 export type Summary = Infer<typeof summary>;
 export type Worth = Infer<typeof worth>;
 export type Valuation = Infer<typeof valuation>;
+export type Outlook = Infer<typeof outlook>;
+export type ReadyOutlook = Infer<typeof ready>;
+export type PastForecast = ReadyOutlook["tests"][number];
 export type ReportedStatement = Infer<typeof reportedStatement>;
 export type Section = Infer<typeof section>;
 export type Filing = Infer<typeof filing>;

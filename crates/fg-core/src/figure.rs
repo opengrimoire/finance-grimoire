@@ -1,9 +1,11 @@
 //! A value that the interface can show. It always says where it comes from, or why it is missing.
 
+use jiff::civil::Date;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::fact::{Fact, FilingKey, Place};
+use crate::forecast::{Method, Parameter, Quarter, Range};
 use crate::market::PriceOrigin;
 use crate::period::Period;
 
@@ -211,6 +213,29 @@ pub enum Figure {
         /// Where it comes from.
         origin: PriceOrigin,
     },
+    /// What a method expects for a quarter. The quarter is not over yet, or it was not on the day of the forecast.
+    Forecast {
+        /// The forecast.
+        value: Decimal,
+        /// Currency.
+        unit: String,
+        /// About the time of the quarter: one year after the same quarter of the year before.
+        period: Period,
+        /// The quarter.
+        quarter: Quarter,
+        /// Day of the newest filing that it uses.
+        day: Date,
+        /// The method.
+        method: Method,
+        /// The numbers that the method found.
+        parameters: Vec<(Parameter, Decimal)>,
+        /// Where 8 of 10 real numbers should be, if there are enough past errors.
+        range: Option<Range>,
+        /// Past errors that the range uses. Without a range, all that there are.
+        errors: usize,
+        /// The quarters that the method used, from the oldest to the newest.
+        inputs: Vec<Self>,
+    },
     /// A named number, or a calculation, without a result. It keeps the inputs, because they show the cause.
     NoResult {
         /// Time that the number would cover.
@@ -255,7 +280,8 @@ impl Figure {
             Self::Reported { value, unit, .. }
             | Self::Calculated { value, unit, .. }
             | Self::Given { value, unit, .. }
-            | Self::Price { value, unit, .. } => Some((*value, unit)),
+            | Self::Price { value, unit, .. }
+            | Self::Forecast { value, unit, .. } => Some((*value, unit)),
             Self::NoResult { .. }
             | Self::Meaningless { .. }
             | Self::NotApplicable { .. }
@@ -271,6 +297,7 @@ impl Figure {
             | Self::Calculated { period, .. }
             | Self::Given { period, .. }
             | Self::Price { period, .. }
+            | Self::Forecast { period, .. }
             | Self::NoResult { period, .. }
             | Self::Meaningless { period, .. }
             | Self::NotApplicable { period, .. }
@@ -383,6 +410,13 @@ pub enum Shown {
         /// For example `ratio`.
         unit: String,
     },
+    /// What a method expects for a quarter.
+    Forecast {
+        /// The forecast.
+        value: Decimal,
+        /// Currency.
+        unit: String,
+    },
     /// The result has no meaning.
     Meaningless {
         /// Why it has no meaning.
@@ -427,6 +461,10 @@ impl From<&Figure> for Shown {
                 value: *value,
                 unit: unit.clone(),
             },
+            Figure::Forecast { value, unit, .. } => Self::Forecast {
+                value: *value,
+                unit: unit.clone(),
+            },
             Figure::NoResult { cause, .. } => match *cause {
                 Cause::Meaningless { reason } => Self::Meaningless { reason },
                 Cause::NotApplicable { reason } => Self::NotApplicable { reason },
@@ -444,7 +482,9 @@ mod tests {
     use rust_decimal::Decimal;
     use serde_json::json;
 
+    use super::Shown;
     use super::{Cause, Figure, Formula, Given, Meaningless, Missing, NotApplicable, Note};
+    use crate::forecast::{Method, Parameter, Quarter, Range};
     use crate::market::PriceOrigin;
     use crate::period::Period;
 
@@ -625,5 +665,61 @@ mod tests {
                 ],
             })
         );
+    }
+
+    /// The test of the interface has the same example.
+    #[test]
+    fn a_forecast_has_the_shape_of_the_interface() {
+        let period = Period {
+            end: "2027-12-27".parse().expect("a date"),
+            start: Some("2027-09-28".parse().expect("a date")),
+        };
+        let mut shown = Figure::Forecast {
+            value: Decimal::from(1250),
+            unit: "USD".to_owned(),
+            period,
+            quarter: Quarter {
+                year: 2028,
+                quarter: 1,
+            },
+            day: "2026-10-30".parse().expect("a date"),
+            method: Method::HoltWinters,
+            parameters: vec![
+                (Parameter::Level, Decimal::new(25, 2)),
+                (Parameter::Damping, Decimal::new(98, 2)),
+            ],
+            range: Some(Range {
+                low: Decimal::from(1000),
+                high: Decimal::from(1500),
+            }),
+            errors: 14,
+            inputs: vec![Figure::Missing {
+                period,
+                reason: Missing::NotReported,
+            }],
+        };
+        let mut expected = json!({
+            "state": "forecast",
+            "value": "1250",
+            "unit": "USD",
+            "period": period,
+            "quarter": { "year": 2028, "quarter": 1 },
+            "day": "2026-10-30",
+            "method": "holt_winters",
+            "parameters": [["level", "0.25"], ["damping", "0.98"]],
+            "range": { "low": "1000", "high": "1500" },
+            "errors": 14,
+            "inputs": [{ "state": "missing", "period": period, "reason": "not_reported" }],
+        });
+        assert_eq!(
+            serde_json::to_value(Shown::from(&shown)).expect("valid JSON"),
+            json!({ "state": "forecast", "value": "1250", "unit": "USD" })
+        );
+        assert_eq!(serde_json::to_value(&shown).expect("valid JSON"), expected);
+        if let Figure::Forecast { range, .. } = &mut shown {
+            *range = None;
+        }
+        expected["range"] = serde_json::Value::Null;
+        assert_eq!(serde_json::to_value(&shown).expect("valid JSON"), expected);
     }
 }

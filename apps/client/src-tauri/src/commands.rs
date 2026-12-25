@@ -5,12 +5,13 @@ use std::sync::Arc;
 
 use fg_core::fact::Statement;
 use fg_core::figure::Figure;
+use fg_core::forecast::Quarter;
 use fg_core::market::{Market, Worth};
 use fg_core::ratios::Ratio;
 use fg_core::reported::ReportedStatement;
 use fg_core::standard::{Periods, Span};
 use fg_data::company::{CompanyError, Filing};
-use fg_data::index::{Index, IndexError, StandardStatement, Summary, Valuation};
+use fg_data::index::{Index, IndexError, Outlook, StandardStatement, Summary, Valuation};
 use fg_data::library::Library;
 use fg_data::sections::Section;
 use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
@@ -359,6 +360,47 @@ pub async fn figure_now(
     answered(&downloads, answer).await
 }
 
+/// Returns the forecast of the revenue, or why there is none.
+#[tauri::command]
+pub async fn forecast(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    company: String,
+) -> Result<Outlook, CommandError> {
+    let answer = index.forecast(&downloads.rules(), &company).await;
+    answered(&downloads, answer).await
+}
+
+/// Returns a forecast that was made on a day, with everything that explains it.
+#[tauri::command]
+pub async fn forecast_figure(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    company: String,
+    quarter: Quarter,
+    day: Date,
+) -> Result<Option<Figure>, CommandError> {
+    let answer = index
+        .forecast_figure(&downloads.rules(), &company, quarter, day)
+        .await;
+    answered(&downloads, answer).await
+}
+
+/// Returns the revenue of a quarter as it was known on a day.
+#[tauri::command]
+pub async fn revenue_on(
+    index: State<'_, Arc<Index>>,
+    downloads: State<'_, Downloads>,
+    company: String,
+    quarter: Quarter,
+    day: Date,
+) -> Result<Option<Figure>, CommandError> {
+    let answer = index
+        .revenue_on(&downloads.rules(), &company, quarter, day)
+        .await;
+    answered(&downloads, answer).await
+}
+
 /// Returns what a company is worth now, with the newest prices of the SEC or the ones that the user typed.
 #[tauri::command]
 pub async fn worth(
@@ -568,11 +610,13 @@ mod tests {
 
     use fg_core::calendar::Calendar;
     use fg_core::fact::{Fact, Line, PlaceKind};
+    use fg_core::forecast::{self, newest_quarters};
     use fg_core::market::{Market, Quote};
     use fg_core::ratios::{RATIOS, Statements, Table};
     use fg_core::reported::reported_statements;
     use fg_core::standard::{Column, Standardizer};
     use fg_data::company::Company;
+    use fg_data::index::REVENUE;
     use fg_data::rules::Rules;
     use fg_updates::downloads::{CompanyProfile, Step};
     use fg_updates::updates::ListSummary;
@@ -792,15 +836,107 @@ mod tests {
     }
 
     fn columns(library: &Library, rules: &Rules, company: &str) -> Vec<Column> {
-        let known = CompanyProfile::find(rules, company).expect("a known company");
         let (facts, lines) = rows(library, company);
+        standardizer(rules, company, &facts, &lines)
+            .known_at(None)
+            .columns
+    }
+
+    fn standardizer<'a>(
+        rules: &'a Rules,
+        company: &str,
+        facts: &'a [Fact],
+        lines: &'a [Line],
+    ) -> Standardizer<'a> {
+        let known = CompanyProfile::find(rules, company).expect("a known company");
         let calendar = Calendar {
             year_end_month: known.fiscal_year_end_month,
         };
-        let measures = &rules.measures;
-        Standardizer::new(measures, &rules.splits, company, calendar, &facts, &lines)
-            .known_at(None)
-            .columns
+        Standardizer::new(
+            &rules.measures,
+            &rules.splits,
+            company,
+            calendar,
+            facts,
+            lines,
+        )
+    }
+
+    /// The forecast of a company, with the figures of its quarters by the day of the question.
+    #[derive(Serialize)]
+    struct Outlooks {
+        outlook: Outlook,
+        /// The revenue of the quarters as it is known now.
+        history: BTreeMap<String, Figure>,
+        forecasts: BTreeMap<Date, BTreeMap<String, Figure>>,
+        revenue: BTreeMap<Date, BTreeMap<String, Figure>>,
+    }
+
+    /// Every forecast of a company with its explanation. The figures come from the files, as in [`numbers`].
+    fn outlooks(library: &Library, rules: &Rules, company: &str) -> Outlooks {
+        let (facts, lines) = rows(library, company);
+        let standardizer = standardizer(rules, company, &facts, &lines);
+        let revenue = rules.measures.position(REVENUE).expect("a measure");
+        let mut found = Outlooks {
+            outlook: match forecast::forecast(&forecast::known(&standardizer, revenue)) {
+                Ok(made) => Outlook::Ready(made),
+                Err(reason) => Outlook::None(reason),
+            },
+            history: BTreeMap::new(),
+            forecasts: BTreeMap::new(),
+            revenue: BTreeMap::new(),
+        };
+        let Outlook::Ready(made) = &found.outlook else {
+            return found;
+        };
+        let known_at = |day| standardizer.known_at(day);
+        let name = |quarter: Quarter| format!("{}-{}", quarter.year, quarter.quarter);
+        for (quarter, figure) in newest_quarters(&known_at(None), revenue) {
+            found.history.insert(name(quarter), figure.clone());
+        }
+        let mut days: Vec<Date> = made
+            .tests
+            .iter()
+            .flat_map(|test| [test.day, test.published])
+            .chain([made.day])
+            .collect();
+        days.sort_unstable();
+        days.dedup();
+        for day in days {
+            let known = known_at(Some(day));
+            let quarters = newest_quarters(&known, revenue);
+            let of_day = made.tests.iter().filter(|test| test.day == day);
+            let tests = of_day.map(|test| (test.quarter, test.figure(&made.unit, &quarters)));
+            let ahead = made.ahead.iter().filter(|_| day == made.day);
+            let ahead = ahead.map(|one| (one.quarter, made.figure(one.quarter, &quarters)));
+            for (quarter, figure) in tests.chain(ahead) {
+                let figures = found.forecasts.entry(day).or_default();
+                figures.insert(name(quarter), figure.expect("a figure"));
+            }
+            for test in made.tests.iter().filter(|test| test.published == day) {
+                let mut quarters = quarters.iter();
+                let real = quarters.find(|(quarter, _)| *quarter == test.quarter);
+                let figure = real.expect("the real number").1.clone();
+                let figures = found.revenue.entry(day).or_default();
+                figures.insert(name(test.quarter), figure);
+            }
+        }
+        found
+    }
+
+    /// Netflix is here with all its income statements, because a forecast needs many years. The others have
+    /// too few quarters.
+    #[test]
+    fn the_recorded_forecasts_are_current() {
+        let rules = Rules::built_in().expect("valid rules");
+        let histories = Library::new(fixtures().join("histories"));
+        for company in library().companies().expect("companies") {
+            let long = histories.companies().expect("companies").contains(&company);
+            let library = if long { histories.clone() } else { library() };
+            let answer = outlooks(&library, &rules, &company);
+            assert_eq!(matches!(answer.outlook, Outlook::Ready(_)), long);
+            check_large(&format!("{company}/forecast"), &answer);
+        }
     }
 
     fn with_statements<T>(

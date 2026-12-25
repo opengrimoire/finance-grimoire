@@ -1,5 +1,5 @@
 import { tick } from "svelte";
-import type { Figure, Period, Place, Showable } from "$lib/backend";
+import type { Figure, Period, Place, Quarter, Showable } from "$lib/backend";
 import type { Cell } from "$lib/table/table";
 
 /** Pause before the panel follows the arrow keys, in milliseconds. */
@@ -12,7 +12,7 @@ export interface Checked {
   readonly table: string;
   readonly cell: Cell;
   readonly label: string;
-  readonly period: Period;
+  readonly period: Period | Quarter;
   /** The number as the table shows it. */
   readonly shown: Showable;
   /** The number with its source, or the way to get it. */

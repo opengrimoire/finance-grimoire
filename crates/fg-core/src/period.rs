@@ -50,6 +50,16 @@ impl Period {
         Some((self.end - self.start?).get_days())
     }
 
+    /// Returns about the same time one year later. Fiscal years can end a few days earlier or later.
+    #[must_use]
+    pub fn a_year_later(self) -> Self {
+        let later = |day: Date| day.saturating_add(1.year());
+        Self {
+            end: later(self.end),
+            start: self.start.map(later),
+        }
+    }
+
     /// Returns the moment of the end.
     #[must_use]
     pub fn closing(self) -> Self {

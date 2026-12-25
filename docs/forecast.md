@@ -39,6 +39,10 @@ Older errors stay out because of 2020. The median error of the 20 companies was 
 
 A range needs at least 12 errors in each group. With fewer, the app shows the past errors and no range.
 
+## In the app
+
+The chart starts with the newest five years, because the next quarters are hard to read beside twelve years. All known quarters are one click away. The text below the chart says which method the forecast uses, the error of the whole process beside "same as last year", and whether the choice of a method made it worse. A click on a forecast shows how its method works, what it found and the numbers that it used. Each of them leads to its filing. The table of the past forecasts has every test.
+
 ## Checks
 
 - `statsmodels` gives the expected results for five companies. With the same weights, our forecasts are equal. With our own search, the squared error may be at most 1% larger. `pipeline/forecast_references.py` makes the file with these results.
