@@ -9,14 +9,18 @@ it("the labels have their usual width when all columns fit", () => {
 it("otherwise only whole columns are visible", () => {
   for (const room of [432, 640, 777, 1001, 1440]) {
     const width = labelWidthFor(room, 93, 40, 16);
-    expect(width).toBeGreaterThanOrEqual(160);
+    expect(width).toBeGreaterThanOrEqual(128);
     expect(width).toBeLessThanOrEqual(320 + 93);
     expect((room - width) % 93).toBe(0);
   }
 });
 
 it("the labels stay readable without room for one column", () => {
-  expect(labelWidthFor(200, 93, 3, 16)).toBe(160);
+  expect(labelWidthFor(200, 93, 3, 16)).toBe(128);
+});
+
+it("with text at 200%, one whole number stays beside the labels", () => {
+  expect(labelWidthFor(467, 150, 40, 32)).toBe(317);
 });
 
 it("beside the source panel, the labels take the space of one period more", () => {

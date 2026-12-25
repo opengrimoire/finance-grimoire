@@ -3,7 +3,7 @@ const USUAL = 20;
 const MOST_SHARE = 0.45;
 /** Width in which most labels need at most two lines, and the smallest width of the labels, in `rem`. */
 const READABLE = 14;
-const LEAST = 10;
+const LEAST = 8;
 
 /**
  * Returns the width of the labels of a table, in pixels. When not all columns fit, the width is near the

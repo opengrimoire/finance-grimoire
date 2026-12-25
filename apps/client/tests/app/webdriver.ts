@@ -48,6 +48,11 @@ export async function until<T>(what: string, check: () => Promise<T | null | fal
   throw new Error(`Never seen: ${what}`, { cause: last });
 }
 
+/** Scrolls as a person does, until an element is well inside its area. */
+function showWhole(element: Element): void {
+  element.scrollIntoView({ block: "center", inline: "center" });
+}
+
 /** One open app. */
 export class Session {
   readonly #address: string;
@@ -88,6 +93,8 @@ export class Session {
 
   /** Clicks with the pointer in the middle of an element. */
   async click(element: Reference): Promise<void> {
+    // The driver stops when the element touches the edge, where a scroll bar can cover it.
+    await this.run(showWhole, element);
     await this.#send("POST", `/element/${element[ELEMENT]}/click`, {});
   }
 

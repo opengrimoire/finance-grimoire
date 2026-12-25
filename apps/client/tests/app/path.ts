@@ -104,11 +104,11 @@ export const ONLINE: readonly Step[] = [
     run: async (place: Place): Promise<void> => {
       const { hand } = place;
       await hand.use({ role: "tab", name: "Ratios" });
-      await hand.use({ role: "gridcell", name: "−5\\.2%.*", row: "Gross margin" });
+      await hand.use({ role: "gridcell", name: "−20\\.7%.*", row: "Net margin" });
       await hand.see({ role: "list", name: "How it is calculated" });
       await place.picture("calculated");
       // One input of the formula leads to the filing.
-      await hand.use({ role: "button", name: "Revenue.*15,956,000,000.*" });
+      await hand.use({ role: "button", name: ".*[Rr]evenues.*15,956,000,000.*" });
       await readFiling(hand, BOEING.revenue);
       await hand.session.press("Escape");
     },
@@ -129,7 +129,9 @@ export const ONLINE: readonly Step[] = [
     run: async ({ hand, exports }: Place): Promise<void> => {
       await hand.use({ role: "button", name: "Export" });
       await hand.use({ role: "menuitem", name: "This table as CSV" });
-      const file = await until("an exported file", async () => (await readdir(exports))[0]);
+      const file = await until("an exported file", async () =>
+        (await readdir(exports)).find((name) => name.endsWith(".csv")),
+      );
       await read(hand, /^Exported: .*$/mu);
       const lines = (await readFile(path.join(exports, file), "utf8")).split(/\r?\n/u);
       const revenue = lines.find((line) => line.includes("Revenue"));

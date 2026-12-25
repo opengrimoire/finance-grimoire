@@ -452,20 +452,23 @@
     </div>
     {#if before}
       <div
-        class="pointer-events-none absolute inset-y-0 z-10 w-2 bg-linear-to-r from-surface to-transparent"
+        class="pointer-events-none absolute top-0 z-10 w-2 bg-linear-to-r from-surface to-transparent"
         style:left="{labelWidth}px"
+        style:bottom="{bars.bottom}px"
       ></div>
     {/if}
     {#if after}
       <div
-        class="pointer-events-none absolute inset-y-0 z-10 w-2 bg-linear-to-l from-surface to-transparent"
+        class="pointer-events-none absolute top-0 z-10 w-2 bg-linear-to-l from-surface to-transparent"
         style:right="{bars.right}px"
+        style:bottom="{bars.bottom}px"
       ></div>
     {/if}
     {#if below}
       <div
         bind:this={fade}
-        class="pointer-events-none absolute inset-x-0 z-50 h-6 bg-linear-to-t from-surface to-transparent"
+        class="pointer-events-none absolute left-0 z-50 h-6 bg-linear-to-t from-surface to-transparent"
+        style:right="{bars.right}px"
         style:bottom="{bars.bottom}px"
       ></div>
     {/if}

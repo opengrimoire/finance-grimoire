@@ -58,6 +58,10 @@
 
 /* A word with an explanation. */
 @utility term {
-  text-decoration: underline dotted 1px var(--color-rule-strong);
+  /* WebKitGTK does not know the short form with a style and a color. */
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--color-rule-strong);
+  text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
