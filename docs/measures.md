@@ -90,4 +90,13 @@ A change needs a positive amount one year before, so a loss in that year gives n
 - **Last column.** It uses the newest price, or the price that the user typed, with the newest 12 months. Only this column changes when the user types a price.
 - **Splits.** The price and the number of shares are always on the same side of a split. [data-sources.md](data-sources.md) explains the prices.
 - **Whole company.** The ratios use totals and not amounts per share. A price to earnings ratio with diluted earnings per share is a little higher.
-- **Dividends.** The yield uses the dividends that the company paid in the 12 months, from its cash flow statement. If the filings have no line of dividends, the yield is missing and not zero, except for companies that say that they pay none.
+- **Dividends.** The yield uses the dividends that the company paid in the 12 months, from its cash flow statement. If no quarter of the 12 months has a line of dividends, the yield is missing and not zero, except for companies that say that they pay none. If at least one quarter has the line, the quarters without it count as none, and the source panel names them. For example, Boeing has no yield for 2024, and the 12 months until the first quarter of 2025 have a yield of zero for the common shares.
+- **Small divisors.** A small positive amount gives a very large ratio. Boeing had common equity of only 237 million dollars in the first quarter of 2026, so its price to book was 769. The number is correct, but it says more about the small divisor than about the price.
+- **Versions.** A past column divides the price of that day by the newest version of each reported number.
+
+## Differences between companies
+
+Companies do not put the same costs in the same line, so some ratios are not directly comparable. The source panel shows the lines that each number uses.
+
+- **Disney:** depreciation has its own line and is not part of the cost of revenue. This makes the gross margin higher, and it changes the days of inventory and of payables.
+- **Alphabet:** since 2023 the cash flow statement has the depreciation of property and equipment, but no line for the amortization of intangible assets. EBITDA and the ratios that use it are a little lower than with both lines.

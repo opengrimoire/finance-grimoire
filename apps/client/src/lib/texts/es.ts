@@ -274,7 +274,8 @@ export const es: Texts = {
     noPeriods: "Los reportes de este dispositivo no tienen estos periodos para esta empresa.",
     ratioPeriods:
       "Los días, la rotación, los rendimientos, el apalancamiento y las razones con EBITDA o intereses usan los 12 meses que terminan con el trimestre",
-    pricedPeriods: "La utilidad, los flujos y los dividendos corresponden a 12 meses",
+    pricedPeriods:
+      "La utilidad, los flujos y los dividendos corresponden a 12 meses, y los periodos pasados usan la versión más reciente de cada número",
   },
   valuation: {
     closing: (day) => `Precio de cierre del ${day}, de la SEC`,

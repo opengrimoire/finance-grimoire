@@ -288,7 +288,8 @@ export const en = {
     ratioPeriods:
       "Days, turnover, returns, leverage, and the ratios with EBITDA or interest use the 12 months that end with the quarter",
     /** Above the ratios with a price. */
-    pricedPeriods: "Income, cash flow and dividends cover 12 months",
+    pricedPeriods:
+      "Income, cash flow and dividends cover 12 months, and past periods use the newest version of each number",
   },
   valuation: {
     /** Under the price, with its day. */
