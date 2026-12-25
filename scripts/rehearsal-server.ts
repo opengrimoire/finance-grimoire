@@ -15,6 +15,9 @@ const HOST = "127.0.0.1";
 /** The same paths as in `crates/fg-updates/src/source.rs`. */
 const PAGE = "/page/";
 const RELEASES = "/releases/download/";
+/** Another name of this device, so a download changes the host as it does at GitHub. */
+const STORAGE_HOST = "localhost";
+const STORAGE = "/storage/";
 /** One folder and one file, such as `batch-1/aapl-1-facts.parquet`. A name never starts with a dot. */
 const FILE = /^[\w-][\w.-]*\/[\w-][\w.-]*$/u;
 const RANGE = /^bytes=(\d+)-$/u;
@@ -81,9 +84,8 @@ async function listen(listener: RequestListener, port: number): Promise<Server> 
   return server;
 }
 
-function addressOf(server: Server): string {
-  const { port } = server.address() as AddressInfo;
-  return `http://${HOST}:${String(port)}`;
+function portOf(server: Server): number {
+  return (server.address() as AddressInfo).port;
 }
 
 async function close(server: Server): Promise<void> {
@@ -99,32 +101,22 @@ async function close(server: Server): Promise<void> {
 /**
  * Serves the data with the paths of GitHub Pages and GitHub Releases.
  *
- * GitHub answers the download of a release with a temporary address at another host. So a second server has
- * the data files, and the first one only leads to it.
+ * GitHub answers the download of a release with a temporary address at another host. Here, the other host is
+ * another name of this device, so one port is enough, also for a tunnel from another computer.
  */
 export async function serve(folders: Folders, port: number): Promise<Rehearsal> {
-  const storage = await listen((request, response) => {
-    const { pathname } = new URL(request.url ?? "/", `http://${HOST}`);
-    void send(request, response, folders.published, pathname.slice(1));
-  }, 0);
-  const front = await listen((request, response) => {
+  const server = await listen((request, response) => {
     const { pathname } = new URL(request.url ?? "/", `http://${HOST}`);
     if (pathname.startsWith(PAGE)) {
       void send(request, response, folders.page, pathname.slice(PAGE.length));
+    } else if (pathname.startsWith(STORAGE)) {
+      void send(request, response, folders.published, pathname.slice(STORAGE.length));
     } else if (pathname.startsWith(RELEASES)) {
-      const target = `${addressOf(storage)}/${pathname.slice(RELEASES.length)}?temporary=key`;
-      response.writeHead(302, { location: target, "content-length": 0 }).end();
+      const target = `http://${STORAGE_HOST}:${String(portOf(server))}${STORAGE}${pathname.slice(RELEASES.length)}`;
+      response.writeHead(302, { location: `${target}?temporary=key`, "content-length": 0 }).end();
     } else {
       refuse(response, 404);
     }
-  }, port).catch(async (error: unknown) => {
-    await close(storage);
-    throw error;
-  });
-  return {
-    address: `${addressOf(front)}/`,
-    close: async () => {
-      await Promise.all([close(front), close(storage)]);
-    },
-  };
+  }, port);
+  return { address: `http://${HOST}:${String(portOf(server))}/`, close: () => close(server) };
 }
