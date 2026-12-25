@@ -86,6 +86,7 @@ Good data does not replace judgment. The app helps users build and test their ow
 | [docs/data-pipeline.md](docs/data-pipeline.md) | How a maintainer builds, checks and renews the shared data |
 | [docs/publishing.md](docs/publishing.md) | How the maintainer makes the keys, signs and uploads the data, and undoes a mistake |
 | [docs/measures.md](docs/measures.md) | How the app calculates each measure and ratio, and the source of each definition |
+| [docs/forecast.md](docs/forecast.md) | The methods of the forecast, their test in the past and the range |
 | [docs/ui.md](docs/ui.md) | Interface rules |
 | [docs/decisions/dependencies.md](docs/decisions/dependencies.md) | Why each dependency is here |
 

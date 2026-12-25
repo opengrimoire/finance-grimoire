@@ -1338,6 +1338,7 @@ name = "fg-core"
 version = "0.1.0"
 dependencies = [
  "jiff 1.1.1",
+ "libm",
  "rust_decimal",
  "serde",
  "serde_json",

@@ -7,7 +7,13 @@ license = "AGPL-3.0-only"
 dependencies = ["arelle-release>=2.49", "lxml>=6.2", "pyarrow>=24"]
 
 [dependency-groups]
-dev = ["lxml-stubs", "mypy", "pytest", "ruff"]
+dev = [
+    "lxml-stubs",
+    "mypy",
+    "pytest",
+    "ruff",
+    "statsmodels>=0.15.0",
+]
 
 [tool.uv]
 package = false
@@ -27,11 +33,11 @@ addopts = "-m 'not real'"
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "cut_fixtures.py"]
+files = ["src", "tests", "cut_fixtures.py", "forecast_references.py"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["arelle.*", "pyarrow.*"]
+module = ["arelle.*", "pyarrow.*", "statsmodels.*"]
 ignore_missing_imports = true
 
 [tool.ruff]

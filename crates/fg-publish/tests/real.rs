@@ -12,6 +12,7 @@ use std::{env, fs};
 use fg_core::calendar::Calendar;
 use fg_core::fact::{PlaceKind, Statement};
 use fg_core::figure::{Figure, Formula, Shown};
+use fg_core::forecast::{Forecast, Known, Method, forecast, known};
 use fg_core::ratios::{RATIOS, Statements};
 use fg_core::reported::reported_statements;
 use fg_core::standard::{Periods, Span, Standardized, Standardizer};
@@ -65,6 +66,16 @@ impl Device {
     }
 
     fn calculate(&self, id: &str) -> Standardized {
+        self.standardize(id, None, |standardizer| standardizer.known_at(None))
+    }
+
+    /// Asks the numbers of a company. With a day, the filings after it do not exist.
+    fn standardize<T>(
+        &self,
+        id: &str,
+        until: Option<Date>,
+        ask: impl FnOnce(&Standardizer<'_>) -> T,
+    ) -> T {
         let company = self
             .rules
             .companies
@@ -76,15 +87,19 @@ impl Device {
         };
         let read = |company: &Company| (company.facts(), company.lines());
         let (facts, lines) = self.library.read(id, read).expect("a company");
-        Standardizer::new(
+        let (mut facts, mut lines) = (facts.expect("facts"), lines.expect("lines"));
+        if let Some(until) = until {
+            facts.retain(|fact| fact.filing.filed <= until);
+            lines.retain(|line| line.filing.filed <= until);
+        }
+        ask(&Standardizer::new(
             &self.rules.measures,
             &self.rules.splits,
             id,
             calendar,
-            &facts.expect("facts"),
-            &lines.expect("lines"),
-        )
-        .known_at(None)
+            &facts,
+            &lines,
+        ))
     }
 }
 
@@ -649,4 +664,89 @@ async fn every_ratio_of_every_company_has_its_calculation_or_a_reason() {
         println!("{ratio}: {states:?}");
     }
     index.close().await;
+}
+
+/// The measure that the app forecasts.
+const FORECAST: &str = "revenue";
+/// Days of the past from which a forecast must be the same with and without the later filings.
+const PAST_DAYS: [Date; 3] = [date(2020, 6, 30), date(2022, 12, 31), date(2025, 6, 30)];
+/// Part of the real numbers that all ranges together should hold, in percent. The ranges aim at 80.
+const HELD: (usize, usize) = (65, 95);
+/// A method that is worse than "same as last year" in more companies is not worth its place.
+const WORSE_COMPANIES: usize = 15;
+
+impl Device {
+    fn known(&self, id: &str, until: Option<Date>) -> Vec<Known> {
+        let measure = self.rules.measures.position(FORECAST).expect("a measure");
+        self.standardize(id, until, |standardizer| known(standardizer, measure))
+    }
+}
+
+fn percent(part: Option<Decimal>) -> String {
+    part.map_or_else(
+        || "none".to_owned(),
+        |part| format!("{:.2}", part * Decimal::ONE_HUNDRED),
+    )
+}
+
+/// Counts the real numbers that had a range before, and the ones inside.
+fn held(made: &Forecast) -> (usize, usize) {
+    let with_range = made
+        .tests
+        .iter()
+        .filter_map(|test| test.range.map(|range| range.holds(test.actual)));
+    let all: Vec<bool> = with_range.collect();
+    (all.iter().filter(|inside| **inside).count(), all.len())
+}
+
+#[test]
+#[ignore = "needs the published files"]
+fn every_forecast_uses_only_what_was_public_and_its_range_holds() {
+    let device = Device::new("forecast");
+    let (mut inside, mut all) = (0, 0);
+    let mut worse = [0; Method::ALL.len()];
+    println!("company | method | error | last year | tests | days | held");
+    for id in device.library.companies().expect("companies") {
+        let states = device.known(&id, None);
+        let made = forecast(&states).expect("a forecast");
+        assert_eq!(forecast(&states).as_ref(), Ok(&made), "{id}");
+
+        let last_year = made.scores[0].error;
+        for (count, score) in worse.iter_mut().zip(&made.scores) {
+            *count += usize::from(score.error > last_year);
+        }
+        let (held, ranges) = held(&made);
+        inside += held;
+        all += ranges;
+        println!(
+            "{id} | {:?} | {} | {} | {} | {} | {held} of {ranges}",
+            made.method,
+            percent(made.error),
+            percent(last_year),
+            made.tests.len(),
+            made.days(),
+        );
+
+        for day in PAST_DAYS {
+            let then: Vec<Known> = device.known(&id, Some(day));
+            let same = states.iter().filter(|state| state.day <= day);
+            assert!(same.eq(&then), "{id} knew something on {day}");
+            let Ok(before) = forecast(&then) else {
+                continue;
+            };
+            // Tests whose real number was public on that day.
+            let done = made.tests.iter().filter(|test| {
+                before
+                    .tests
+                    .iter()
+                    .any(|one| (one.day, one.step) == (test.day, test.step))
+            });
+            assert!(done.eq(&before.tests), "{id} changed after {day}");
+        }
+    }
+    println!("ranges: {inside} of {all}");
+    println!("worse than last year: {worse:?}");
+    let (least, most) = HELD;
+    assert!((all * least..=all * most).contains(&(inside * 100)));
+    assert!(worse.iter().all(|count| *count <= WORSE_COMPANIES));
 }
