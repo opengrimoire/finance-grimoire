@@ -9,7 +9,8 @@ const DEVICES: [&str; 4] = ["aux", "con", "nul", "prn"];
 /// Devices with a number, such as `com1`.
 const NUMBERED_DEVICES: [&str; 2] = ["com", "lpt"];
 
-/// Writes a file so that a crash or a power cut leaves the old content or the new one.
+/// Writes a file so that a crash or a power cut leaves the old content or the new one. A failed write leaves no other
+/// file behind.
 ///
 /// # Errors
 ///
@@ -21,11 +22,20 @@ pub fn write_atomically(path: &Path, content: &[u8]) -> io::Result<()> {
     }
     let mut partial = path.as_os_str().to_owned();
     partial.push(format!(".{}.part", std::process::id()));
-    let mut file = File::create(&partial)?;
+    let written = write_and_rename(Path::new(&partial), path, content);
+    if written.is_err() {
+        // The error of the write says more than one of this step.
+        drop(fs::remove_file(&partial));
+    }
+    written
+}
+
+fn write_and_rename(partial: &Path, path: &Path, content: &[u8]) -> io::Result<()> {
+    let mut file = File::create(partial)?;
     file.write_all(content)?;
     file.sync_all()?;
     drop(file);
-    fs::rename(&partial, path)
+    fs::rename(partial, path)
 }
 
 /// Tells whether Windows reads a name as a device instead of a file.
@@ -67,6 +77,11 @@ mod tests {
         }
         let files = fs::read_dir(folder.join("a")).expect("a folder").count();
         assert_eq!(files, 1, "nothing half done remains");
+        // A folder with the name of the file stops the last step.
+        fs::create_dir(folder.join("a/c.json")).expect("a folder");
+        assert!(write_atomically(&folder.join("a/c.json"), b"new").is_err());
+        let files = fs::read_dir(folder.join("a")).expect("a folder").count();
+        assert_eq!(files, 2, "a failed write leaves nothing");
         fs::remove_dir_all(folder).expect("the folder can go");
     }
 }

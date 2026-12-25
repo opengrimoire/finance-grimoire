@@ -1,6 +1,7 @@
 //! The forecast of the revenue. It takes a second or two, so it is made when somebody asks for it for the first
 //! time, and the index keeps it until the files or the rules change.
 
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use fg_core::figure::Figure;
@@ -24,6 +25,24 @@ pub enum Outlook {
     Ready(Forecast),
     /// There is none.
     None(NoForecast),
+}
+
+/// Every number of a forecast with everything that it was made from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutlookFigures {
+    /// The next quarters, in the order of [`Forecast::ahead`].
+    pub ahead: Vec<Figure>,
+    /// The forecasts of the past, in the order of [`Forecast::tests`].
+    pub tests: Vec<TestFigures>,
+}
+
+/// A forecast of the past and what happened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TestFigures {
+    /// The forecast.
+    pub forecast: Figure,
+    /// The number as it first became public.
+    pub actual: Figure,
 }
 
 /// Asks for the stored forecast.
@@ -110,6 +129,24 @@ impl Index {
         self.with_files(rules, company, explain).await
     }
 
+    /// Returns all numbers of a forecast with everything that explains them, or nothing without a forecast. It
+    /// takes a second or two, because every past day needs the numbers that were known then.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn outlook_figures(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+    ) -> Result<Option<OutlookFigures>, IndexError> {
+        let Outlook::Ready(made) = self.forecast(rules, company).await? else {
+            return Ok(None);
+        };
+        let explain = move |files: &Files<'_>, measure: usize| figures_of(&made, files, measure);
+        self.with_files(rules, company, explain).await
+    }
+
     /// Returns the revenue of a quarter as it was known on a day, or nothing if it was not public.
     ///
     /// # Errors
@@ -165,4 +202,46 @@ impl Index {
             eprintln!("the forecast of {company} is not in the index: {error}");
         }
     }
+}
+
+/// Goes through the days of a forecast once, because the numbers of a day take most of the time.
+fn figures_of(made: &Forecast, files: &Files<'_>, measure: usize) -> Option<OutlookFigures> {
+    let standardizer = files.standardizer();
+    let days: BTreeSet<Date> = made
+        .tests
+        .iter()
+        .flat_map(|test| [test.day, test.published])
+        .chain([made.day])
+        .collect();
+    let mut ahead = Vec::new();
+    let mut forecasts = HashMap::new();
+    let mut actuals = HashMap::new();
+    for day in days {
+        let statements = standardizer.known_at(Some(day));
+        let quarters = newest_quarters(&statements, measure);
+        if day == made.day {
+            let figures = made.ahead.iter();
+            ahead = figures
+                .map(|one| made.figure(one.quarter, &quarters))
+                .collect::<Option<_>>()?;
+        }
+        for (place, test) in made.tests.iter().enumerate() {
+            if test.day == day {
+                forecasts.insert(place, test.figure(&made.unit, &quarters)?);
+            }
+            if test.published == day {
+                let mut quarters = quarters.iter();
+                let (_, actual) = quarters.find(|(quarter, _)| *quarter == test.quarter)?;
+                actuals.insert(place, (*actual).clone());
+            }
+        }
+    }
+    let tests = (0..made.tests.len()).map(|place| {
+        Some(TestFigures {
+            forecast: forecasts.remove(&place)?,
+            actual: actuals.remove(&place)?,
+        })
+    });
+    let tests = tests.collect::<Option<_>>()?;
+    Some(OutlookFigures { ahead, tests })
 }

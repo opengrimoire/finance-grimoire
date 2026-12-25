@@ -64,6 +64,12 @@ pub enum CommandError {
     /// The system did not open its browser.
     #[error("the browser cannot be opened: {0}")]
     NoBrowser(String),
+    /// A file with numbers was not written.
+    #[error("the file cannot be saved: {0}")]
+    NotSaved(String),
+    /// The system did not show the folder of a file.
+    #[error("the folder cannot be opened: {0}")]
+    NoFolder(String),
 }
 
 impl From<UserDataError> for CommandError {
@@ -467,7 +473,7 @@ async fn market(
 
 /// Gives an answer of the index to the interface. A damaged file is removed before, so that the row of the
 /// company offers its download again.
-async fn answered<T>(
+pub async fn answered<T>(
     downloads: &Downloads,
     answer: Result<T, IndexError>,
 ) -> Result<T, CommandError> {

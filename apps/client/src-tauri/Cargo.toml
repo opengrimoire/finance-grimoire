@@ -18,16 +18,18 @@ tauri-build.workspace = true
 [dependencies]
 fg-core.workspace = true
 fg-data.workspace = true
+fg-export.workspace = true
 fg-updates.workspace = true
 jiff.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 tauri.workspace = true
+tauri-plugin-dialog.workspace = true
 tauri-plugin-opener.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 zstd.workspace = true
 
 [lints]

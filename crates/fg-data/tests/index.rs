@@ -15,7 +15,7 @@ use fg_core::reported::reported_statements;
 use fg_core::standard::{Periods, Span, Standardized, Standardizer};
 use fg_data::company::CompanyError;
 use fg_data::hash::sha256;
-use fg_data::index::{INDEX_VERSION, Index, IndexError, Outlook};
+use fg_data::index::{INDEX_VERSION, Index, IndexError, NumberKey, Outlook};
 use fg_data::library::Library;
 use fg_data::rules::Rules;
 use jiff::civil::{Date, date};
@@ -515,6 +515,7 @@ async fn the_index_has_the_ratios_with_their_prices() {
         market: &market,
     };
     let (mut cells, mut priced) = (0, 0);
+    let mut all = Vec::new();
     for kind in KINDS {
         let ratios = index.ratios(rules, ID, kind).await.expect("ratios");
         let valuation = index.valuation(rules, ID, kind, None).await;
@@ -528,6 +529,15 @@ async fn the_index_has_the_ratios_with_their_prices() {
             for ((ratio, figure), row) in RATIOS.iter().zip(&expected).zip(rows) {
                 assert_eq!(row.measure, ratio.id);
                 assert_eq!(row.cells[place], Shown::from(figure), "{year} {span:?}");
+                let measure = ratio.id.to_owned();
+                all.push((
+                    NumberKey {
+                        year,
+                        span,
+                        measure,
+                    },
+                    Some(figure.clone()),
+                ));
                 cells += 1;
                 if cells % SAMPLE == 0 {
                     let one = index.ratio(rules, ID, year, span, ratio.id).await;
@@ -546,6 +556,33 @@ async fn the_index_has_the_ratios_with_their_prices() {
     assert_eq!(none.expect("an answer"), None);
     let none = index.ratio(rules, ID, 2025, Span::Year, "luck").await;
     assert_eq!(none.expect("an answer"), None);
+
+    // The numbers of the statements can come together with the ratios, and a wrong key does not move the others.
+    for column in standard.columns.iter().step_by(SAMPLE) {
+        for (measure, figure) in measures.iter().zip(&column.figures) {
+            let (year, span, measure) = (column.year, column.span, measure.clone());
+            all.push((
+                NumberKey {
+                    year,
+                    span,
+                    measure,
+                },
+                Some(figure.clone()),
+            ));
+        }
+        let (year, span, measure) = (column.year, column.span, "luck".to_owned());
+        all.push((
+            NumberKey {
+                year,
+                span,
+                measure,
+            },
+            None,
+        ));
+    }
+    let (keys, expected): (Vec<_>, Vec<_>) = all.into_iter().unzip();
+    let figures = index.figures(rules, ID, &keys).await.expect("an answer");
+    assert!(figures == expected);
 }
 
 /// A typed price changes only the column of now.
@@ -679,6 +716,24 @@ async fn a_forecast_is_kept_and_explains_every_number() {
             None
         );
     }
+    let every = index.outlook_figures(rules, ID).await;
+    let every = every.expect("an answer").expect("a forecast");
+    assert_eq!(every.ahead.len(), STEPS);
+    let numbers = every.tests.iter();
+    let numbers = numbers.map(|test| (test.forecast.number(), test.actual.number()));
+    let expected = made.tests.iter();
+    let expected = expected.map(|test| (Some((test.forecast, "USD")), Some((test.actual, "USD"))));
+    assert!(numbers.eq(expected));
+    let (test, figures) = (&made.tests[SAMPLE], &every.tests[SAMPLE]);
+    let one = index
+        .forecast_figure(rules, ID, test.quarter, test.day)
+        .await;
+    assert_eq!(one.expect("an answer").as_ref(), Some(&figures.forecast));
+    let one = index
+        .revenue_on(rules, ID, test.quarter, test.published)
+        .await;
+    assert_eq!(one.expect("an answer").as_ref(), Some(&figures.actual));
+
     let far = made.ahead[0].quarter.after(STEPS);
     let none = index.forecast_figure(rules, ID, far, made.day).await;
     assert_eq!(none.expect("an answer"), None);

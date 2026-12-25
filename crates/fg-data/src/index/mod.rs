@@ -19,7 +19,7 @@ use std::time::Duration;
 use fg_core::fact::Statement;
 use fg_core::figure::Figure;
 use fg_core::market::{Market, Quote};
-use fg_core::ratios::{Ratio, Table};
+use fg_core::ratios::Table;
 use fg_core::reported::ReportedStatement;
 use fg_core::standard::{Periods, Span};
 use jiff::civil::Date;
@@ -39,8 +39,8 @@ use ratios::GroundOf;
 use read::{AsReported, Figures, InShort, Presence, Prices, Question, Rows};
 
 pub use content::REVENUE;
-pub use forecast::Outlook;
-pub use ratios::{Now, Valuation};
+pub use forecast::{Outlook, OutlookFigures, TestFigures};
+pub use ratios::{Now, NumberKey, Valuation};
 pub use read::{Heading, MeasureRow, StandardStatement, Summary};
 
 /// Changes with the tables and with every change of the code that gives other numbers for the same files.
@@ -249,7 +249,7 @@ impl Index {
     ) -> Result<Valuation, IndexError> {
         let rows = ratios::rows(Table::Valuation, periods);
         let statement = self.ask(rules, company, &rows).await?;
-        let ground = self.ask(rules, company, &GroundOf(None)).await?;
+        let ground = self.ask(rules, company, &GroundOf(vec![])).await?;
         Ok(ground.valuation(rules, statement, typed))
     }
 
@@ -267,13 +267,14 @@ impl Index {
         span: Span,
         ratio: &str,
     ) -> Result<Option<Figure>, IndexError> {
-        let Some(ratio) = Ratio::find(ratio) else {
-            return Ok(None);
+        let measure = ratio.to_owned();
+        let key = NumberKey {
+            year,
+            span,
+            measure,
         };
-        let ground = self
-            .ask(rules, company, &GroundOf(Some((year, span))))
-            .await?;
-        Ok(ground.figure(rules, ratio, year, span))
+        let found = self.figures(rules, company, &[key]).await?;
+        Ok(found.into_iter().next().flatten())
     }
 
     /// Returns one ratio of the newest 12 months with the price that counts now.
@@ -288,11 +289,45 @@ impl Index {
         ratio: &str,
         typed: Option<Quote>,
     ) -> Result<Option<Figure>, IndexError> {
-        let Some(ratio) = Ratio::find(ratio) else {
-            return Ok(None);
-        };
-        let ground = self.ask(rules, company, &GroundOf(None)).await?;
-        Ok(ground.figure_now(rules, ratio, typed))
+        let ratios = [ratio.to_owned()];
+        let found = self.figures_now(rules, company, &ratios, typed).await?;
+        Ok(found.into_iter().next().flatten())
+    }
+
+    /// Returns many numbers of the statements and many ratios at once, in the order of the keys. A key without
+    /// such a period or measure has none.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn figures(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        keys: &[NumberKey],
+    ) -> Result<Vec<Option<Figure>>, IndexError> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let columns = keys.iter().map(|key| (key.year, key.span)).collect();
+        let ground = self.ask(rules, company, &GroundOf(columns)).await?;
+        Ok(ground.figures(rules, keys))
+    }
+
+    /// Returns ratios of the newest 12 months with the price that counts now, in the order of their names.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the company is not on the device or its files are damaged.
+    pub async fn figures_now(
+        &self,
+        rules: &Arc<Rules>,
+        company: &str,
+        ratios: &[String],
+        typed: Option<Quote>,
+    ) -> Result<Vec<Option<Figure>>, IndexError> {
+        let ground = self.ask(rules, company, &GroundOf(vec![])).await?;
+        Ok(ground.figures_now(rules, ratios, typed.as_ref()))
     }
 
     /// Calculates every company that is new or out of date, and forgets the ones that are gone. A company

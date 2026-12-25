@@ -1,6 +1,8 @@
 //! Thin Tauri layer over the Finance Grimoire crates.
 
 mod commands;
+mod export;
+mod figures;
 mod filing_pages;
 mod folders;
 mod numbers;
@@ -10,6 +12,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use commands::About;
+use export::LastExport;
 use fg_data::index::Index;
 use fg_data::library::Library;
 use fg_data::user::{Settings, UserData, UserDataError};
@@ -34,6 +37,7 @@ const USER_DATABASE: &str = "user.sqlite";
 /// Returns the Tauri error when the app cannot start.
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let source = folders::source()?;
             app.manage(About::new(
@@ -59,6 +63,7 @@ pub fn run() -> tauri::Result<()> {
             );
             app.manage(library);
             app.manage(Pages::default());
+            app.manage(LastExport::default());
             app.manage(downloads.clone());
             app.manage(Arc::clone(&index));
             tauri::async_runtime::spawn(numbers::follow(index, downloads.clone()));
@@ -114,6 +119,11 @@ pub fn run() -> tauri::Result<()> {
             commands::save_setting,
             commands::show_window,
             commands::open_address,
+            figures::figures,
+            figures::figures_now,
+            figures::outlook_figures,
+            export::save_export,
+            export::open_export_folder,
         ])
         .run(tauri::generate_context!())
 }

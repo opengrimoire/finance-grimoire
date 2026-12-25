@@ -31,6 +31,9 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `toml` | MIT or Apache-2.0 | Reads the lists of companies, measures and splits, and the addresses of the data. People edit these files by hand, and TOML allows comments. |
 | `sqlx` | MIT or Apache-2.0 | The databases on the device, with SQLite included. Only the SQLite part is compiled. Every schema change is a numbered migration. |
 | `tauri-plugin-opener` | MIT or Apache-2.0 | Opens a filing at the SEC in the browser of the user. Only the Rust side is used, with a list of allowed hosts. |
+| `tauri-plugin-dialog` | MIT or Apache-2.0 | The dialog of the system that asks where to save a file. Only the Rust side is used, so a page cannot open it. It brings `rfd` and `tauri-plugin-fs`, whose commands stay without permission. The version is the newest one for our Tauri. |
+| `csv` | Unlicense or MIT | Writes the quotes and lines of CSV files by the rules |
+| `rust_xlsxwriter` | MIT or Apache-2.0 | Writes Excel files with real numbers, formats and links. It only writes, so it never opens a file of somebody else. |
 
 ## Maintainer tool, never shipped
 
@@ -48,6 +51,7 @@ Protections that stay on: no install scripts, binary wheels only for Python, and
 | `typescript`, `svelte-check`, `@types/node`, `@types/d3-scale`, `@types/d3-shape` | Apache-2.0, MIT | Type checks |
 | `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `globals`, `prettier`, `prettier-plugin-svelte` | MIT | Lint and format |
 | `vitest`, `jsdom`, `@playwright/test` (Apache-2.0), `axe-core` (MPL-2.0) | MIT | Tests, screenshots and accessibility checks |
+| `calamine`, `zip` | MIT | Read the Excel files back in the tests. `rust_xlsxwriter` already brings `zip`. |
 
 ## Data pipeline, never shipped
 
