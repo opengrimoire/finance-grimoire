@@ -51,7 +51,10 @@ test("the keyboard reads the chart and moves the checked number", async ({ page 
   await openForecast(page);
   const chart = forecastChart(page);
   await chart.focus();
-  await expect(chart).toHaveAttribute("aria-valuetext", "Q3 2027, Revenue: 14,390, 13,030 to 15,900");
+  await expect(chart).toHaveAttribute(
+    "aria-valuetext",
+    "Q3 2027, Revenue: 14.39 billion, 13.03 billion to 15.90 billion",
+  );
   await page.keyboard.press("ArrowLeft");
   await expect(chart).toHaveAttribute("aria-valuetext", /^Q2 2027/u);
   await page.keyboard.press("Enter");

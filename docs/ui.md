@@ -114,7 +114,9 @@ A filing appears in parts, because a whole one would stop the window for seconds
 ## Charts
 
 - The parts are in `apps/client/src/lib/chart`. D3 calculates scales and paths, and Svelte draws the SVG.
-- A chart has one unit and one axis, with three to five horizontal lines on round numbers. Lines are 2 px. The axis starts at zero when the smallest value is under half of the largest.
+- A chart has one unit and one axis, with three to five horizontal lines on round numbers. Lines are 2 px. The axis starts at zero when the smallest value is under half of the largest. Bars always start at zero and show one series.
+- The unit stands once above the chart, for example "Billions of US dollars". A number that the chart names has four digits and a word: "391.0 billion".
+- The names stand at the ends of the lines when they fit there without touching. Otherwise a list above the chart has them. Each series has its own shape besides its color, at the end of its line and beside its name.
 - A missing number is a gap in the line. The app never joins the two sides.
 - A forecast has a dashed line and hollow dots. Its range has a pattern of thin lines, so it does not depend on color.
 - The pointer shows one note with all series of the closest period, from the largest value. A click checks the number.

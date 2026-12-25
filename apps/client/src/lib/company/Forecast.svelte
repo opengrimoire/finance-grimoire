@@ -198,10 +198,7 @@
     <div class="grid gap-x-8 gap-y-6 @4xl:grid-cols-[minmax(0,1fr)_auto]">
       <div class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-          <div>
-            <h2 class="text-section font-semibold">{t.chart}</h2>
-            <p class="text-note text-text-2">{words.format.tableUnit(shown, scale)}</p>
-          </div>
+          <h2 class="text-section font-semibold">{t.chart}</h2>
           {#if ready.quarters.length > SHORT}
             <Segmented
               label={t.history}
@@ -218,7 +215,7 @@
           columns={chart.columns}
           series={[chart.series]}
           unit={ready.unit}
-          {scale}
+          named={false}
           marked={markedPoint}
           oncheck={({ column }: ChartCell, plot: HTMLElement) => {
             check(checkedPoint(column, plot));
@@ -231,7 +228,8 @@
       </div>
       <div class="flex flex-wrap content-start gap-x-8 gap-y-6 @4xl:w-108 @4xl:flex-col @4xl:flex-nowrap">
         <section aria-labelledby="next-quarters" class="grow @4xl:grow-0">
-          <h2 id="next-quarters" class="pb-2 text-section font-semibold">{t.next}</h2>
+          <h2 id="next-quarters" class="text-section font-semibold">{t.next}</h2>
+          <p class="pb-2 text-note text-text-2">{words.format.scaledUnit(ready.unit, scale)}</p>
           <table aria-labelledby="next-quarters" class="w-full tabular-nums">
             <thead>
               <tr class="border-b border-rule-strong">

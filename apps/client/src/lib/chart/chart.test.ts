@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { axisOf, type ChartCell, closest, drawn, moveInChart, ticksThatFit } from "./chart";
+import {
+  areApart,
+  axisOf,
+  barPath,
+  barWidthOf,
+  type ChartCell,
+  closest,
+  drawn,
+  moveInChart,
+  shapeOf,
+  ticksThatFit,
+} from "./chart";
 
 describe("axisOf", () => {
   it("uses three to five round numbers", () => {
@@ -16,6 +27,12 @@ describe("axisOf", () => {
     expect(axisOf([10, 100]).least).toBe(0);
     expect(axisOf([90, 100]).least).toBeGreaterThan(0);
     expect(axisOf([-100, -10]).most).toBe(0);
+  });
+
+  it("always has zero for bars", () => {
+    expect(axisOf([90, 100], true).least).toBe(0);
+    expect(axisOf([-100, -90], true).most).toBe(0);
+    expect(axisOf([-20, 100], true).least).toBeLessThanOrEqual(-20);
   });
 
   it("gives the decimals that its numbers need", () => {
@@ -82,4 +99,32 @@ describe("moveInChart", () => {
     expect(go("ArrowUp", 1, 1)).toEqual({ column: 1, series: 0 });
     expect(go("a", 1, 1)).toBeUndefined();
   });
+});
+
+describe("bars", () => {
+  it("are never wide and never touch", () => {
+    expect(barWidthOf([0, 100, 200])).toBe(24);
+    expect(barWidthOf([0, 12, 24])).toBe(10);
+    expect(barWidthOf([0, 2])).toBe(1);
+    expect(barWidthOf([50])).toBe(24);
+  });
+
+  it("go from zero to the value, with round corners only at the value", () => {
+    expect(barPath(20, 20, 100, 40)).toBe("M10 100L10 42Q10 40 12 40L28 40Q30 40 30 42L30 100Z");
+    expect(barPath(20, 20, 100, 160)).toBe("M10 100L10 158Q10 160 12 160L28 160Q30 160 30 158L30 100Z");
+    // A bar lower than its corners does not go below zero.
+    expect(barPath(20, 20, 100, 99)).toContain("L10 100Q10 99 11 99");
+  });
+});
+
+describe("names", () => {
+  it("stand at the lines only when they do not touch", () => {
+    expect(areApart([80, 20, 50], 16)).toBe(true);
+    expect(areApart([80, 20, 30], 16)).toBe(false);
+    expect(areApart([20], 16)).toBe(true);
+  });
+});
+
+it("gives each series its own shape", () => {
+  expect(new Set(([0, 1, 2, 3, 4] as const).map(shapeOf)).size).toBe(5);
 });

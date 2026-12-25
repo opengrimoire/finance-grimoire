@@ -4,7 +4,8 @@ export const en = {
   units: {
     /** The one line above a table. `scale` is a power of ten. */
     table: (scale: number, currency: string, has: { shares: boolean; perShare: boolean }): string => {
-      const many = { 0: "", 3: "Thousands of ", 6: "Millions of ", 9: "Billions of " }[scale] ?? "";
+      const many =
+        { 0: "", 3: "Thousands of ", 6: "Millions of ", 9: "Billions of ", 12: "Trillions of " }[scale] ?? "";
       const what = currency + (has.shares ? " and shares" : "");
       return many + what + (has.perShare ? ", except per share" : "");
     },

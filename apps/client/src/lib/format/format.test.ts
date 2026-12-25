@@ -5,7 +5,7 @@ import { en } from "$lib/texts/en";
 import { es } from "$lib/texts/es";
 import { systemLanguage } from "$lib/texts/index.svelte";
 import { shift } from "./decimal";
-import { Format, lengthOf, rowStyle, scaleOf, sizeOf } from "./format";
+import { chartScale, Format, lengthOf, rowStyle, scaleOf, sizeOf } from "./format";
 
 const english = new Format("en-US", en);
 const spanish = new Format("es-MX", es);
@@ -93,6 +93,24 @@ describe("words", () => {
       expect(english.large(value)).toBe(first);
       expect(spanish.large(value)).toBe(second);
     }
+  });
+
+  it("give a number of a chart four digits, and its axis a unit", () => {
+    const write = (value: string, unit = "USD"): string =>
+      english.brief(calculated(value, unit), { scale: 0 });
+    expect(["391035000000", "12643000000", "-1234567890", "999"].map((value) => write(value))).toEqual([
+      "391.0 billion",
+      "12.64 billion",
+      "\u22121.235 billion",
+      "999",
+    ]);
+    expect(write("0.4567", "percent")).toBe("45.7%");
+    expect(english.brief({ state: "missing", period, reason: "not_reported" }, { scale: 0 })).toBe("\u2013");
+    expect(chartScale([calculated("391035000000", "USD"), calculated("12", "USD")])).toBe(9);
+    expect(chartScale([calculated("1500", "ratio")])).toBe(0);
+    expect(english.scaledUnit("USD", 9)).toBe("Billions of US dollars");
+    expect(english.scaledUnit("days", 0)).toBe("Days");
+    expect(english.scaledUnit("percent", 0)).toBe("");
   });
 
   it("state the unit of a table once", () => {

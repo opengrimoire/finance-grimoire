@@ -98,6 +98,21 @@ export function sizeOf(figures: readonly Showable[]): number {
   return most > 5 ? 3 : 0;
 }
 
+/** Powers of ten with a word, from the largest one. */
+const LARGE = [12, 9, 6] as const;
+/** Digits that count in a number of a chart. The table and the source have all of them. */
+const BRIEF_DIGITS = 4;
+
+/** Returns the power of ten that suits the axis of a chart, or zero when its numbers are not large. */
+export function chartScale(figures: readonly Showable[]): number {
+  const digits = figures.flatMap((figure) => {
+    const found = valueOf(figure);
+    return found && isScaled(found.measure) ? [wholeDigits(found.value)] : [];
+  });
+  const most = Math.max(0, ...digits);
+  return LARGE.find((power) => most > power) ?? 0;
+}
+
 /** Returns how many decimals a number needs until its first digit shows. */
 function decimalsToShow(value: Decimal): number {
   const size = Math.abs(Number(value));
@@ -202,12 +217,39 @@ export class Format {
     return Math.max(Math.min(decimals, most), DECIMALS[measure]);
   }
 
-  /** Writes a large number with words, for a sentence or an axis: "391.0 billion". */
-  large(value: Decimal): string {
-    const digits = wholeDigits(value);
-    const power = ([12, 9, 6] as const).find((candidate) => digits > candidate);
+  /**
+   * Writes a large number with words, for a sentence or a chart: "391.0 billion".
+   *
+   * @param digits - Digits that count, or none for one decimal.
+   */
+  large(value: Decimal, digits?: number): string {
+    const whole = wholeDigits(value);
+    const power = LARGE.find((candidate) => whole > candidate);
     if (power === undefined) return this.number(value, 0);
-    return `${this.number(shift(value, -power), 1)} ${this.#texts.large[power]}`;
+    const decimals = digits === undefined ? 1 : Math.max(0, digits - (whole - power));
+    return `${this.number(shift(value, -power), decimals)} ${this.#texts.large[power]}`;
+  }
+
+  /** Writes a value for a chart. Large amounts have words, because a chart has no line with the unit of a table. */
+  briefAmount(value: Decimal, unit: string, style: Style): string {
+    return isScaled(measureOf(unit)) ? this.large(value, BRIEF_DIGITS) : this.amount(value, unit, style);
+  }
+
+  /** Writes a figure for a chart, or the sign for its state. */
+  brief(figure: Showable, style: Style): string {
+    return "value" in figure
+      ? this.briefAmount(figure.value, figure.unit, style)
+      : this.figure(figure, style);
+  }
+
+  /** Writes in what the numbers of a chart or a table are, when all have one unit. A percent says it at each number. */
+  scaledUnit(unit: string, scale: number): string {
+    const measure = measureOf(unit);
+    if (measure === "percent") return "";
+    const name = this.unit(unit);
+    if (isScaled(measure) && scale > 0)
+      return this.#texts.units.table(scale, name, { shares: false, perShare: false });
+    return name.charAt(0).toUpperCase() + name.slice(1);
   }
 
   /** Writes the size of files: "5.3 MB". Something small is never zero. */

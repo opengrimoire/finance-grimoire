@@ -1,4 +1,5 @@
 import { scaleLinear } from "d3-scale";
+import { symbol, symbolCircle, symbolCross, symbolDiamond2, symbolSquare, symbolTriangle } from "d3-shape";
 import type { Range, Showable } from "$lib/backend";
 import { shift } from "$lib/format/decimal";
 
@@ -20,13 +21,14 @@ export const FILLS = [
   "fill-series-4",
   "fill-series-5",
 ] as const;
-export const BACKGROUNDS = [
-  "bg-series-1",
-  "bg-series-2",
-  "bg-series-3",
-  "bg-series-4",
-  "bg-series-5",
-] as const;
+
+/** Shapes of the series, by slot. They tell the series apart without their colors. */
+const SHAPES = [symbolCircle, symbolSquare, symbolDiamond2, symbolTriangle, symbolCross] as const;
+/** Area of a shape in square pixels. A circle has a radius of 4. */
+const SHAPE_AREA = 50;
+
+/** Draws the shape of a series around the point (0, 0). */
+export const shapeOf = (slot: Slot): string => symbol(SHAPES[slot], SHAPE_AREA)() ?? "";
 
 /** A period of the horizontal axis. */
 export interface ChartColumn {
@@ -97,13 +99,15 @@ export function drawn(series: ChartSeries, power: number): (Drawn | undefined)[]
 /**
  * Finds an axis on round numbers around all values. It starts at zero when the values are far from each other,
  * because the zero then costs little space.
+ *
+ * @param withZero - Puts zero on the axis in any case. A bar has no meaning without it.
  */
-export function axisOf(values: readonly number[]): Axis {
+export function axisOf(values: readonly number[], withZero = false): Axis {
   const known = values.length > 0 ? values : [0, 1];
   let least = Math.min(...known);
   let most = Math.max(...known);
-  if (least > 0 && least < most / 2) least = 0;
-  if (most < 0 && most > least / 2) most = 0;
+  if (least > 0 && (withZero || least < most / 2)) least = 0;
+  if (most < 0 && (withZero || most > least / 2)) most = 0;
   if (least === most) [least, most] = [Math.min(0, least), Math.max(0, most) || 1];
   const tries = LINES.map((count) => {
     const axis = scaleLinear().domain([least, most]).nice(count);
@@ -173,4 +177,40 @@ export function moveInChart(
     default:
       return undefined;
   }
+}
+
+/** The widest bar, in pixels. */
+const WIDEST_BAR = 24;
+const BETWEEN_BARS = 2;
+/** Radius of the corners at the end of a bar. */
+const CORNER = 2;
+
+/** Returns the width of the bars at these places. */
+export function barWidthOf(places: readonly number[]): number {
+  const spaces = places.slice(1).map((place, index) => place - (places[index] ?? place));
+  return Math.max(1, Math.min(WIDEST_BAR, ...spaces.map((space) => space - BETWEEN_BARS)));
+}
+
+/** Draws a bar from the line of zero to a value. Only the corners at the value are round. */
+export function barPath(center: number, width: number, zero: number, end: number): string {
+  const height = Math.abs(zero - end);
+  const corner = Math.min(CORNER, width / 2, height);
+  const [left, right] = [center - width / 2, center + width / 2];
+  // Toward the line of zero, which is below a positive bar.
+  const back = end <= zero ? corner : -corner;
+  const at = (x: number, y: number): string => `${String(x)} ${String(y)}`;
+  return [
+    `M${at(left, zero)}`,
+    `L${at(left, end + back)}`,
+    `Q${at(left, end)} ${at(left + corner, end)}`,
+    `L${at(right - corner, end)}`,
+    `Q${at(right, end)} ${at(right, end + back)}`,
+    `L${at(right, zero)}Z`,
+  ].join("");
+}
+
+/** Tells whether texts of one height at these places stay apart. */
+export function areApart(places: readonly number[], height: number): boolean {
+  const sorted = [...places].sort((a, b) => a - b);
+  return sorted.every((place, index) => index === 0 || place - (sorted[index - 1] ?? place) >= height);
 }

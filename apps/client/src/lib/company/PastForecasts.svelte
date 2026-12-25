@@ -87,7 +87,10 @@
 
 <section aria-labelledby="past-forecasts" class="flex flex-col gap-3">
   <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-    <h2 id="past-forecasts" class="text-section font-semibold">{t.past}</h2>
+    <div>
+      <h2 id="past-forecasts" class="text-section font-semibold">{t.past}</h2>
+      <p class="text-note text-text-2">{words.format.scaledUnit(unit, scale)}</p>
+    </div>
     <div class="flex items-center gap-2">
       <span aria-hidden="true" class="text-text-2">{t.ahead}</span>
       <Segmented

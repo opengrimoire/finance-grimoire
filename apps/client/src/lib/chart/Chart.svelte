@@ -1,13 +1,15 @@
 <script lang="ts">
   import { scaleLinear } from "d3-scale";
   import { area, line } from "d3-shape";
-  import Amount from "$lib/figure/Amount.svelte";
+  import type { Showable } from "$lib/backend";
   import { shift } from "$lib/format/decimal";
-  import { powerOf } from "$lib/format/format";
+  import { chartScale, powerOf, rowStyle } from "$lib/format/format";
   import { words } from "$lib/texts/index.svelte";
   import {
+    areApart,
     axisOf,
-    BACKGROUNDS,
+    barPath,
+    barWidthOf,
     type ChartCell,
     type ChartColumn,
     type ChartSeries,
@@ -16,9 +18,12 @@
     drawn,
     FILLS,
     moveInChart,
+    shapeOf,
     STROKES,
+    type Slot,
     ticksThatFit,
   } from "./chart";
+  import Mark from "./Mark.svelte";
 
   interface Props {
     /** What the chart shows, for a screen reader. */
@@ -27,8 +32,14 @@
     /** Series of the same unit. */
     series: readonly ChartSeries[];
     unit: string;
-    /** Power of ten that the amounts are divided by. The page says it above the chart. */
-    scale: number;
+    /** Bars start at zero and show one series. */
+    kind?: "line" | "bar";
+    /** Height of the chart: a band above a table, or the main thing of a page. */
+    size?: "band" | "page";
+    /** Whether the chart names its series. A page that names the only one above does not need it. */
+    named?: boolean;
+    /** Names of all charts with the same periods, so that every one keeps the same space at its right. */
+    neighbors?: readonly string[];
     /** The number that is being checked. */
     marked?: ChartCell | undefined;
     oncheck: (cell: ChartCell, plot: HTMLElement) => void;
@@ -36,18 +47,35 @@
     onmove?: (cell: ChartCell, plot: HTMLElement) => void;
   }
 
-  const { label, columns, series, unit, scale, marked, oncheck, onmove }: Props = $props();
+  const {
+    label,
+    columns,
+    series,
+    unit,
+    kind = "line",
+    size = "page",
+    named = true,
+    neighbors = [],
+    marked,
+    oncheck,
+    onmove,
+  }: Props = $props();
 
   const id = $props.id();
   /** Space around the lines for the dots, in pixels. */
   const EDGE = { x: 16, y: 8 };
   /** Space between two texts below the axis, in pixels. */
   const BETWEEN = 12;
+  /** Height of a name at the end of a line, in pixels. */
+  const NAME_HEIGHT = 16;
+  /** The names at the end of the lines take at most this part of the width. */
+  const MOST_FOR_NAMES = 0.25;
 
   let plot = $state<HTMLElement>();
   let width = $state(0);
   let height = $state(0);
   let tickWidth = $state(0);
+  let nameWidth = $state(0);
   /** The number under the pointer. */
   let pointed = $state.raw<ChartCell>();
   /** Where the keyboard is. It stays while the focus is somewhere else. */
@@ -55,15 +83,43 @@
   let hasKeyboard = $state(false);
 
   const t = $derived(words.t.chart);
+  /** Power of ten that money and shares are divided by. */
+  const scale = $derived(
+    chartScale(series.flatMap(({ points }) => points.flatMap((one) => (one ? [one.figure] : [])))),
+  );
   /** Power of ten between a value and what the axis writes. */
   const power = $derived(powerOf(unit, scale));
   const lines = $derived(series.map((one) => drawn(one, power)));
-  const axis = $derived(axisOf(lines.flat().flatMap((one) => (one ? [one.value, one.low, one.high] : []))));
+  const axis = $derived(
+    axisOf(
+      lines.flat().flatMap((one) => (one ? [one.value, one.low, one.high] : [])),
+      kind === "bar",
+    ),
+  );
+  const styles = $derived(
+    series.map(({ points }) =>
+      rowStyle(
+        points.flatMap((one) => (one ? [one.figure] : [])),
+        scale,
+      ),
+    ),
+  );
   const y = $derived(
     scaleLinear()
       .domain([axis.least, axis.most])
       .range([height - EDGE.y, EDGE.y]),
   );
+  /** The names have space at the right of the lines. */
+  const isWide = $derived(named && kind === "line" && nameWidth <= width * MOST_FOR_NAMES);
+  /** The last number of each line, if every line has one in the same period. */
+  const ends = $derived.by((): number[] | undefined => {
+    const last = lines.map((all) => all.findLast(Boolean));
+    const values = last.flatMap((one) => (one && one.column === last[0]?.column ? [one.value] : []));
+    return values.length === series.length ? values : undefined;
+  });
+  const isNamedAtEnd = $derived(isWide && ends !== undefined && areApart(ends.map(y), NAME_HEIGHT));
+  const hasLegend = $derived(named && !isNamedAtEnd);
+  const right = $derived(isNamedAtEnd || (isWide && neighbors.length > 0) ? EDGE.x + nameWidth : EDGE.x);
   const x = $derived.by(() => {
     const places = columns.map(({ at }) => at);
     const [least, most] = [Math.min(...places), Math.max(...places)];
@@ -71,24 +127,25 @@
     const domain = least === most ? [least - 1, most + 1] : [least, most];
     return scaleLinear()
       .domain(domain)
-      .range([EDGE.x, width - EDGE.x]);
+      .range([EDGE.x, width - right]);
   });
   const xs = $derived(columns.map(({ at }) => x(at)));
   const xOf = (column: number): number => xs[column] ?? 0;
+  const barWidth = $derived(barWidthOf(xs));
 
-  const named = $derived(
+  const years = $derived(
     columns.flatMap(({ tick }, column) => (tick === undefined ? [] : [{ tick, column }])),
   );
-  const longest = $derived(named.reduce((one, { tick }) => (tick.length > one.length ? tick : one), ""));
+  const longest = $derived(years.reduce((one, { tick }) => (tick.length > one.length ? tick : one), ""));
   const below = $derived(
     ticksThatFit(
-      named.map(({ column }) => xOf(column)),
+      years.map(({ column }) => xOf(column)),
       tickWidth + BETWEEN,
-    ).flatMap((index) => named[index] ?? []),
+    ).flatMap((index) => years[index] ?? []),
   );
 
   const has = ({ column, series: row }: ChartCell): boolean => lines[row]?.[column] !== undefined;
-  const size = $derived({ columns: columns.length, series: series.length });
+  const extent = $derived({ columns: columns.length, series: series.length });
   /** The keyboard starts at the newest number. */
   const start = $derived.by((): ChartCell => {
     const row = Math.max(
@@ -124,14 +181,14 @@
     const one = series[place.series];
     if (!point || !column || !one) return t.empty;
     const { low, high } = point.range ?? {};
-    const value = write(point.figure);
+    const value = write(point.figure, place.series);
     const range = low === undefined || high === undefined ? undefined : t.range(amount(low), amount(high));
     return t.point(column.name, one.name, value, range);
   });
 
-  const write = (figure: Parameters<typeof words.format.figure>[0]): string =>
-    words.format.figure(figure, { scale });
-  const amount = (value: string): string => words.format.amount(value, unit, { scale });
+  const write = (figure: Showable, row: number): string =>
+    words.format.brief(figure, styles[row] ?? { scale });
+  const amount = (value: string): string => words.format.briefAmount(value, unit, { scale });
 
   /** Splits a series into what is known and what is expected. The dashed part starts at the last known number. */
   function pathsOf(row: number): { known: string; expected: string; range: string } {
@@ -160,11 +217,16 @@
   function dotsOf(row: number): { at: Drawn; isExpected: boolean }[] {
     const all = lines[row] ?? [];
     const from = series[row]?.expectedFrom ?? all.length;
+    const first = all.findIndex(Boolean);
     const last = all.slice(0, from).findLastIndex(Boolean);
     return all.flatMap((at, column) => {
       if (!at) return [];
       const isAlone = !all[column - 1] && !all[column + 1];
-      return column >= from || column === last || isAlone ? [{ at, isExpected: column >= from }] : [];
+      // Without a name at the end, the shape of the line also stands at its start.
+      const isStart = hasLegend && series.length > 1 && column === first;
+      return column >= from || column === last || isStart || isAlone
+        ? [{ at, isExpected: column >= from }]
+        : [];
     });
   }
 
@@ -211,7 +273,7 @@
       if (has(place)) oncheck(place, event.currentTarget);
       return;
     }
-    const next = moveInChart(event.key, place, has, size);
+    const next = moveInChart(event.key, place, has, extent);
     if (!next) return;
     event.preventDefault();
     hasKeyboard = true;
@@ -222,9 +284,38 @@
   }
 </script>
 
+{#snippet dot(slot: Slot, column: number, value: number, isExpected: boolean, isLarge: boolean)}
+  <!-- The ring stands outside of the shape. An expected number is hollow. -->
+  <path
+    d={shapeOf(slot)}
+    transform="translate({xOf(column)} {y(value)}){isLarge ? ' scale(1.25)' : ''}"
+    stroke-width={isExpected ? 2 : 4}
+    paint-order="stroke"
+    class={isExpected ? ["fill-surface", STROKES[slot]] : ["stroke-surface", FILLS[slot]]}
+  />
+{/snippet}
+
 <div class="relative">
+  <!-- The space stays when the names go to the end of the lines. -->
+  <div aria-hidden="true" class="flex min-h-5 flex-wrap gap-x-4 text-note">
+    {#if hasLegend}
+      {#each series as one (one.key)}
+        <span class="flex items-center gap-1"><Mark slot={one.slot} />{one.name}</span>
+      {/each}
+    {/if}
+    <span class="text-text-2">{words.format.scaledUnit(unit, scale)}</span>
+  </div>
+  <span
+    bind:clientWidth={nameWidth}
+    aria-hidden="true"
+    class="invisible absolute text-note whitespace-nowrap"
+  >
+    {#each [...neighbors, ...series.map(({ name }) => name)] as name, index (index)}
+      <span class="block h-0">{name}</span>
+    {/each}
+  </span>
   <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1">
-    <div aria-hidden="true" class="relative text-right text-note text-text-2 tabular-nums">
+    <div aria-hidden="true" class="relative min-w-12 text-right text-note text-text-2 tabular-nums">
       {#each axis.ticks as tick (tick)}
         {const text = $derived(
           words.format.amount(shift(tick.toFixed(axis.decimals), -power), unit, {
@@ -248,7 +339,7 @@
       aria-valuemax={columns.length}
       aria-valuenow={place.column + 1}
       aria-valuetext={spoken}
-      class={["relative h-60 touch-pan-y", pointed && "cursor-pointer"]}
+      class={["relative touch-pan-y", size === "band" ? "h-40" : "h-60", pointed && "cursor-pointer"]}
       onpointermove={(event) => (pointed = cellAt(event))}
       onpointerleave={() => (pointed = undefined)}
       {onclick}
@@ -272,7 +363,13 @@
             {/each}
           </defs>
           {#each axis.ticks as tick (tick)}
-            <line x1="0" x2={width} y1={y(tick)} y2={y(tick)} class="stroke-rule" />
+            <line
+              x1="0"
+              x2={width - right + EDGE.x}
+              y1={y(tick)}
+              y2={y(tick)}
+              class={tick === 0 && (kind === "bar" || axis.least < 0) ? "stroke-rule-strong" : "stroke-rule"}
+            />
           {/each}
           {#if active}
             <line
@@ -284,31 +381,32 @@
             />
           {/if}
           {#each series as one, row (one.key)}
-            {const paths = $derived(pathsOf(row))}
-            <path d={paths.range} fill="url(#{id}-{one.key})" class={["opacity-60", STROKES[one.slot]]} />
-            <g stroke-width="2" stroke-linejoin="round" stroke-linecap="round" class={STROKES[one.slot]}>
-              <path d={paths.known} />
-              <path d={paths.expected} stroke-dasharray="4 5" />
-            </g>
-            {#each dotsOf(row) as { at, isExpected } (at.column)}
-              <circle
-                cx={xOf(at.column)}
-                cy={y(at.value)}
-                r="4"
-                stroke-width="2"
-                class={isExpected ? ["fill-surface", STROKES[one.slot]] : ["stroke-surface", FILLS[one.slot]]}
-              />
+            {#if kind === "bar"}
+              {#each lines[row] ?? [] as number, column (column)}
+                {#if number}
+                  <path
+                    d={barPath(xOf(column), barWidth, y(0), y(number.value))}
+                    class={[FILLS[one.slot], active?.column === column && "stroke-text"]}
+                  />
+                {/if}
+              {/each}
+            {:else}
+              {const paths = $derived(pathsOf(row))}
+              <path d={paths.range} fill="url(#{id}-{one.key})" class={["opacity-60", STROKES[one.slot]]} />
+              <g stroke-width="2" stroke-linejoin="round" stroke-linecap="round" class={STROKES[one.slot]}>
+                <path d={paths.known} />
+                <path d={paths.expected} stroke-dasharray="4 5" />
+              </g>
+              {#each dotsOf(row) as { at, isExpected } (at.column)}
+                {@render dot(one.slot, at.column, at.value, isExpected, false)}
+              {/each}
+            {/if}
+          {/each}
+          {#if kind === "line"}
+            {#each noted as one (one.key)}
+              {@render dot(one.slot, active?.column ?? 0, one.value, false, true)}
             {/each}
-          {/each}
-          {#each noted as one (one.key)}
-            <circle
-              cx={xOf(active?.column ?? 0)}
-              cy={y(one.value)}
-              r="5"
-              stroke-width="2"
-              class={["stroke-surface", FILLS[one.slot]]}
-            />
-          {/each}
+          {/if}
           {#if marked && has(marked)}
             <circle
               cx={xOf(marked.column)}
@@ -319,6 +417,21 @@
             />
           {/if}
         </svg>
+      {/if}
+      {#if isNamedAtEnd}
+        {#each series as one, row (one.key)}
+          {const end = $derived(lines[row]?.findLast(Boolean))}
+          {#if end}
+            <span
+              aria-hidden="true"
+              class="pointer-events-none absolute -translate-y-1/2 text-note whitespace-nowrap"
+              style:left="{xOf(end.column) + BETWEEN}px"
+              style:top="{y(end.value)}px"
+            >
+              {one.name}
+            </span>
+          {/if}
+        {/each}
       {/if}
       {#if active && noted.length > 0}
         {const isLeft = $derived(xOf(active.column) > width / 2)}
@@ -331,10 +444,8 @@
           <p class="text-note text-text-2">{columns[active.column]?.name}</p>
           {#each noted as one (one.key)}
             <p class="flex items-center gap-2">
-              <span class={["h-0.5 w-3", BACKGROUNDS[one.slot]]}></span>
-              <span class="font-semibold">
-                <Amount figure={one.point.figure} style={{ scale }} />
-              </span>
+              <Mark slot={one.slot} />
+              <span class="font-semibold">{write(one.point.figure, one.row)}</span>
               <span class="text-text-2">{one.name}</span>
             </p>
             {#if one.point.range}
@@ -366,10 +477,10 @@
       {#each columns as column, index (column.key)}
         <tr>
           <th scope="row">{column.name}</th>
-          {#each series as one (one.key)}
+          {#each series as one, row (one.key)}
             {const point = $derived(one.points[index])}
             <td>
-              {#if point}{write(point.figure)}{/if}
+              {#if point}{write(point.figure, row)}{/if}
               {#if point?.range}({t.range(amount(point.range.low), amount(point.range.high))}){/if}
             </td>
           {/each}

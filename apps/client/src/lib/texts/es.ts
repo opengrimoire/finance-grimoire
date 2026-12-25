@@ -5,7 +5,9 @@ export const es: Texts = {
   currencies: { USD: "dólares estadounidenses" },
   units: {
     table: (scale, currency, has) => {
-      const many = { 0: "", 3: "Miles de ", 6: "Millones de ", 9: "Miles de millones de " }[scale] ?? "";
+      const many =
+        { 0: "", 3: "Miles de ", 6: "Millones de ", 9: "Miles de millones de ", 12: "Billones de " }[scale] ??
+        "";
       const what = currency + (has.shares ? " y de acciones" : "");
       const line = many + what + (has.perShare ? ", excepto datos por acción" : "");
       return line.charAt(0).toUpperCase() + line.slice(1);
