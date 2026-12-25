@@ -797,3 +797,37 @@ async fn an_explained_forecast_has_the_number_of_the_table() {
     println!("longest wait for a past forecast: {longest:?}");
     index.close().await;
 }
+
+#[test]
+#[ignore = "needs the published files"]
+fn a_balance_sheet_keeps_its_equity_and_shows_the_restated_one() {
+    /// Company, measure, fiscal year, quarter, and then the balance sheet and a later statement of
+    /// equity in millions.
+    const RESTATED: [(&str, &str, i16, u8, i64, i64); 4] = [
+        ("ba", "total_equity", 2017, 2, -1978, -822),
+        ("dal", "equity_of_parent", 2018, 2, 12856, 12634),
+        ("msft", "equity_of_parent", 2017, 2, 68809, 81829),
+        ("tsla", "total_equity", 2024, 2, 67191, 67610),
+    ];
+    let device = Device::new("equity");
+    for (id, measure, year, quarter, own, later) in RESTATED {
+        let table = device.calculate(id);
+        let position = device.rules.measures.position(measure).expect("a measure");
+        let column = table
+            .columns
+            .iter()
+            .find(|column| column.year == year && column.span == Span::Quarter(quarter))
+            .expect("a column");
+        let millions = |figure: &Figure| {
+            let (value, _) = figure.number().expect("a number");
+            (value / Decimal::from(1_000_000)).normalize()
+        };
+        let figure = &column.figures[position];
+        assert_eq!(millions(figure), Decimal::from(own), "{id}");
+        let versions: Vec<Decimal> = figure.versions().iter().map(millions).collect();
+        assert!(
+            versions.contains(&Decimal::from(later)),
+            "{id}: {versions:?}"
+        );
+    }
+}

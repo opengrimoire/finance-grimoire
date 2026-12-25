@@ -111,6 +111,7 @@ export const ONLINE: readonly Step[] = [
       await hand.use({ role: "button", name: ".*[Rr]evenues.*15,956,000,000.*" });
       await readFiling(hand, BOEING.revenue);
       await hand.session.press("Escape");
+      await hand.miss(SOURCE);
     },
   },
   {
