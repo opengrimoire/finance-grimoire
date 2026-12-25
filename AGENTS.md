@@ -2,17 +2,17 @@
 
 Finance Grimoire helps people access, export, visualize, analyze and chat with clean financial data from public companies. It starts with the United States and Mexico and later expands to all countries. It is a free, open-source (AGPL 3.0), local-first app, centered on the desktop.
 
-The project is at the design stage. No app code exists yet.
+The first version works from the source on Linux and Windows, with 20 companies of the United States. It has no public release and no public data yet.
 
 ## How to read this file
 
-Every architecture statement has one of these labels:
+Every product and architecture statement, here and in `docs/`, has one of these labels:
 
 - **Decided:** the maintainer chose it. Do not change it without asking.
 - **Proposed:** the current recommendation. The maintainer can still reject it, so confirm it before you build something that is hard to undo.
 - **Open:** no choice exists. Ask before you assume one.
 
-Update the label when a decision changes. Keep this file short: it holds durable context, not detailed designs.
+Update the label when a decision changes. Keep this file short: it holds durable context and a map of the docs, not detailed designs.
 
 ## Purpose
 
@@ -32,9 +32,9 @@ Good data does not replace judgment. The app helps users build and test their ow
 1. Investment analysis of public companies and portfolios.
 2. Later: accounting for people and private companies. This data is more sensitive and has more variables.
 
-**Decided first version:** about 20 US companies with statements, ratios, one forecast, charts and export. **Proposed:** leave out valuation ratios at first, because they need share prices.
+**Decided first version, built:** 20 US companies with statements, ratios, one forecast, charts, comparison and export. The ratios include valuation ratios, which need share prices.
 
-**Intended capabilities.** None of these exist yet:
+**Intended capabilities.** The first version has the statements, a revenue forecast, and all the ratios of the third point. The other points do not exist yet:
 
 - **Statements:** income statement, balance sheet and cash flow across periods and companies, with charts, tables and export.
 - **Forecasts:** several methods, compared by measured error, for the statements and their main drivers.
@@ -77,100 +77,18 @@ Good data does not replace judgment. The app helps users build and test their ow
 - **Missing data:** show it as missing. Never fill it silently.
 - **Money:** store exact decimals with an explicit currency and unit. Floating point is only for statistics.
 
-## Data sources
+## Docs
 
-Data that is public to read is not always free to redistribute. Read the current terms of a source before you add it, and record the result here.
-
-| Source | Content | Access | Redistribution |
-| --- | --- | --- | --- |
-| SEC EDGAR | US filings and XBRL facts | Free API and nightly bulk files, no key, at most 10 requests per second, declared user agent | The SEC FAQ says that filings are free to reuse. Known from search summaries, so read the page before release. |
-| CNBV | Mexican filings in XBRL | The [public query portal](https://stivconsultasexternas.cnbv.gob.mx/) lists filings and serves XBRL files without a login. No documented API. Tested with one filing in December 2026, so the depth of its history is unknown. | See [Mexican filings](#mexican-filings) |
-| BMV | Mexican filings and prices | Do not use. CNBV has the filings. | Its legal notice forbids copying, parsing and reproduction without written permission |
-| BIVA | Mexican filings | Not checked | **Open** |
-| Banco de México | Rates, inflation, exchange rates | Free API with a user token | Allowed if the source and its web address are cited |
-| INEGI | Mexican national statistics | Free API | Allowed with credit to INEGI. Known from search summaries. |
-| FRED | US and world macroeconomic series | Free API with a key | Its API terms appear to forbid caching and redistribution. Prefer the original publisher of each series. |
-| Share prices | Daily prices and volume | **Decided for now:** each user's device downloads its own copy. **Open:** which providers. | No source with confirmed redistribution rights. The long-term goal is to depend less on third parties. |
-
-Rules:
-
-- Shared data needs a recorded legal basis: a license, the terms of the source or the law, plus any remaining risk. Without one, each user's device downloads its own copy under the terms of that source.
-- Collect each filing once and share the result, so that users do not load public servers.
-- **Proposed:** keep price providers behind one interface, so that the app does not depend on a single provider.
-- Respect rate limits and access terms. Do not bypass a block, login or captcha.
-- Never turn off TLS verification. The CNBV server omits its intermediate certificate, so supply that certificate and keep the check on.
-- Do not put personal contact details in requests. Where a source requires a contact, such as the SEC, use the project contact from configuration. **Decided:** the contact is `contact@opengrimoire.org`.
-
-### Mexican filings
-
-**Decided:** the project extracts these filings from the CNBV and shares them with users. This includes the numbers and the text that the company wrote.
-
-**Proposed:**
-
-- Keep all text that has content. Drop only empty fields and visual formatting. Do not guess which text is useless.
-- Share images as a separate, optional download. In one tested filing of 14.7 MB, images were 73% of the size, and the rest compressed to about 0.4 MB.
-- Show the filing inside the app and highlight the number there. The CNBV page of a filing opens from a plain link, but it only offers a zip file with raw XBRL.
-- Store the CNBV link and the hash of the original file, so that anyone can compare the shared copy with the original.
-
-This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.htm) in force in December 2026, not legal advice:
-
-- **In favor:** the protection of a database does not extend to its data (Ley Federal del Derecho de Autor, article 107). The securities registry is public, and issuers must publish their reports (Ley del Mercado de Valores, articles 70 and 104).
-- **Remaining risk:** whoever makes a non-original database has exclusive use of it for 5 years (Ley Federal del Derecho de Autor, article 108). Text and images can have their own copyright, so they have less legal support than the numbers. The project has not found reuse terms for the CNBV portal.
-
-## Architecture
-
-**Decided:**
-
-- One multi-platform app built with Tauri v2, Rust and Svelte 5, similar to [Ganbaru](https://github.com/opengrimoire/ganbaru). Check how Ganbaru solves a problem before you design a new solution.
-- The desktop is the main platform. The order is Linux and Windows, then Android. Apple platforms have no date.
-- Shared data travels over BitTorrent. Each user downloads only the data they need, because the project cannot pay for large storage.
-- Uploading to other users is opt-in. Before the first download, tell the user that peers can see their IP address and the files they request, and explain how to hide the address.
-- The maintainer runs the first permanent seed.
-- AI uses the official command-line tools of the providers, with the user's own subscription, on the user's computer. It is opt-in.
-
-**Decided data between devices:**
-
-- **Synced:** small user data, such as portfolios, investor profile, thesis and settings.
-- **On demand:** company data. It can reach terabytes, so it never syncs. A phone asks the user's own desktop or server for what it needs.
-- Phones never use BitTorrent.
-- Phone access starts on the home network. Later it works from anywhere, as in Ganbaru.
-
-**Proposed data between devices:**
-
-- Return finished results or reduced chart points to the phone, not whole files. Keep a small cache of the companies that the user follows. `ChatLiveRead` in Ganbaru is an example of a live read.
-- Make sync much simpler than in Ganbaru: one person's devices, with no shared spaces. Do not adopt its sync engine. Evaluate its pairing, transport and chat provider crates for reuse.
-
-**Proposed languages, by where the code runs:**
-
-- **App core: Rust.** It covers parsing, storage, ratios, valuation, portfolios and common statistics. It is the only option here that runs well on every target device.
-- **Data pipeline: Python is allowed.** It runs on maintainer machines, not on user devices. XBRL processing uses Arelle (Apache 2.0) instead of a new parser. OCR is only for documents without structured data.
-- **R and Python as references.** Tests compare Rust results with established R and Python packages.
-- **R and Python as plugins.** Desktop users can run them for advanced models. The core never needs them.
-- **C only through existing libraries** with maintained Rust bindings.
-
-Rust has strong linear algebra and optimization crates, but its econometrics crates are young. Do not depend on one without checking its results, maintainers and use.
-
-**Proposed charts:** Svelte with D3 for scales, layout and interaction. Draw dense series on canvas or WebGL, because one SVG element per point is slow. Reduce points to the screen resolution before drawing.
-
-**Proposed data distribution:**
-
-- Publish immutable, versioned files, split so that a user can get one company without the rest.
-- Sign a manifest that lists the current files and their hashes. The app rejects data that does not match.
-- Use an existing library such as `librqbit`. Do not write a new BitTorrent implementation.
-- Keep the transport behind an interface, with plain HTTPS as an alternative. HTTPS serves blocked networks and users who do not want peers to see their address.
-- Add an independent HTTPS mirror, such as the Internet Archive, so that the data survives if the first seed stops.
-- To hide an address, explain a VPN and support a proxy. Do not suggest Tor, because BitTorrent clients can reveal the real address through it.
-
-**Proposed country support:** put sources, taxonomies, tax rules, depreciation rules, calendars and currencies in one module per country. The core has no country-specific logic.
-
-**Proposed plugins:** a plugin runs in a separate process with only the permissions that the user grants. Plugins are code, so they never arrive or run automatically through data distribution or sync.
-
-**Open:**
-
-- Local storage and query engines for company data.
-- Which Ganbaru crates to reuse, and whether to share or copy them.
-- How a phone later reaches the user's desktop from anywhere. The project cannot pay for a server, so check the self-hosted relay and VPN options of Ganbaru first.
-- Who builds and signs the shared data, and where the signing key lives.
+| File | Content |
+| --- | --- |
+| [docs/data-sources.md](docs/data-sources.md) | Sources, legal basis, Mexican filings and share prices |
+| [docs/architecture.md](docs/architecture.md) | Parts, languages, storage, data distribution, signing and devices |
+| [docs/data-pipeline.md](docs/data-pipeline.md) | How a maintainer builds, checks and renews the shared data |
+| [docs/publishing.md](docs/publishing.md) | How the maintainer makes the keys, signs and uploads the data, and undoes a mistake |
+| [docs/measures.md](docs/measures.md) | How the app calculates each measure and ratio, and the source of each definition |
+| [docs/forecast.md](docs/forecast.md) | The methods of the forecast, their test in the past and the range |
+| [docs/ui.md](docs/ui.md) | Interface rules |
+| [docs/decisions/dependencies.md](docs/decisions/dependencies.md) | Why each dependency is here |
 
 ## Earlier work
 
@@ -187,7 +105,28 @@ The repository started as school and university work. That code is only in the G
 
 - The maintainer's first language is not English. Ask when a request is unclear or has more than one relevant meaning.
 - Challenge a technical choice when you see a better option, and explain why. Check current sources, because libraries and data terms change.
-- Work on `dev`. Do not push directly to `main` unless the maintainer asks.
+- Work in short-lived topic branches from `dev`, with neutral names such as `feat/first-version`. Open pull requests into `dev`. Do not push directly to `dev` or `main`, and merge only when the maintainer asks.
 - Write documentation in simplified technical English: short sentences, active voice and one idea per sentence.
 - Use sentence case. Do not hard-wrap paragraphs. Do not use em dashes or double dashes in prose.
 - Add build, test and check commands to this file when they exist.
+
+## Commands
+
+You need Node, Rust, `uv`, `cargo-audit` and the [system libraries of Tauri](https://v2.tauri.app/start/prerequisites/). `shots:app` also needs `xvfb` and `ffmpeg`. Run `pnpm install` and `pnpm run setup` once. The setup installs the Python packages, a browser for tests and a Git hook that checks commit messages.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm run app` | Starts the app for development |
+| `pnpm run validate` | Runs every check: format, repository rules, lint, types, tests, builds, licenses and audits |
+| `pnpm run format` | Formats Rust, TypeScript, Svelte and Python |
+| `pnpm run test` | Runs all tests. `test:rust`, `test:web`, `test:browser` and `test:pipeline` run one part. |
+| `pnpm run data:build` | Downloads new filings, checks the numbers and writes the files to publish. See [docs/data-pipeline.md](docs/data-pipeline.md). |
+| `pnpm run data:rehearse` | Signs the published files with keys for tests and serves them on this device like GitHub does. With `--app`, it also starts the app. See [docs/publishing.md](docs/publishing.md). |
+| `pnpm run check:data` | Runs the tests that need the original filings or the published files. It downloads missing filings. It is not part of `validate`. |
+| `pnpm run shots` | Saves screenshots of the interface with fixture data, by screen, width, theme and language, in `~/.cache/finance-grimoire/shots` |
+| `pnpm run shots:app` | Saves one screenshot of the real app on a virtual display |
+| `pnpm run test:app` | Uses a built app as a new user does, from an empty profile to work without a connection. See "Packages" in [docs/architecture.md](docs/architecture.md). |
+| `pnpm run check:rules` | Finds colors outside the token file, native controls, texts outside the catalogs and wrong commit messages |
+| `pnpm run check:root` | Checks that a release build stops without a trusted root and with a root for tests |
+
+`validate` needs only small fixtures, so it also runs in CI. Put an exception to an audit in `.cargo/audit.toml` with its date and reason. An advisory with a fix that can be installed is never ignored.

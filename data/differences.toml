@@ -1,0 +1,293 @@
+# Reasons for the differences that `fg-publish compare` finds and that are right.
+#
+# `check` is the comparison: `raw` (each number with the service of the SEC), `newest` (each value with the newest filing), `identity` (each total with its lines) or `quarters` (each year with its quarters).
+# `largest` is the largest difference that the reason covers, in the unit of the measure. A larger one, a new one and a reason that nothing needs stop the build.
+# Correct the rules first. Write a reason only after you read the filing.
+
+[[explanation]]
+company = "aapl"
+check = "quarters"
+items = ["net_borrowing"]
+periods = ["2019"]
+largest = 36000000
+reason = "The 10-Q filings of fiscal 2020 show 36 million of commercial paper of the year before in its own line. The older filings have it in the line for other financing."
+filing = "https://www.sec.gov/Archives/edgar/data/320193/000032019320000052/a10-qq220203282020.htm"
+
+[[explanation]]
+company = "msft"
+check = "quarters"
+items = ["revenue"]
+periods = ["2016"]
+largest = 5834000000
+reason = "The company adopted the new revenue standard for all years. Its filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/789019/000156459018019062/msft-10k_20180630.htm"
+
+[[explanation]]
+company = "ups"
+check = "quarters"
+items = ["revenue"]
+periods = ["2016"]
+largest = 704000000
+reason = "The company adopted the new revenue standard for all years. Its filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/1090727/000109072719000006/ups-12312018x10k.htm"
+
+[[explanation]]
+company = "dal"
+check = "quarters"
+items = ["revenue"]
+periods = ["2016", "2017"]
+largest = 189000000
+reason = "The company adopted the new revenue standard for all years. Its filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790419000003/dal1231201810k.htm"
+
+[[explanation]]
+company = "nvda"
+check = "newest"
+items = ["share_based_compensation"]
+periods = ["2019Q3"]
+largest = 2000000
+reason = "The note about the segments shows 140 million for the quarter. The cash flow statements give 400 million for nine months and 262 million for six months, which is 138 million."
+filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581019000170/nvda2020q310q.htm"
+
+[[explanation]]
+company = "nvda"
+check = "newest"
+items = ["dividends_paid"]
+periods = ["2024Q3"]
+largest = 2000000
+reason = "The statement of shareholders' equity shows 99 million for the quarter. The cash flow statements give 296 million for nine months and 199 million for six months, which is 97 million."
+filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581024000316/nvda-20241027.htm"
+
+[[explanation]]
+company = "nvda"
+check = "newest"
+items = ["dividends_paid"]
+periods = ["2027Q2", "2027Q3"]
+largest = 47000000
+reason = "The text gives the dividends of the quarter in billions, as a rounded number. The statement has the exact number."
+filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000075/nvda-20260726.htm"
+
+[[explanation]]
+company = "googl"
+check = "quarters"
+items = ["depreciation_and_amortization", "ebitda"]
+periods = ["2021", "2022"]
+largest = 2453000000
+reason = "Since the 10-K of fiscal 2023, the cash flow statement only shows the depreciation of property and equipment. The older quarters also have amortization and impairment. EBITDA has the same difference."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204424000022/goog-20231231.htm"
+
+[[explanation]]
+company = "nflx"
+check = "newest"
+items = ["cost_of_revenue"]
+periods = ["2016Q4", "2017Q4"]
+largest = 106980000
+reason = "In the fourth quarter of 2018 the company moved the cost of some employees to the cost of revenues, also in the older quarters. The value shown is the one that agrees with the other quarters of its year."
+filing = "https://www.sec.gov/Archives/edgar/data/1065280/000106528019000043/form10k_q418.htm"
+
+[[explanation]]
+company = "dis"
+check = "identity"
+items = ["change_in_cash"]
+periods = ["2019Q2", "2019T2", "2019Q3", "2019T3", "2019Q4", "2019T4", "2019", "2020Q1", "2020T1", "2020Q2", "2020T2", "2020T3", "2020Q4", "2020T4", "2020", "2021Q1", "2021T1", "2021T2", "2021T3", "2021T4", "2021", "2022Q1", "2022T4", "2022"]
+largest = 11211000000
+reason = "The change in cash includes the cash flows of discontinued operations, which are the sports networks that the company had to sell. The statement shows them in separate lines."
+filing = "https://www.sec.gov/Archives/edgar/data/1744489/000174448920000197/dis-20201003.htm"
+
+[[explanation]]
+company = "dis"
+check = "quarters"
+items = ["change_in_cash"]
+periods = ["2016"]
+largest = 306000000
+reason = "The company adopted the new standard that counts restricted cash as part of cash. Its later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/1744489/000174448919000225/fy2019q410k.htm"
+
+[[explanation]]
+company = "amzn"
+check = "quarters"
+items = ["change_in_cash"]
+periods = ["2016"]
+largest = 315000000
+reason = "The company adopted the new standard that counts restricted cash as part of cash. Its later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872419000004/amzn-20181231x10k.htm"
+
+[[explanation]]
+company = "amzn"
+check = "quarters"
+items = ["capital_expenditure", "free_cash_flow"]
+periods = ["2016"]
+largest = 1067000000
+reason = "The later filings show the purchases of property before the incentives of vendors. The older quarters show them after the incentives."
+filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872419000004/amzn-20181231x10k.htm"
+
+[[explanation]]
+company = "wmt"
+check = "quarters"
+items = ["change_in_cash"]
+periods = ["2017"]
+largest = 91000000
+reason = "The company adopted the new standard that counts restricted cash as part of cash. Its later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/104169/000010416919000016/wmtform10-kx1312019.htm"
+
+[[explanation]]
+company = "nee"
+check = "quarters"
+items = ["change_in_cash"]
+periods = ["2016"]
+largest = 36000000
+reason = "The company adopted the new standard that counts restricted cash as part of cash. Its later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/753308/000075330819000039/nee-12312018x10k.htm"
+
+[[explanation]]
+company = "dal"
+check = "quarters"
+items = ["change_in_cash"]
+periods = ["2016"]
+largest = 10000000
+reason = "The company adopted the new standard that counts restricted cash as part of cash. Its later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790419000003/dal1231201810k.htm"
+
+[[explanation]]
+company = "pfe"
+check = "quarters"
+items = ["change_in_cash"]
+periods = ["2016"]
+largest = 5000000
+reason = "The company adopted the new standard that counts restricted cash as part of cash. Its later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/78003/000007800319000015/pfe-12312018x10kshell.htm"
+
+[[explanation]]
+company = "fcx"
+check = "quarters"
+items = ["change_in_cash"]
+periods = ["2016", "2017"]
+largest = 11000000
+reason = "The company adopted the new standard that counts restricted cash as part of cash. Its later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125919000009/a2018form10-k.htm"
+
+[[explanation]]
+company = "tsla"
+check = "quarters"
+items = ["investing_cash_flow", "exchange_effect", "change_in_cash"]
+periods = ["2016"]
+largest = 336201000
+reason = "The company adopted the new standard that counts restricted cash as part of cash. Its later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000156459019003165/tsla-10k_20181231.htm"
+
+[[explanation]]
+company = "tsla"
+check = "identity"
+items = ["net_income_to_common"]
+periods = ["2017T4", "2017"]
+largest = 600000
+reason = "Since fiscal 2018 the company rounds its numbers to millions. The two lines come from filings with different rounding."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000156459021004599/tsla-10k_20201231.htm"
+
+[[explanation]]
+company = "tsla"
+check = "quarters"
+items = ["net_income_to_common"]
+periods = ["2019"]
+largest = 8000000
+reason = "The company paid 8 million above book value to minority owners. The filings show it for nine months and for the year, but not in the quarter where it belongs."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000156459021004599/tsla-10k_20201231.htm"
+
+[[explanation]]
+company = "ko"
+check = "identity"
+items = ["change_in_cash"]
+periods = ["2017Q4", "2018Q1", "2018Q2", "2018Q4"]
+largest = 62000000
+reason = "The change in cash also has the cash of operations that were held for sale. The older filings show it in a separate line."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000002134420000006/a2019123110-k.htm"
+
+[[explanation]]
+company = "ko"
+check = "quarters"
+items = ["change_in_cash"]
+periods = ["2016"]
+largest = 8000000
+reason = "The company adopted the new standard that counts restricted cash as part of cash. Its later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000002134420000006/a2019123110-k.htm"
+
+[[explanation]]
+company = "ko"
+check = "quarters"
+items = ["income_from_continuing_operations", "operating_cash_flow", "investing_cash_flow", "change_in_cash", "free_cash_flow"]
+periods = ["2017"]
+largest = 102000000
+reason = "The bottling operations in Africa came back from discontinued operations in the second quarter of 2019. The later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000002134419000034/a2019062810-q.htm"
+
+[[explanation]]
+company = "ko"
+check = "quarters"
+items = ["revenue", "cost_of_revenue", "income_from_continuing_operations", "operating_cash_flow", "investing_cash_flow", "financing_cash_flow", "free_cash_flow"]
+periods = ["2018"]
+largest = 672000000
+reason = "The bottling operations in Africa came back from discontinued operations in the second quarter of 2019. The later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000002134419000034/a2019062810-q.htm"
+
+[[explanation]]
+company = "nke"
+check = "quarters"
+items = ["net_borrowing"]
+periods = ["2018", "2019"]
+largest = 29000000
+reason = "The later filings move small repayments of debt and leases to the line for other financing. The older quarters show them in their own lines."
+filing = "https://www.sec.gov/Archives/edgar/data/320187/000032018720000047/nke-531202010k.htm"
+
+[[explanation]]
+company = "nke"
+check = "quarters"
+items = ["depreciation_and_amortization", "ebitda"]
+periods = ["2023", "2024"]
+largest = 157000000
+reason = "Since fiscal 2025 the cash flow statement has one line for depreciation and amortization. The older quarters have two, and the second one also has impairment and other costs. EBITDA has the same difference."
+filing = "https://www.sec.gov/Archives/edgar/data/320187/000032018725000047/nke-20250531.htm"
+
+[[explanation]]
+company = "jnj"
+check = "quarters"
+items = ["income_from_continuing_operations", "ebit", "ebitda"]
+periods = ["2021", "2022"]
+largest = 3077000000
+reason = "The company moved its consumer health business, Kenvue, to discontinued operations in 2023. The filings show the new numbers for the year, but not for each quarter with the same basis."
+filing = "https://www.sec.gov/Archives/edgar/data/200406/000020040624000013/jnj-20231231.htm"
+
+[[explanation]]
+company = "pfe"
+check = "quarters"
+items = ["cost_of_revenue"]
+periods = ["2016"]
+largest = 6000000
+reason = "A new accounting standard moves part of the pension costs out of the cost of sales. The later filings show it for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/78003/000007800319000015/pfe-12312018x10kshell.htm"
+
+[[explanation]]
+company = "pfe"
+check = "quarters"
+items = ["share_based_compensation", "capital_expenditure", "free_cash_flow"]
+periods = ["2020"]
+largest = 40000000
+reason = "The company moved its Upjohn and Meridian businesses to discontinued operations. The later filings show the new numbers for the year, but not for each quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/78003/000007800322000027/pfe-20211231.htm"
+
+[[explanation]]
+company = "ups"
+check = "newest"
+items = ["share_repurchases"]
+periods = ["2025Q2"]
+largest = 1000000000
+reason = "The note of the later 10-Q gives the 1.0 billion of the first six months also for the second quarter. The cash flow statements show 1.0 billion for the first quarter and for six months, so the second quarter has none."
+filing = "https://www.sec.gov/Archives/edgar/data/1090727/000162828026053249/ups-20260630.htm"
+
+[[explanation]]
+company = "ups"
+check = "identity"
+items = ["change_in_cash"]
+periods = ["2024Q2", "2024Q3"]
+largest = 10000000
+reason = "The change in cash leaves out the cash of a business that was held for sale. The statement shows it in a separate line."
+filing = "https://www.sec.gov/Archives/edgar/data/1090727/000109072724000045/ups-20240630.htm"

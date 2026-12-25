@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xml="http://www.w3.org/XML/1998/namespace">
+  <link:roleRef roleURI="http://www.xbrl.org/2009/role/negatedLabel" xlink:type="simple" xlink:href="http://www.xbrl.org/lrr/role/negated-2009-12-16.xsd#negatedLabel"/>
+  <link:labelLink xlink:type="extended" xlink:role="http://www.xbrl.org/2003/role/link">
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_Revenues" xlink:label="Revenues"/>
+    <link:label xlink:type="resource" xlink:label="Revenues-text" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Net sales</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="Revenues" xlink:to="Revenues-text"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_CostOfRevenue" xlink:label="CostOfRevenue"/>
+    <link:label xlink:type="resource" xlink:label="CostOfRevenue-text" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Cost of sales</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="CostOfRevenue" xlink:to="CostOfRevenue-text"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_RestructuringCharges" xlink:label="RestructuringCharges"/>
+    <link:label xlink:type="resource" xlink:label="RestructuringCharges-text" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Restructuring</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="RestructuringCharges" xlink:to="RestructuringCharges-text"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_NonoperatingIncomeExpense" xlink:label="NonoperatingIncomeExpense"/>
+    <link:label xlink:type="resource" xlink:label="NonoperatingIncomeExpense-text" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Other income/(expense), net</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="NonoperatingIncomeExpense" xlink:to="NonoperatingIncomeExpense-text"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_IncomeTaxExpenseBenefit" xlink:label="IncomeTaxExpenseBenefit"/>
+    <link:label xlink:type="resource" xlink:label="IncomeTaxExpenseBenefit-text" xlink:role="http://www.xbrl.org/2009/role/negatedLabel" xml:lang="en-US">Provision for income taxes</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="IncomeTaxExpenseBenefit" xlink:to="IncomeTaxExpenseBenefit-text"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_NetIncomeLoss" xlink:label="NetIncomeLoss"/>
+    <link:label xlink:type="resource" xlink:label="NetIncomeLoss-text" xlink:role="http://www.xbrl.org/2003/role/totalLabel" xml:lang="en-US">Net income</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="NetIncomeLoss" xlink:to="NetIncomeLoss-text"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_EarningsPerShareBasic" xlink:label="EarningsPerShareBasic"/>
+    <link:label xlink:type="resource" xlink:label="EarningsPerShareBasic-text" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Basic (in dollars per share)</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="EarningsPerShareBasic" xlink:to="EarningsPerShareBasic-text"/>
+    <link:loc xlink:type="locator" xlink:href="us-gaap-small.xsd#us-gaap_IncomeStatementAbstract" xlink:label="IncomeStatementAbstract"/>
+    <link:label xlink:type="resource" xlink:label="IncomeStatementAbstract-text" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Income Statement [Abstract]</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="IncomeStatementAbstract" xlink:to="IncomeStatementAbstract-text"/>
+  </link:labelLink>
+</link:linkbase>

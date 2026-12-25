@@ -1,0 +1,70 @@
+/* Added to the page of a filing when the app serves it. The page is a document, so it stays white in both
+   themes. The marker has the light colors of the tokens "marker" and "rule-strong". */
+
+:root {
+  color-scheme: only light;
+}
+
+body {
+  margin: 16px;
+  background: #ffffff;
+  color: #000000;
+}
+
+.fg-image {
+  display: inline-block;
+  overflow: hidden;
+  border: 1px solid #82828e;
+  color: #52525c;
+  font: 9pt sans-serif;
+  text-align: center;
+}
+
+/* The identifiers of the document itself start with "x-". A table is only the area of a number, not its place. */
+:target:not([id^="x-"], table) {
+  background-color: #ffe173 !important;
+  box-shadow: inset 0 -2px 0 #82828e !important;
+  scroll-margin-block: 40vh;
+}
+
+:target:not([id^="x-"], table) * {
+  background-color: transparent !important;
+}
+
+/* A page is often wider than the panel. The scroll bars are always visible, so that the user sees it. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background-color: #f4f4f7;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid #f4f4f7;
+  border-radius: 6px;
+  background-color: #82828e;
+}
+
+::-webkit-scrollbar-corner {
+  background-color: #f4f4f7;
+}
+
+/* The links to the parts before and after this one. The first and the last part have only one of them. */
+.fg-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-block: 16px;
+  color: #52525c;
+  font: 13px sans-serif;
+  text-align: left;
+}
+
+.fg-parts:target,
+.fg-parts:target * {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.fg-parts a {
+  color: #404048;
+}

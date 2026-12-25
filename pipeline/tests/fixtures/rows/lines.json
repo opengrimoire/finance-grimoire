@@ -1,0 +1,53 @@
+[
+  {
+    "cik": 320193,
+    "accession": "0000320193-17-000070",
+    "form": "10-K",
+    "filed": "2017-11-03",
+    "role": "http://www.apple.com/role/ConsolidatedStatementsOfOperations",
+    "title": "1001000 - Statement - CONSOLIDATED STATEMENTS OF OPERATIONS",
+    "statement": "income",
+    "position": 0,
+    "depth": 0,
+    "namespace": "http://fasb.org/us-gaap/2017-01-31",
+    "tag": "IncomeStatementAbstract",
+    "label": "Income Statement [Abstract]",
+    "heading": true,
+    "negated": false,
+    "total": false
+  },
+  {
+    "cik": 320193,
+    "accession": "0000320193-17-000070",
+    "form": "10-K",
+    "filed": "2017-11-03",
+    "role": "http://www.apple.com/role/ConsolidatedStatementsOfCashFlows",
+    "title": "1005000 - Statement - CONSOLIDATED STATEMENTS OF CASH FLOWS",
+    "statement": "cash_flow",
+    "position": 8,
+    "depth": 3,
+    "namespace": "http://fasb.org/us-gaap/2017-01-31",
+    "tag": "OtherNoncashIncomeExpense",
+    "label": "Other",
+    "heading": false,
+    "negated": true,
+    "total": true
+  },
+  {
+    "cik": 320193,
+    "accession": "0000320193-17-000070",
+    "form": "10-K",
+    "filed": "2017-11-03",
+    "role": "http://www.apple.com/role/DocumentAndEntityInformation",
+    "title": "0001000 - Document - Document and Entity Information",
+    "statement": null,
+    "position": 0,
+    "depth": 0,
+    "namespace": "http://www.apple.com/20170930",
+    "tag": "DocumentAndEntityInformationAbstract",
+    "label": "Document And Entity Information [Abstract]",
+    "heading": true,
+    "negated": false,
+    "total": false
+  }
+]

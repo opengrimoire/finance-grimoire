@@ -1,0 +1,231 @@
+name: check
+
+on:
+  pull_request:
+    branches: [dev, main]
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_INCREMENTAL: "0"
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  # The commit messages of the pull request are checked, not the temporary merge commit.
+  PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+
+      - name: Install tools
+        run: |
+          corepack enable
+          rustup show
+          .github/scripts/install-linux-tools.sh
+
+      # actions/cache v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+
+      - name: Install packages
+        run: |
+          pnpm install --frozen-lockfile
+          uv sync --locked --project pipeline
+          pnpm --dir apps/client exec playwright install --with-deps --only-shell chromium
+
+      - name: Run every check
+        run: pnpm run validate
+
+  windows:
+    name: Windows
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+
+      - name: Install tools
+        run: |
+          corepack enable
+          rustup show
+
+      # actions/cache v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+
+      # The app embeds the built interface, so the interface comes first.
+      - name: Build
+        run: pnpm run build
+
+      - name: Lint Rust
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: |
+          pnpm run test:rust
+          pnpm run test:web
+
+  # The packages of the next two jobs trust only their own small data set, so nobody can mistake them for a release.
+  linux-packages:
+    name: Linux packages
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+
+      - name: Install tools
+        run: |
+          corepack enable
+          rustup show
+          .github/scripts/install-linux-tools.sh
+          sudo apt-get install --yes --no-install-recommends webkit2gtk-driver
+
+      # actions/cache v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: packages-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the AppImage and the .deb
+        run: .github/scripts/build-test-packages.sh test-packages appimage,deb
+
+      - name: Install the .deb and use the app
+        run: |
+          sudo apt-get install --yes ./test-packages/packages/*.deb
+          .github/scripts/use-on-linux.sh /usr/bin/finance-grimoire
+
+      - name: Start the AppImage
+        run: |
+          chmod +x test-packages/packages/*.AppImage
+          .github/scripts/use-on-linux.sh test-packages/packages/*.AppImage --run start
+        env:
+          # The runner has no FUSE, which an AppImage uses to open itself.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+
+      # actions/upload-artifact v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: test-packages-linux
+          path: test-packages
+          retention-days: 30
+
+  windows-packages:
+    name: Windows packages
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+
+      - name: Install tools
+        run: |
+          corepack enable
+          rustup show
+
+      # actions/cache v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: packages-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the installer
+        run: .github/scripts/build-test-packages.sh test-packages nsis
+
+      - name: Install the app
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem test-packages/packages/*.exe
+          $process = Start-Process $installer -ArgumentList "/S" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "The installer ended with $($process.ExitCode)" }
+          Get-ChildItem "$env:LOCALAPPDATA/Finance Grimoire test"
+          & "$env:EDGEWEBDRIVER/msedgedriver.exe" --version
+          Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application" -Directory | Select-Object Name
+
+      - name: Use the app
+        run: |
+          # Bash keeps the case of a name, and Windows calls this variable EdgeWebDriver.
+          export WEBVIEW_DRIVER="${EdgeWebDriver:?}/msedgedriver.exe"
+          pnpm run test:app --app "$LOCALAPPDATA/Finance Grimoire test/finance-grimoire.exe" \
+            --site test-packages/site --pictures test-packages/pictures
+
+      # actions/upload-artifact v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: test-packages-windows
+          path: test-packages
+          retention-days: 30

@@ -1,0 +1,7 @@
+# How long a signature is valid. Without a new one, the app shows a notice and keeps the data that it has.
+# "Renew the list" in docs/publishing.md explains what to do before a date passes.
+
+# Days for the list of data, which the publishing key signs.
+list_days = 90
+# Days for the root, which the main key signs.
+root_days = 1095

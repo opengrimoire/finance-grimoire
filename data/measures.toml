@@ -1,0 +1,1568 @@
+# The standardized lines of the three statements, and where each filing has them.
+#
+# version: the form of this file. An app refuses a higher number.
+#
+# measure
+#   also_in: another statement that shows the line too.
+#   kind: `flow` adds up over time, `balance` is measured at one moment, and `average` belongs to a period but does not add up.
+#   tags: ways to read it from one filing, with the best one first. A list inside the list is a sum.
+#     A number counts only when the statement itself shows it. `origin = "note"` also accepts a note, and `origin = "cover"` reads the cover.
+#     `also` lists other names of the same line. `either_sign` is for a cost that some filings show as negative by mistake.
+#     `minus` turns the sign, `optional` marks a part that may be missing, and `dimensions` names one part of the company. `since` ignores periods that end before a day. `filed_before` ignores filings from that day on.
+#   none_when_absent: a statement without the line says that there was none of it in that time.
+#   formula: how to calculate it from other measures when the filing does not have it. Inputs in `optional` may be missing. `rest` says that the result is what the other lines leave of a total, so it also takes in a line that only some of the periods have.
+# exception: another rule for one company, with its reason and a filing that shows it. `tags` go before the usual ones, `only` drops the usual ones, and `absent` says that the company has no such item. Only an exception may use a tag that the company invented. `mistaken_unit` corrects filings that tag a number in millions as if it were a number of units: numbers smaller than `below` are multiplied by `factor`. `wrong` lists quarters for which a filing gives a wrong number, which is then not used.
+#
+# All costs and payments are positive.
+version = 1
+
+# Income statement
+
+[[measure]]
+id = "revenue"
+statement = "income"
+kind = "flow"
+tags = [
+  "Revenues",
+  "RevenueFromContractWithCustomerExcludingAssessedTax",
+  "SalesRevenueNet",
+  "SalesRevenueGoodsNet",
+  "RegulatedAndUnregulatedOperatingRevenue",
+]
+
+[[measure]]
+id = "cost_of_revenue"
+statement = "income"
+kind = "flow"
+tags = [
+  "CostOfRevenue",
+  "CostOfGoodsAndServicesSold",
+  "CostOfGoodsSold",
+]
+
+[[measure]]
+id = "gross_profit"
+statement = "income"
+kind = "flow"
+tags = ["GrossProfit"]
+formula = { plus = ["revenue"], minus = ["cost_of_revenue"] }
+
+[[measure]]
+id = "research_and_development"
+statement = "income"
+kind = "flow"
+tags = [
+  "ResearchAndDevelopmentExpense",
+  "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+]
+
+[[measure]]
+id = "selling_general_and_administrative"
+statement = "income"
+kind = "flow"
+tags = [
+  "SellingGeneralAndAdministrativeExpense",
+  ["SellingAndMarketingExpense", "GeneralAndAdministrativeExpense"],
+  ["MarketingExpense", "GeneralAndAdministrativeExpense"],
+  "GeneralAndAdministrativeExpense",
+]
+
+[[measure]]
+id = "other_operating_expenses"
+statement = "income"
+kind = "flow"
+formula = { plus = ["revenue"], minus = ["cost_of_revenue", "research_and_development", "selling_general_and_administrative", "operating_income"], optional = ["cost_of_revenue", "research_and_development", "selling_general_and_administrative"], rest = true }
+
+[[measure]]
+id = "operating_income"
+statement = "income"
+kind = "flow"
+tags = ["OperatingIncomeLoss"]
+
+[[measure]]
+id = "interest_expense"
+statement = "income"
+kind = "flow"
+tags = [
+  "InterestExpense",
+  "InterestExpenseNonoperating",
+  "InterestAndDebtExpense",
+  { tag = "InterestExpense", origin = "note" },
+  { tag = "InterestExpenseNonoperating", origin = "note" },
+]
+
+[[measure]]
+id = "other_non_operating_income"
+statement = "income"
+kind = "flow"
+formula = { plus = ["income_before_tax", "interest_expense"], minus = ["operating_income"], optional = ["interest_expense"], rest = true }
+
+[[measure]]
+id = "income_before_tax"
+statement = "income"
+kind = "flow"
+tags = [
+  "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+  "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+]
+
+[[measure]]
+id = "income_tax"
+statement = "income"
+kind = "flow"
+tags = ["IncomeTaxExpenseBenefit"]
+
+[[measure]]
+id = "other_income_after_tax"
+statement = "income"
+kind = "flow"
+formula = { plus = ["income_from_continuing_operations", "income_tax"], minus = ["income_before_tax"], rest = true }
+
+[[measure]]
+id = "income_from_continuing_operations"
+statement = "income"
+kind = "flow"
+tags = [
+  "IncomeLossFromContinuingOperationsIncludingPortionAttributableToNoncontrollingInterest",
+  "IncomeLossFromContinuingOperations",
+]
+formula = { plus = ["net_income"], minus = ["income_from_discontinued_operations"], optional = ["income_from_discontinued_operations"] }
+
+[[measure]]
+id = "income_from_discontinued_operations"
+statement = "income"
+kind = "flow"
+tags = [
+  "IncomeLossFromDiscontinuedOperationsNetOfTax",
+  "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity",
+]
+
+[[measure]]
+id = "net_income"
+statement = "income"
+also_in = "cash_flow"
+kind = "flow"
+tags = ["ProfitLoss", "NetIncomeLoss"]
+
+[[measure]]
+id = "income_of_minority_owners"
+statement = "income"
+kind = "flow"
+tags = [
+  "NetIncomeLossAttributableToNoncontrollingInterest",
+  "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest",
+  [
+    "IncomeLossFromContinuingOperationsAttributableToNoncontrollingEntity",
+    { tag = "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToNoncontrollingInterest", optional = true },
+  ],
+]
+
+[[measure]]
+id = "net_income_to_parent"
+statement = "income"
+kind = "flow"
+tags = ["NetIncomeLoss"]
+formula = { plus = ["net_income"], minus = ["income_of_minority_owners"], optional = ["income_of_minority_owners"] }
+
+[[measure]]
+id = "preferred_dividends"
+statement = "income"
+kind = "flow"
+tags = ["PreferredStockDividendsIncomeStatementImpact"]
+none_when_absent = true
+
+[[measure]]
+id = "net_income_to_common"
+statement = "income"
+kind = "flow"
+tags = ["NetIncomeLossAvailableToCommonStockholdersBasic"]
+formula = { plus = ["net_income_to_parent"], minus = ["preferred_dividends"], optional = ["preferred_dividends"] }
+
+[[measure]]
+id = "ebit"
+statement = "income"
+kind = "flow"
+formula = { plus = ["income_before_tax", "interest_expense"] }
+
+[[measure]]
+id = "ebitda"
+statement = "income"
+kind = "flow"
+formula = { plus = ["ebit", "depreciation_and_amortization"] }
+
+[[measure]]
+id = "earnings_per_share"
+statement = "income"
+kind = "average"
+quantity = "per_share"
+tags = ["EarningsPerShareBasic", "EarningsPerShareBasicAndDiluted"]
+
+[[measure]]
+id = "diluted_earnings_per_share"
+statement = "income"
+kind = "average"
+quantity = "per_share"
+tags = ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"]
+
+[[measure]]
+id = "average_shares"
+statement = "income"
+kind = "average"
+quantity = "shares"
+tags = [
+  "WeightedAverageNumberOfSharesOutstandingBasic",
+  "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+  "WeightedAverageNumberOfSharesIssuedBasic",
+  { tag = "WeightedAverageNumberOfSharesOutstandingBasic", origin = "note" },
+]
+
+[[measure]]
+id = "diluted_average_shares"
+statement = "income"
+kind = "average"
+quantity = "shares"
+tags = [
+  "WeightedAverageNumberOfDilutedSharesOutstanding",
+  "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+  { tag = "WeightedAverageNumberOfDilutedSharesOutstanding", origin = "note" },
+]
+
+[[measure]]
+id = "dividends_per_share"
+statement = "income"
+kind = "average"
+quantity = "per_share"
+tags = [
+  "CommonStockDividendsPerShareDeclared",
+  "CommonStockDividendsPerShareCashPaid",
+  { tag = "CommonStockDividendsPerShareDeclared", origin = "note" },
+  { tag = "CommonStockDividendsPerShareCashPaid", origin = "note" },
+]
+
+# Balance sheet
+
+[[measure]]
+id = "cash"
+statement = "balance"
+kind = "balance"
+tags = ["CashAndCashEquivalentsAtCarryingValue"]
+
+[[measure]]
+id = "short_term_investments"
+statement = "balance"
+kind = "balance"
+tags = [
+  "ShortTermInvestments",
+  "MarketableSecuritiesCurrent",
+  "AvailableForSaleSecuritiesCurrent",
+  "OtherShortTermInvestments",
+  "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+  "DebtSecuritiesAvailableForSaleExcludingAccruedInterestCurrent",
+]
+
+[[measure]]
+id = "receivables"
+statement = "balance"
+kind = "balance"
+tags = [
+  "AccountsReceivableNetCurrent",
+  "ReceivablesNetCurrent",
+  "AccountsNotesAndLoansReceivableNetCurrent",
+]
+
+[[measure]]
+id = "inventories"
+statement = "balance"
+kind = "balance"
+tags = [
+  "InventoryNet",
+  "InventoryFinishedGoodsNetOfReserves",
+  "InventoryNetOfAllowancesCustomerAdvancesAndProgressBillings",
+]
+
+[[measure]]
+id = "other_current_assets"
+statement = "balance"
+kind = "balance"
+formula = { plus = ["current_assets"], minus = ["cash", "short_term_investments", "receivables", "inventories"], optional = ["short_term_investments", "receivables", "inventories"], rest = true }
+
+[[measure]]
+id = "current_assets"
+statement = "balance"
+kind = "balance"
+tags = ["AssetsCurrent"]
+
+[[measure]]
+id = "property_plant_and_equipment"
+statement = "balance"
+kind = "balance"
+tags = [
+  "PropertyPlantAndEquipmentNet",
+  "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization",
+  "PublicUtilitiesPropertyPlantAndEquipmentNet",
+]
+
+[[measure]]
+id = "long_term_investments"
+statement = "balance"
+kind = "balance"
+tags = [
+  "MarketableSecuritiesNoncurrent",
+  "AvailableForSaleSecuritiesNoncurrent",
+  "LongTermInvestments",
+  "OtherLongTermInvestments",
+]
+
+[[measure]]
+id = "goodwill"
+statement = "balance"
+kind = "balance"
+tags = ["Goodwill"]
+
+[[measure]]
+id = "intangible_assets"
+statement = "balance"
+kind = "balance"
+tags = ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"]
+
+[[measure]]
+id = "other_non_current_assets"
+statement = "balance"
+kind = "balance"
+formula = { plus = ["assets"], minus = ["current_assets", "property_plant_and_equipment", "long_term_investments", "goodwill", "intangible_assets"], optional = ["long_term_investments", "goodwill", "intangible_assets"], rest = true }
+
+[[measure]]
+id = "assets"
+statement = "balance"
+kind = "balance"
+tags = ["Assets"]
+
+[[measure]]
+id = "payables"
+statement = "balance"
+kind = "balance"
+tags = [
+  "AccountsPayableCurrent",
+  "AccountsPayableCurrentAndNoncurrent",
+  { tag = "AccountsPayableTradeCurrent", origin = "note" },
+  { tag = "AccountsPayableCurrent", origin = "note" },
+]
+
+[[measure]]
+id = "short_term_debt"
+statement = "balance"
+kind = "balance"
+tags = [
+  "DebtCurrent",
+  [
+    { tag = "LongTermDebtCurrent", optional = true },
+    { tag = "LongTermDebtAndCapitalLeaseObligationsCurrent", optional = true },
+    { tag = "ConvertibleDebtCurrent", optional = true },
+    { tag = "ShortTermBorrowings", optional = true },
+    { tag = "CommercialPaper", optional = true },
+    { tag = "OtherShortTermBorrowings", optional = true },
+    { tag = "NotesPayableCurrent", optional = true },
+    { tag = "NotesAndLoansPayable", optional = true },
+    { tag = "NotesAndLoansPayableCurrent", optional = true },
+    { tag = "ShortTermNonBankLoansAndNotesPayable", optional = true },
+    { tag = "FinanceLeaseLiabilityCurrent", optional = true },
+    { tag = "CapitalLeaseObligationsCurrent", optional = true },
+  ],
+  { tag = "DebtCurrent", origin = "note" },
+  { tag = "LongTermDebtCurrent", origin = "note" },
+  { tag = "LongTermDebtAndCapitalLeaseObligationsCurrent", origin = "note" },
+]
+
+[[measure]]
+id = "other_current_liabilities"
+statement = "balance"
+kind = "balance"
+formula = { plus = ["current_liabilities"], minus = ["payables", "short_term_debt"], optional = ["payables", "short_term_debt"], rest = true }
+
+[[measure]]
+id = "current_liabilities"
+statement = "balance"
+kind = "balance"
+tags = ["LiabilitiesCurrent"]
+
+[[measure]]
+id = "long_term_debt"
+statement = "balance"
+kind = "balance"
+tags = [
+  [
+    "LongTermDebtNoncurrent",
+    { tag = "FinanceLeaseLiabilityNoncurrent", optional = true },
+    { tag = "CapitalLeaseObligationsNoncurrent", optional = true },
+  ],
+  "LongTermDebtAndCapitalLeaseObligations",
+  ["LongTermDebt", { tag = "CapitalLeaseObligationsNoncurrent", optional = true }],
+]
+
+[[measure]]
+id = "other_non_current_liabilities"
+statement = "balance"
+kind = "balance"
+formula = { plus = ["liabilities"], minus = ["current_liabilities", "long_term_debt"], optional = ["long_term_debt"], rest = true }
+
+[[measure]]
+id = "liabilities"
+statement = "balance"
+kind = "balance"
+tags = ["Liabilities"]
+formula = { plus = ["liabilities_and_equity"], minus = ["total_equity", "temporary_equity"], optional = ["temporary_equity"] }
+
+[[measure]]
+id = "temporary_equity"
+statement = "balance"
+kind = "balance"
+tags = [
+  "RedeemableNoncontrollingInterestEquityCarryingAmount",
+  "TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests",
+  "TemporaryEquityCarryingAmountAttributableToParent",
+]
+
+[[measure]]
+id = "equity_of_parent"
+statement = "balance"
+kind = "balance"
+# A later filing gives a restated equity of an old quarter only in the statement of equity, which counts as a note here.
+tags = [
+  "StockholdersEquity",
+  { tag = "StockholdersEquity", origin = "note" },
+  [
+    { tag = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", origin = "note" },
+    { tag = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", origin = "note", dimensions = "us-gaap:StatementEquityComponentsAxis=us-gaap:NoncontrollingInterestMember", minus = true },
+  ],
+]
+formula = { plus = ["total_equity"], minus = ["equity_of_minority_owners"], optional = ["equity_of_minority_owners"] }
+
+[[measure]]
+id = "equity_of_minority_owners"
+statement = "balance"
+kind = "balance"
+tags = ["MinorityInterest"]
+
+[[measure]]
+id = "total_equity"
+statement = "balance"
+kind = "balance"
+tags = [
+  "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+  ["StockholdersEquity", { tag = "MinorityInterest", optional = true }],
+  { tag = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", origin = "note" },
+]
+
+[[measure]]
+id = "liabilities_and_equity"
+statement = "balance"
+kind = "balance"
+tags = ["LiabilitiesAndStockholdersEquity"]
+
+[[measure]]
+id = "preferred_equity"
+statement = "balance"
+kind = "balance"
+tags = [
+  "ConvertiblePreferredStockNonredeemableOrRedeemableIssuerOptionValue",
+  "PreferredStockValue",
+]
+
+[[measure]]
+id = "total_debt"
+statement = "balance"
+kind = "balance"
+formula = { plus = ["long_term_debt", "short_term_debt"], optional = ["short_term_debt"] }
+
+[[measure]]
+id = "net_debt"
+statement = "balance"
+kind = "balance"
+formula = { plus = ["total_debt"], minus = ["cash", "short_term_investments"], optional = ["short_term_investments"] }
+
+[[measure]]
+id = "invested_capital"
+statement = "balance"
+kind = "balance"
+formula = { plus = ["net_debt", "total_equity", "temporary_equity"], optional = ["temporary_equity"] }
+
+[[measure]]
+id = "shares_outstanding"
+statement = "balance"
+kind = "balance"
+quantity = "shares"
+tags = [{ tag = "EntityCommonStockSharesOutstanding", origin = "cover" }]
+
+# Cash flow statement
+
+[[measure]]
+id = "depreciation_and_amortization"
+statement = "cash_flow"
+kind = "flow"
+tags = [
+  "DepreciationDepletionAndAmortization",
+  "DepreciationAmortizationAndAccretionNet",
+  "DepreciationAndAmortization",
+]
+
+[[measure]]
+id = "share_based_compensation"
+statement = "cash_flow"
+kind = "flow"
+tags = ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"]
+
+[[measure]]
+id = "other_operating_cash_flow"
+statement = "cash_flow"
+kind = "flow"
+formula = { plus = ["operating_cash_flow"], minus = ["net_income", "depreciation_and_amortization", "share_based_compensation"], optional = ["share_based_compensation"], rest = true }
+
+[[measure]]
+id = "operating_cash_flow"
+statement = "cash_flow"
+kind = "flow"
+tags = [
+  "NetCashProvidedByUsedInOperatingActivities",
+  "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+]
+
+[[measure]]
+id = "capital_expenditure"
+statement = "cash_flow"
+kind = "flow"
+tags = [
+  "PaymentsToAcquirePropertyPlantAndEquipment",
+  "PaymentsToAcquireProductiveAssets",
+  "PaymentsForProceedsFromProductiveAssets",
+]
+
+[[measure]]
+id = "acquisitions"
+statement = "cash_flow"
+kind = "flow"
+tags = [
+  "PaymentsToAcquireBusinessesNetOfCashAcquired",
+  "PaymentsToAcquireBusinessesAndInterestInAffiliates",
+]
+
+[[measure]]
+id = "other_investing_cash_flow"
+statement = "cash_flow"
+kind = "flow"
+formula = { plus = ["investing_cash_flow", "capital_expenditure", "acquisitions"], optional = ["acquisitions"], rest = true }
+
+[[measure]]
+id = "investing_cash_flow"
+statement = "cash_flow"
+kind = "flow"
+tags = [
+  "NetCashProvidedByUsedInInvestingActivities",
+  "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations",
+]
+
+[[measure]]
+id = "dividends_paid"
+statement = "cash_flow"
+kind = "flow"
+tags = ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "PaymentsOfOrdinaryDividends"]
+none_when_absent = true
+
+[[measure]]
+id = "preferred_dividends_paid"
+statement = "cash_flow"
+kind = "flow"
+tags = [{ tag = "DividendsPreferredStockCash", origin = "note" }]
+none_when_absent = true
+
+[[measure]]
+id = "share_repurchases"
+statement = "cash_flow"
+kind = "flow"
+tags = ["PaymentsForRepurchaseOfCommonStock"]
+none_when_absent = true
+
+[[measure]]
+id = "net_borrowing"
+statement = "cash_flow"
+kind = "flow"
+tags = [
+  [
+    { tag = "ProceedsFromIssuanceOfLongTermDebt", optional = true },
+    { tag = "ProceedsFromIssuanceOfDebt", optional = true },
+    { tag = "ProceedsFromDebtNetOfIssuanceCosts", optional = true },
+    { tag = "ProceedsFromDebtMaturingInMoreThanThreeMonths", optional = true },
+    { tag = "ProceedsFromConvertibleDebt", optional = true },
+    { tag = "ProceedsFromNotesPayable", optional = true },
+    { tag = "ProceedsFromShortTermDebt", optional = true },
+    { tag = "ProceedsFromOtherShortTermDebt", optional = true },
+    { tag = "ProceedsFromShortTermDebtMaturingInThreeMonthsOrLess", optional = true },
+    { tag = "ProceedsFromShortTermDebtMaturingInMoreThanThreeMonths", optional = true },
+    { tag = "ProceedsFromSecuredNotesPayable", optional = true },
+    { tag = "ProceedsFromRepaymentsOfCommercialPaper", optional = true },
+    { tag = "ProceedsFromRepaymentsOfShortTermDebt", optional = true },
+    { tag = "ProceedsFromRepaymentsOfShortTermDebtMaturingInThreeMonthsOrLess", optional = true },
+    { tag = "ProceedsFromRepaymentsOfShortTermDebtMaturingInMoreThanThreeMonths", optional = true },
+    { tag = "ProceedsFromRepaymentsOfOtherDebt", optional = true },
+    { tag = "ProceedsFromRepaymentsOfNotesPayable", optional = true },
+    { tag = "ProceedsFromRepaymentsOfSecuredDebt", optional = true },
+    { tag = "ProceedsFromRepaymentsOfLongTermDebtAndCapitalSecurities", optional = true },
+    { tag = "RepaymentsOfLongTermDebt", minus = true, optional = true },
+    { tag = "RepaymentsOfDebt", minus = true, optional = true },
+    { tag = "RepaymentsOfDebtMaturingInMoreThanThreeMonths", minus = true, optional = true },
+    { tag = "RepaymentsOfConvertibleDebt", minus = true, optional = true },
+    { tag = "RepaymentsOfNotesPayable", minus = true, optional = true },
+    { tag = "RepaymentsOfSeniorDebt", minus = true, optional = true },
+    { tag = "RepaymentsOfOtherDebt", minus = true, optional = true },
+    { tag = "RepaymentsOfRelatedPartyDebt", minus = true, optional = true },
+    { tag = "RepaymentsOfShortTermDebt", minus = true, optional = true },
+    { tag = "RepaymentsOfOtherShortTermDebt", minus = true, optional = true },
+    { tag = "RepaymentsOfShortTermDebtMaturingInThreeMonthsOrLess", minus = true, optional = true },
+    { tag = "RepaymentsOfShortTermDebtMaturingInMoreThanThreeMonths", minus = true, optional = true },
+    { tag = "RepaymentsOfDebtAndCapitalLeaseObligations", minus = true, optional = true },
+    { tag = "RepaymentsOfLongTermDebtAndCapitalSecurities", minus = true, optional = true },
+    { tag = "RepaymentsOfLongTermCapitalLeaseObligations", minus = true, optional = true },
+    { tag = "FinanceLeasePrincipalPayments", minus = true, optional = true },
+  ],
+]
+
+[[measure]]
+id = "other_financing_cash_flow"
+statement = "cash_flow"
+kind = "flow"
+formula = { plus = ["financing_cash_flow", "dividends_paid", "share_repurchases"], minus = ["net_borrowing"], optional = ["dividends_paid", "share_repurchases", "net_borrowing"], rest = true }
+
+[[measure]]
+id = "financing_cash_flow"
+statement = "cash_flow"
+kind = "flow"
+tags = [
+  "NetCashProvidedByUsedInFinancingActivities",
+  "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations",
+]
+
+[[measure]]
+id = "exchange_effect"
+statement = "cash_flow"
+kind = "flow"
+tags = [
+  "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+  "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAndDiscontinuedOperations",
+  "EffectOfExchangeRateOnCashAndCashEquivalents",
+]
+
+[[measure]]
+id = "other_change_in_cash"
+statement = "cash_flow"
+kind = "flow"
+formula = { plus = ["change_in_cash"], minus = ["operating_cash_flow", "investing_cash_flow", "financing_cash_flow", "exchange_effect"], optional = ["exchange_effect"], rest = true }
+
+[[measure]]
+id = "change_in_cash"
+statement = "cash_flow"
+kind = "flow"
+tags = [
+  "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect",
+  "CashAndCashEquivalentsPeriodIncreaseDecrease",
+]
+
+[[measure]]
+id = "free_cash_flow"
+statement = "cash_flow"
+kind = "flow"
+formula = { plus = ["operating_cash_flow"], minus = ["capital_expenditure"] }
+
+# Exceptions, by company
+
+[[exception]]
+company = "aapl"
+measure = "dividends_paid"
+tags = ["PaymentsOfDividendsAndDividendEquivalentsOnCommonStockAndRestrictedStockUnits"]
+reason = "Until 2017 the line has a tag of Apple, because it includes payments on restricted stock units."
+filing = "https://www.sec.gov/Archives/edgar/data/320193/000119312515356351/d17062d10k.htm"
+
+[[exception]]
+company = "amzn"
+measure = "acquisitions"
+tags = [
+  { tag = "PaymentsToAcquireBusinessesNetOfCashAcquiredAndOther", also = [
+    "PaymentsToAcquireBusinessesNetOfCashAcquiredAndPaymentsToAcquireNonmarketableSecuritiesAndOther",
+    "PaymentsToAcquireBusinessesNetOfCashAcquired",
+    "PaymentsToAcquireBusinessesAndInterestInAffiliates",
+  ] },
+]
+reason = "The same line has four tags. It includes shares of companies without a market price."
+filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm"
+
+[[exception]]
+company = "amzn"
+measure = "net_borrowing"
+only = true
+tags = [
+  [
+    { tag = "ProceedsFromIssuanceOfLongTermDebt", also = ["ProceedsFromRepaymentsOfLongTermDebtAndCapitalSecurities"], optional = true },
+    { tag = "ProceedsFromShortTermDebt", also = ["ProceedsFromShortTermDebtAndOtherFinancingActivities"], optional = true },
+    { tag = "RepaymentsOfLongTermDebt", also = ["RepaymentsOfDebt"], minus = true, optional = true },
+    { tag = "RepaymentsOfShortTermDebt", also = ["RepaymentsOfShortTermDebtAndOtherFinancingActivities"], minus = true, optional = true },
+    { tag = "FinanceLeasePrincipalPayments", also = ["RepaymentsOfLongTermCapitalLeaseObligations"], minus = true, optional = true },
+    { tag = "RepaymentsOfLongTermFinancingObligations", also = ["RepaymentsOfLongTermFinanceLeaseObligations", "RepaymentsOfLongTermfFinancingLeaseObligations", "Repaymentsoflongtermfinancingleaseobligations"], minus = true, optional = true },
+  ],
+]
+reason = "Several lines have tags of Amazon, and their names changed."
+filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872424000008/amzn-20231231.htm"
+
+[[exception]]
+company = "amzn"
+measure = "dividends_paid"
+absent = true
+reason = "The company does not pay dividends."
+filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm"
+
+[[exception]]
+company = "amzn"
+measure = "dividends_per_share"
+absent = true
+reason = "The company does not pay dividends."
+filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm"
+
+[[exception]]
+company = "amzn"
+measure = "short_term_debt"
+only = true
+tags = [
+  [
+    { tag = "LongTermDebtCurrent", origin = "note" },
+    { tag = "CommercialPaper", origin = "note", dimensions = "us-gaap:DebtInstrumentAxis=us-gaap:CommercialPaperMember", optional = true },
+    { tag = "ShortTermBorrowings", origin = "note", dimensions = "us-gaap:DebtInstrumentAxis=amzn:TermLoanMember|us-gaap:ShortTermDebtTypeAxis=us-gaap:LoansPayableMember", optional = true },
+    { tag = "ShortTermBorrowings", origin = "note", optional = true },
+  ],
+]
+reason = "The balance sheet has all short-term debt inside accrued expenses. A note gives the parts: the current part of the long-term debt, commercial paper, a term loan and other short-term credit."
+filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872423000004/amzn-20221231.htm"
+
+[[exception]]
+company = "ba"
+measure = "preferred_equity"
+tags = [
+  { tag = "PreferredStockLiquidationPreferenceValue", origin = "note", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:ConvertiblePreferredStockMember" },
+]
+reason = "The line has only the par value of 6 million dollars. The same line names the 5,750 million that belong to the owners of the preferred shares before the common shares get anything."
+filing = "https://www.sec.gov/Archives/edgar/data/12927/000162828026004357/ba-20251231.htm"
+
+[[exception]]
+company = "ba"
+measure = "preferred_dividends_paid"
+only = true
+tags = [{ tag = "PaymentsOfDividends", since = "2025-01-01" }]
+reason = "Since 2025 the line of dividends is only about the preferred shares. Until 2020 it was about the common shares, and between them the company paid none."
+filing = "https://www.sec.gov/Archives/edgar/data/12927/000162828026004357/ba-20251231.htm"
+
+[[exception]]
+company = "ba"
+measure = "dividends_per_share"
+only = true
+tags = ["CommonStockDividendsPerShareDeclared", { tag = "CommonStockDividendsPerShareDeclared", origin = "note" }]
+reason = "The filings give the dividends that were declared and those that were paid, often for other quarters. Only the declared ones count here."
+filing = "https://www.sec.gov/Archives/edgar/data/12927/000001292719000010/a201812dec3110k.htm"
+
+[[exception]]
+company = "ba"
+measure = "diluted_average_shares"
+tags = [
+  { tag = "WeightedAverageNumberOfDilutedSharesOutstanding", also = ["DilutedWeightedAverageSharesOutstanding", "WeightedAverageNumberOfSharesIssuedDiluted"], origin = "note" },
+]
+reason = "Only a note has the number, and until 2024 with tags of Boeing."
+filing = "https://www.sec.gov/Archives/edgar/data/12927/000001292720000014/a201912dec3110k.htm"
+
+[[exception]]
+company = "ba"
+measure = "receivables"
+tags = [
+  ["AccountsReceivableNetCurrent", { tag = "UnbilledContractsReceivable", also = ["UnbilledReceivablesCurrent", "ContractWithCustomerAssetNetCurrent"], optional = true }],
+]
+reason = "Work that is done and not billed yet has its own line."
+filing = "https://www.sec.gov/Archives/edgar/data/12927/000162828026004357/ba-20251231.htm"
+
+[[exception]]
+company = "dal"
+measure = "interest_expense"
+only = true
+tags = [
+  { tag = "InterestIncomeExpenseNet", also = ["InterestIncomeExpenseNonoperatingNet"], minus = true },
+]
+reason = "The line is called interest expense, net. Until 2017 a note gives the interest expense, and it is the same number."
+filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790426000013/dal-20251231.htm"
+
+[[exception]]
+company = "dal"
+measure = "inventories"
+only = true
+tags = [
+  "AirlineRelatedInventoryNet",
+  [
+    { tag = "AirlineRelatedInventoryAircraftFuel", also = ["InventoryFinishedGoods"] },
+    { tag = "AirlineRelatedInventoryAircraftPartsAndSuppliesNet", also = ["AirlineRelatedInventoryNet"] },
+  ],
+]
+reason = "Until 2021 fuel and spare parts are two lines, and later they are one."
+filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790420000004/dal-20191231.htm"
+
+[[exception]]
+company = "dal"
+measure = "capital_expenditure"
+only = true
+tags = [["PaymentsForFlightEquipment", "PaymentsToAcquireOtherProductiveAssets"]]
+reason = "Aircraft and ground property are two lines."
+filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790426000013/dal-20251231.htm"
+
+[[exception]]
+company = "dal"
+measure = "selling_general_and_administrative"
+only = true
+reason = "The line of selling expenses only has the commissions for travel agencies and cards."
+filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790426000013/dal-20251231.htm"
+
+[[exception]]
+company = "dal"
+measure = "net_borrowing"
+only = true
+tags = [
+  [
+    { tag = "ProceedsFromIssuanceOfLongTermDebt", optional = true },
+    { tag = "ProceedsFromShortTermDebt", also = ["ProceedsFromNotesPayable", "ProceedsFromOtherShortTermDebt"], optional = true },
+    { tag = "ProceedsFromRepaymentsOfShortTermDebt", also = ["ProceedsFromPurchasingCard"], optional = true },
+    { tag = "RepaymentsOfOtherShortTermDebt", also = ["RepaymentsOfPurchasingCard", "RepaymentsOfShortTermDebt"], minus = true, optional = true },
+    { tag = "RepaymentsOfLongTermDebtAndCapitalSecurities", minus = true, optional = true },
+  ],
+]
+reason = "Purchases with a card that Delta paid later are borrowing, and their lines have tags of the company since 2020."
+filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790420000004/dal-20191231.htm"
+
+[[exception]]
+company = "wmt"
+measure = "net_borrowing"
+only = true
+tags = [
+  [
+    { tag = "ProceedsFromIssuanceOfLongTermDebt", origin = "note", optional = true },
+    { tag = "ProceedsFromRepaymentsOfShortTermDebt", optional = true },
+    { tag = "RepaymentsOfLongTermDebt", minus = true, optional = true },
+  ],
+]
+reason = "The report for the second quarter of fiscal 2019 shows the new long-term debt, but its data does not place the line on the statement."
+filing = "https://www.sec.gov/Archives/edgar/data/104169/000010416918000086/wmtform10-qx7312018.htm"
+
+[[exception]]
+company = "dis"
+measure = "dividends_per_share"
+only = true
+tags = ["CommonStockDividendsPerShareDeclared", { tag = "CommonStockDividendsPerShareDeclared", origin = "note" }]
+reason = "A dividend is often declared in one quarter and paid in the next. Only the declared ones count here."
+filing = "https://www.sec.gov/Archives/edgar/data/1001039/000100103918000187/fy2018_q4x10k.htm"
+
+[[exception]]
+company = "dis"
+measure = "cost_of_revenue"
+only = true
+tags = [
+  [
+    { tag = "CostOfGoodsAndServicesSold", dimensions = "srt:ProductOrServiceAxis=us-gaap:ServiceMember" },
+    { tag = "CostOfGoodsAndServicesSold", dimensions = "srt:ProductOrServiceAxis=us-gaap:ProductMember" },
+  ],
+  ["CostOfServicesExcludingDepreciationDepletionAndAmortization", "CostOfGoodsSoldExcludingDepreciationDepletionAndAmortization"],
+]
+reason = "Services and products are two lines. Depreciation has its own line and is not part of them."
+filing = "https://www.sec.gov/Archives/edgar/data/1744489/000174448926000066/dis-20261003.htm"
+
+[[exception]]
+company = "dis"
+measure = "interest_expense"
+only = true
+tags = [{ tag = "InterestExpense", origin = "note", either_sign = true }]
+reason = "The statement only has the net interest. The note has the expense, and since 2023 it is negative there."
+filing = "https://www.sec.gov/Archives/edgar/data/1744489/000174448926000066/dis-20261003.htm"
+
+[[exception]]
+company = "fcx"
+measure = "interest_expense"
+only = true
+tags = [
+  { tag = "InterestIncomeExpenseNet", minus = true },
+  "InterestExpenseIncludingAccretion",
+]
+reason = "The line is interest expense after the part that goes into new mines, and it has the tag of net interest."
+filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-20251231.htm"
+
+[[exception]]
+company = "fcx"
+measure = "preferred_dividends"
+tags = ["PreferredStockDividendsAndOtherAdjustments"]
+reason = "The line also has other adjustments. In 2016 it is a gain on redeemed preferred stock, so it is negative."
+filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125920000004/a2019form10-k.htm"
+
+[[exception]]
+company = "fcx"
+measure = "inventories"
+only = true
+tags = [
+  [
+    { tag = "InventoryMillandStockpilesonLeachPadsCurrent", also = ["MillAndLeachStockpiles"] },
+    { tag = "Product", also = ["InventoryGross"] },
+    { tag = "InventoryRawMaterialsAndSuppliesNetOfReserves", also = ["InventorySuppliesNetOfReserves"], origin = "note" },
+  ],
+]
+reason = "Supplies, ore in stockpiles and finished products are three lines."
+filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-20251231.htm"
+
+[[exception]]
+company = "fcx"
+measure = "capital_expenditure"
+only = true
+tags = [
+  { tag = "PaymentsToAcquireProductiveAssets", origin = "note" },
+  [
+    { tag = "PaymentsToAcquireProductiveAssets", dimensions = "us-gaap:StatementBusinessSegmentsAxis=fcx:NorthAmericaCopperMinesSegmentMember" },
+    { tag = "PaymentsToAcquireProductiveAssets", dimensions = "us-gaap:StatementBusinessSegmentsAxis=fcx:SouthAmericaMinesSegmentMember" },
+    { tag = "PaymentsToAcquireProductiveAssets", dimensions = "us-gaap:StatementBusinessSegmentsAxis=fcx:IndonesiaSegmentMember" },
+    { tag = "PaymentsToAcquireProductiveAssets", dimensions = "us-gaap:StatementBusinessSegmentsAxis=fcx:MolybdenumMember" },
+    { tag = "PaymentsToAcquireProductiveAssets", dimensions = "us-gaap:StatementBusinessSegmentsAxis=us-gaap:AllOtherSegmentsMember" },
+  ],
+]
+reason = "The statement has one line for each region. The note about the segments has the total, except in some reports of 2026."
+filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-20251231.htm"
+
+[[exception]]
+company = "googl"
+measure = "preferred_dividends_paid"
+only = true
+tags = [{ tag = "DividendsPreferredStockCash", origin = "note", since = "2026-09-30" }]
+reason = "The report of June 2026 uses the tag for 86 million that were owed and not paid. The company paid the first dividend on its preferred shares in August 2026."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000071/goog-20260630.htm"
+
+[[exception]]
+company = "googl"
+measure = "preferred_dividends"
+tags = ["PreferredStockDividendsAndOtherAdjustments"]
+reason = "Until 2018 the line is an adjustment that the company had to pay to owners of its class C shares."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204416000012/goog10-k2015.htm"
+
+[[exception]]
+company = "googl"
+measure = "depreciation_and_amortization"
+only = true
+tags = [
+  [
+    { tag = "DepreciationAndImpairmentOnDispositionOfPropertyAndEquipment", also = ["DepreciationandImpairmentonDispositionofPropertyandEquipment"] },
+    { tag = "AmortizationAndImpairmentOfIntangibleAssets", also = ["AmortizationandImpairmentofIntangibleAssets", "AmortizationandImpairmentofIntangibleandOtherAssets"] },
+  ],
+  "Depreciation",
+]
+reason = "Until 2022 depreciation and amortization are two lines. Later the statement only has the depreciation of property and equipment."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204424000022/goog-20231231.htm"
+
+[[exception]]
+company = "googl"
+measure = "acquisitions"
+tags = ["AcquisitionsNetOfCashAcquiredAndPurchasesOfIntangibleAndOtherAssets"]
+reason = "The line includes purchases of intangible assets and has a tag of the company."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000018/goog-20251231.htm"
+
+[[exception]]
+company = "googl"
+measure = "property_plant_and_equipment"
+tags = [
+  { tag = "PropertyPlantAndEquipmentNet", also = [
+    "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization",
+    "PropertyPlantandEquipmentandFinanceLeaseRightofUseAssetafterAccumulatedDepreciationandAmortization",
+  ] },
+]
+reason = "In 2020 the line has a tag of the company, because it includes finance leases."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000018/goog-20251231.htm"
+
+[[exception]]
+company = "googl"
+measure = "shares_outstanding"
+only = true
+tags = [
+  [
+    { tag = "EntityCommonStockSharesOutstanding", origin = "cover", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:CommonClassAMember" },
+    { tag = "EntityCommonStockSharesOutstanding", origin = "cover", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:CommonClassBMember" },
+    { tag = "EntityCommonStockSharesOutstanding", origin = "cover", dimensions = "us-gaap:StatementClassOfStockAxis=goog:CapitalClassCMember" },
+  ],
+]
+reason = "The cover has one number for each class of shares."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000018/goog-20251231.htm"
+
+[[exception]]
+company = "googl"
+measure = "short_term_debt"
+only = true
+tags = [
+  "DebtCurrent",
+  [
+    { tag = "LongTermDebtAndCapitalLeaseObligationsCurrent", origin = "note" },
+    { tag = "CommercialPaper", origin = "note", optional = true },
+  ],
+  [
+    { tag = "FinanceLeaseLiabilityCurrent", origin = "note", filed_before = "2025-01-01" },
+    { tag = "LongTermDebtCurrent", origin = "note", optional = true },
+    { tag = "CommercialPaper", origin = "note", optional = true },
+  ],
+  [
+    { tag = "LongTermDebtCurrent", origin = "note" },
+    { tag = "CommercialPaper", origin = "note", optional = true },
+  ],
+]
+reason = "The balance sheet has no line for short-term debt since 2018. Notes give its parts. Until 2024 the line of long-term debt includes finance leases, so their current part counts too. The yearly report of 2024 takes the leases out of that line."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204425000014/goog-20241231.htm"
+
+[[exception]]
+company = "ko"
+measure = "short_term_investments"
+only = true
+tags = [
+  ["OtherShortTermInvestments", { tag = "MarketableSecuritiesCurrent", also = ["MarketableSecurities"] }],
+]
+reason = "Short-term investments and marketable securities are two lines."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000162828026010047/ko-20251231.htm"
+
+[[exception]]
+company = "ko"
+measure = "intangible_assets"
+only = true
+tags = [
+  [
+    "IndefiniteLivedTrademarks",
+    { tag = "IndefiniteLivedFranchiseRights", optional = true },
+    { tag = "OtherIntangibleAssetsNet", also = ["OtherIndefiniteLivedAndFiniteLivedIntangibleAssets"], optional = true },
+  ],
+]
+reason = "Trademarks, rights of bottlers and other intangible assets are separate lines."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000002134420000006/a2019123110-k.htm"
+
+[[exception]]
+company = "ko"
+measure = "short_term_debt"
+only = true
+tags = [
+  [
+    { tag = "NotesAndLoansPayable", also = ["LoansAndNotesPayable", "NotesAndLoansPayableCurrent", "ShortTermBorrowings"] },
+    { tag = "LongTermDebtCurrent", also = ["LongTermDebtAndCapitalLeaseObligationsCurrent"] },
+  ],
+]
+reason = "The line of loans and notes payable has four tags over the years."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000162828026010047/ko-20251231.htm"
+
+[[exception]]
+company = "ko"
+measure = "average_shares"
+mistaken_unit = { below = "1000000", factor = "1000000" }
+reason = "In 2018 and 2019 some filings show the shares in millions and tag them as if they were single shares."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000002134418000023/a2018033010-q.htm"
+
+[[exception]]
+company = "ko"
+measure = "diluted_average_shares"
+mistaken_unit = { below = "1000000", factor = "1000000" }
+reason = "In 2018 and 2019 some filings show the shares in millions and tag them as if they were single shares."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000002134418000023/a2018033010-q.htm"
+
+[[exception]]
+company = "ko"
+measure = "acquisitions"
+only = true
+tags = [
+  { tag = "AcquisitionsOfBusinessesEquityMethodInvestmentsAndNonmarketableSecurities", also = ["Acquisitionsofbusinessesequitymethodinvestmentsandnonmarketablesecurities"] },
+]
+reason = "The line includes parts of companies and shares without a market price, and it has a tag of Coca-Cola."
+filing = "https://www.sec.gov/Archives/edgar/data/21344/000162828026010047/ko-20251231.htm"
+
+[[exception]]
+company = "mcd"
+measure = "income_before_tax"
+only = true
+tags = [
+  { tag = "IncomeLossFromContinuingOperationsBeforeIncomeTaxes", also = [
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+  ] },
+]
+reason = "The line has a tag of the company."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390826000035/mcd-20251231.htm"
+
+[[exception]]
+company = "mcd"
+measure = "cost_of_revenue"
+only = true
+reason = "The statement has costs of the restaurants of the company and of the franchises, but no total cost of revenue. A line with that tag is only the cost of other revenue."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390826000035/mcd-20251231.htm"
+
+[[exception]]
+company = "mcd"
+measure = "selling_general_and_administrative"
+tags = [["DepreciationDepletionAndAmortization", "OtherSellingGeneralAndAdministrativeExpense"]]
+reason = "Since 2020 the statement splits these expenses into depreciation and the rest."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390826000035/mcd-20251231.htm"
+
+[[exception]]
+company = "mcd"
+measure = "average_shares"
+mistaken_unit = { below = "1000000", factor = "1000000" }
+reason = "Since 2024 the filings show the shares in millions and tag them as if they were single shares."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390826000035/mcd-20251231.htm"
+
+[[exception]]
+company = "mcd"
+measure = "diluted_average_shares"
+mistaken_unit = { below = "1000000", factor = "1000000" }
+reason = "Since 2024 the filings show the shares in millions and tag them as if they were single shares."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390826000035/mcd-20251231.htm"
+
+[[exception]]
+company = "mcd"
+measure = "equity_of_parent"
+wrong = [{ accession = "0000063908-19-000062", year = 2018, quarter = 1 }]
+reason = "The statement of equity in this report gives the deficit of March 2018 without its minus sign."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390819000062/mcd-6302019x10q.htm"
+
+[[exception]]
+company = "mcd"
+measure = "total_equity"
+wrong = [{ accession = "0000063908-19-000062", year = 2018, quarter = 1 }]
+reason = "The statement of equity in this report gives the deficit of March 2018 without its minus sign."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390819000062/mcd-6302019x10q.htm"
+
+[[exception]]
+company = "mcd"
+measure = "short_term_debt"
+only = true
+tags = [{ tag = "DebtCurrent", also = ["LongTermDebtCurrent", "ShortTermBorrowings"] }]
+reason = "Debt that is due within a year but that a long-term credit line supports is already inside long-term debt. A note names it, and it must not count twice."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390826000035/mcd-20251231.htm"
+
+[[exception]]
+company = "dal"
+measure = "property_plant_and_equipment"
+tags = ["PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization"]
+reason = "The yearly report for 2019 has a tag of Delta for the same line."
+filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790420000004/dal-20191231.htm"
+
+[[exception]]
+company = "msft"
+measure = "depreciation_and_amortization"
+tags = ["DepreciationAmortizationAndOther"]
+reason = "The line includes other items without cash and has a tag of Microsoft."
+filing = "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm"
+
+[[exception]]
+company = "msft"
+measure = "acquisitions"
+tags = [
+  { tag = "AcquisitionsNetOfCashAcquiredAndPurchasesOfIntangibleAndOtherAssets", also = ["AcquisitionsNetofCashAcquiredAndPurchasesOfIntangibleandOtherAssets"] },
+]
+reason = "The line includes purchases of intangible assets and has a tag of Microsoft."
+filing = "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm"
+
+[[exception]]
+company = "nee"
+measure = "interest_expense"
+only = true
+tags = [{ tag = "InterestExpenseAggregateExpenses" }]
+reason = "The line has a tag of NextEra Energy. It includes changes in the value of interest rate contracts."
+filing = "https://www.sec.gov/Archives/edgar/data/753308/000075330826000015/nee-20251231.htm"
+
+[[exception]]
+company = "nee"
+measure = "capital_expenditure"
+only = true
+tags = [
+  [
+    { tag = "CapitalExpendituresOfFPL", also = ["CapitalExpendituresOfPublicUtility", "CapitalExpendituresOfFPLSegment"], either_sign = true },
+    { tag = "CapitalExpendituresOfGulfPowerSegment", also = ["PaymentsToAcquireBusinessesGrossAndRelatedCapitalExpenditures"], either_sign = true, optional = true },
+    { tag = "IndependentPowerInvestments", either_sign = true },
+    { tag = "PaymentsForProceedsFromNuclearFuel", either_sign = true },
+    { tag = "OtherCapitalExpenditures", also = ["ProceedsPaymentsFromOtherCapitalExpenditures"], either_sign = true, optional = true },
+  ],
+]
+reason = "The utility, the independent power plants, nuclear fuel and the rest are separate lines. NextEra Energy adds them up as its capital expenditures. In 2019 the line of Gulf Power also has the purchase of that company, and the filing does not split it."
+filing = "https://www.sec.gov/Archives/edgar/data/753308/000075330826000015/nee-20251231.htm"
+
+[[exception]]
+company = "nee"
+measure = "acquisitions"
+only = true
+reason = "The purchase of Gulf Power in 2019 is in one line with its capital expenditures, and it stays there."
+filing = "https://www.sec.gov/Archives/edgar/data/753308/000075330820000021/nee-12312019x10k.htm"
+
+[[exception]]
+company = "nflx"
+measure = "inventories"
+absent = true
+reason = "The company does not sell goods."
+filing = "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000034/nflx-20251231.htm"
+
+[[exception]]
+company = "nflx"
+measure = "research_and_development"
+tags = [{ tag = "ResearchAndDevelopmentExpense", also = ["TechnologyandDevelopmentExpense"] }]
+reason = "In some years the line has a tag of Netflix."
+filing = "https://www.sec.gov/Archives/edgar/data/1065280/000106528020000040/form10kq419.htm"
+
+[[exception]]
+company = "nflx"
+measure = "dividends_paid"
+absent = true
+reason = "The company does not pay dividends."
+filing = "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000034/nflx-20251231.htm"
+
+[[exception]]
+company = "nflx"
+measure = "dividends_per_share"
+absent = true
+reason = "The company does not pay dividends."
+filing = "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000034/nflx-20251231.htm"
+
+[[exception]]
+company = "nke"
+measure = "operating_income"
+formula = { plus = ["gross_profit"], minus = ["selling_general_and_administrative"] }
+reason = "The statement has no line for it. These are the only operating lines."
+filing = "https://www.sec.gov/Archives/edgar/data/320187/000032018726000088/nke-20260531.htm"
+
+[[exception]]
+company = "nke"
+measure = "interest_expense"
+only = true
+tags = [
+  [
+    { tag = "InterestIncomeExpenseNonoperatingNet", minus = true },
+    { tag = "InvestmentIncomeInterest", origin = "note" },
+  ],
+  [
+    { tag = "InterestIncomeExpenseNonoperatingNet", minus = true },
+    { tag = "InvestmentIncomeInterest", origin = "note", dimensions = "us-gaap:IncomeStatementLocationAxis=nke:InterestIncomeExpenseNetMember" },
+  ],
+]
+reason = "The statement only has the net interest, and a note has the interest income of cash and investments. Other interest income stays inside the number."
+filing = "https://www.sec.gov/Archives/edgar/data/320187/000032018726000088/nke-20260531.htm"
+
+[[exception]]
+company = "nke"
+measure = "depreciation_and_amortization"
+only = true
+tags = [
+  "DepreciationDepletionAndAmortization",
+  ["Depreciation", { tag = "AmortizationImpairmentAndOther", also = ["AmortizationAndOther"] }],
+]
+reason = "Until 2024 depreciation is one line, and amortization, impairment and other items are another."
+filing = "https://www.sec.gov/Archives/edgar/data/320187/000032018723000039/nke-20230531.htm"
+
+[[exception]]
+company = "nke"
+measure = "shares_outstanding"
+only = true
+tags = [
+  [
+    { tag = "EntityCommonStockSharesOutstanding", origin = "cover", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:CommonClassAMember" },
+    { tag = "EntityCommonStockSharesOutstanding", origin = "cover", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:CommonClassBMember" },
+  ],
+]
+reason = "The cover has one number for each class of shares."
+filing = "https://www.sec.gov/Archives/edgar/data/320187/000032018726000088/nke-20260531.htm"
+
+[[exception]]
+company = "nvda"
+measure = "short_term_investments"
+only = true
+tags = [
+  { tag = "MarketableSecuritiesCurrent", also = ["MarketableSecuritiesAndEquitySecuritiesFVNI"] },
+  ["DebtSecuritiesCurrent", { tag = "EquitySecuritiesFvNi", optional = true }],
+]
+reason = "Since 2026 debt securities and shares are two lines."
+filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm"
+
+[[exception]]
+company = "nvda"
+measure = "capital_expenditure"
+only = true
+tags = [
+  { tag = "PaymentsToAcquireProductiveAssets", also = ["PurchasesOfPropertyAndEquipmentAndIntangibleAssets", "PaymentsToAcquirePropertyPlantAndEquipment"] },
+]
+reason = "The same line has three tags. It includes purchases of intangible assets."
+filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581023000017/nvda-20230129.htm"
+
+[[exception]]
+company = "nvda"
+measure = "dividends_per_share"
+wrong = [{ accession = "0001045810-15-000036", year = 2015, quarter = 4 }]
+reason = "The annual report of 2015 gives the dividend of the whole year as the one of the fourth quarter."
+filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581015000036/nvda-2015x10k.htm"
+
+[[exception]]
+company = "nvda"
+measure = "temporary_equity"
+tags = ["TemporaryEquityValueExcludingAdditionalPaidInCapital"]
+reason = "Until 2018 a part of the convertible debt is outside of equity, with another tag."
+filing = "https://www.sec.gov/Archives/edgar/data/1045810/000104581019000023/nvda-2019x10k.htm"
+
+[[exception]]
+company = "pfe"
+measure = "depreciation_and_amortization"
+tags = [
+  { tag = "DepreciationDepletionAndAmortization", also = ["DepreciationDepletionAndAmortizationIncludingDiscontinuedOperationDepreciationandAmortization"] },
+]
+reason = "Until 2023 the line has a tag of Pfizer."
+filing = "https://www.sec.gov/Archives/edgar/data/78003/000007800320000014/pfe-12312019x10kshell.htm"
+
+[[exception]]
+company = "tsla"
+measure = "revenue"
+only = true
+tags = [
+  "Revenues",
+  "RevenueFromContractWithCustomerExcludingAssessedTax",
+]
+reason = "Until 2023 a second line with a tag of revenue is only a part of the total."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+
+[[exception]]
+company = "tsla"
+measure = "depreciation_and_amortization"
+tags = [
+  { tag = "DepreciationAmortizationAndImpairment", also = ["DepreciationAndAmortization"] },
+]
+reason = "Since 2018 the line includes impairments and has a tag of Tesla."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+
+[[exception]]
+company = "tsla"
+measure = "short_term_debt"
+only = true
+tags = [
+  { tag = "LongTermDebtAndFinanceLeasesCurrent", also = ["LongTermDebtAndCapitalLeaseObligationsCurrent"] },
+]
+reason = "The line includes finance leases and has a tag of Tesla."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+
+[[exception]]
+company = "tsla"
+measure = "long_term_debt"
+only = true
+tags = [
+  [
+    { tag = "LongTermDebtAndFinanceLeasesNoncurrent", also = ["LongTermDebtAndCapitalLeaseObligations"] },
+    { tag = "ConvertibleSeniorNotesIssueToRelatedPartiesNonCurrent", optional = true },
+  ],
+]
+reason = "The line includes finance leases and has a tag of Tesla."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+
+[[exception]]
+company = "tsla"
+measure = "temporary_equity"
+tags = [
+  [
+    { tag = "RedeemableNoncontrollingInterestEquityCarryingAmount", optional = true },
+    { tag = "TemporaryEquityCarryingAmountAttributableToParent", also = ["DebtInstrumentConvertibleCarryingAmountOfTheEquityComponent"], optional = true },
+  ],
+]
+reason = "Two lines lie between debt and equity: a part of the convertible debt and the share of other owners in some subsidiaries."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000156459020004475/tsla-10k_20191231.htm"
+
+[[exception]]
+company = "tsla"
+measure = "net_borrowing"
+only = true
+tags = [
+  [
+    { tag = "ProceedsFromIssuanceOfDebt", also = ["ProceedsFromConvertibleAndOtherDebt"], optional = true },
+    { tag = "ProceedsFromSecuredNotesPayable", optional = true },
+    { tag = "ProceedsFromRepaymentsOfSecuredDebt", optional = true },
+    { tag = "ProceedsFromRepaymentsOfLongTermDebtAndCapitalSecurities", optional = true },
+    { tag = "RepaymentsOfDebt", also = ["RepaymentsOfConvertibleAndOtherDebt", "RepaymentsOfConvertibleDebt", "RepaymentsOfLongTermDebt", "RepaymentsOfOtherDebt"], minus = true, either_sign = true, optional = true },
+    { tag = "RepaymentsOfRelatedPartyDebt", minus = true, optional = true },
+    { tag = "FinanceLeasePrincipalPayments", minus = true, optional = true },
+  ],
+]
+reason = "The lines have tags of Tesla, and their names changed. The report for 2021 shows the repayments with the wrong sign."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000156459020004475/tsla-10k_20191231.htm"
+
+[[exception]]
+company = "tsla"
+measure = "dividends_paid"
+absent = true
+reason = "The company does not pay dividends."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+
+[[exception]]
+company = "tsla"
+measure = "preferred_dividends"
+tags = [{ tag = "BuyOutOfNoncontrollingInterest" }]
+reason = "The line is what the company paid to minority owners above the book value of their part. Common shareholders pay it, as with a preferred dividend."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000156459021004599/tsla-10k_20201231.htm"
+
+[[exception]]
+company = "tsla"
+measure = "dividends_per_share"
+absent = true
+reason = "The company does not pay dividends."
+filing = "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+
+[[exception]]
+company = "ups"
+measure = "inventories"
+tags = [{ tag = "InventoryNet", origin = "note" }]
+reason = "Fuel and supplies are not important enough for a line of the statement. Once a year a note has them."
+filing = "https://www.sec.gov/Archives/edgar/data/1090727/000109072724000008/ups-20231231.htm"
+
+[[exception]]
+company = "ups"
+measure = "shares_outstanding"
+only = true
+tags = [
+  [
+    { tag = "EntityCommonStockSharesOutstanding", origin = "cover", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:CommonClassAMember" },
+    { tag = "EntityCommonStockSharesOutstanding", origin = "cover", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:CommonClassBMember" },
+  ],
+]
+reason = "The cover has one number for each class of shares."
+filing = "https://www.sec.gov/Archives/edgar/data/1090727/000162828026008432/ups-20251231.htm"
+
+[[exception]]
+company = "ups"
+measure = "dividends_per_share"
+tags = [
+  "CommonStockDividendsPerShareDeclared",
+  "CommonStockDividendsPerShareCashPaid",
+  { tag = "CommonStockDividendsPerShareDeclared", origin = "note" },
+  { tag = "CommonStockDividendsPerShareCashPaid", origin = "note" },
+  { tag = "CommonStockDividendsPerShareCashPaid", origin = "note", dimensions = "us-gaap:StatementEquityComponentsAxis=us-gaap:RetainedEarningsMember" },
+]
+reason = "Until 2022 the yearly reports name the dividend of a share as a part of the retained earnings."
+filing = "https://www.sec.gov/Archives/edgar/data/1090727/000109072721000013/ups-20201231.htm"
+
+[[exception]]
+company = "wmt"
+measure = "interest_expense"
+only = true
+tags = [
+  [
+    "InterestExpenseDebt",
+    { tag = "FinanceLeaseAndFinancingObligationInterestExpense", also = ["FinanceLeaseInterestExpense", "InterestExpenseLesseeAssetsUnderCapitalLease"] },
+  ],
+]
+reason = "The interest on debt and on finance leases are two lines."
+filing = "https://www.sec.gov/Archives/edgar/data/104169/000010416926000055/wmt-20260131.htm"
+
+[[exception]]
+company = "wmt"
+measure = "property_plant_and_equipment"
+only = true
+tags = [
+  [
+    "PropertyPlantAndEquipmentNet",
+    { tag = "FinanceLeaseRightOfUseAsset", also = ["CapitalLeasesBalanceSheetAssetsByMajorClassNet"], optional = true },
+  ],
+]
+reason = "Property under finance leases has its own line. The debt of the leases is part of the debt."
+filing = "https://www.sec.gov/Archives/edgar/data/104169/000010416926000055/wmt-20260131.htm"
+
+[[exception]]
+company = "xom"
+measure = "revenue"
+only = true
+tags = [
+  { tag = "Revenues", dimensions = "srt:ProductOrServiceAxis=xom:SalesAndOtherOperatingRevenueMember" },
+  { tag = "RevenueFromContractWithCustomerExcludingAssessedTax", also = ["SalesAndOtherOperatingRevenueIncludingSalesBasedTaxes"] },
+]
+reason = "The total of the statement also has income of other companies and other income. The line of sales is a part of it."
+filing = "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/xom-20251231.htm"
+
+[[exception]]
+company = "xom"
+measure = "inventories"
+only = true
+tags = [
+  [
+    { tag = "EnergyRelatedInventory", also = ["InventoryFinishedGoodsAndWorkInProcess"] },
+    "InventoryPartsAndComponentsNetOfReserves",
+  ],
+]
+reason = "Crude oil and products are one line, and materials and supplies are another."
+filing = "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/xom-20251231.htm"
+
+[[exception]]
+company = "ba"
+measure = "change_in_cash"
+tags = [
+  { tag = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect", also = ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseExcludingExchangeRateEffect"] },
+]
+reason = "From 2018 to 2020 some reports use the tag without the exchange effect, but the number includes it: it is the sum of all the lines."
+filing = "https://www.sec.gov/Archives/edgar/data/12927/000001292720000014/a201912dec3110k.htm"
+
+[[exception]]
+company = "nflx"
+measure = "change_in_cash"
+tags = [
+  { tag = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect", also = ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseExcludingExchangeRateEffect"] },
+]
+reason = "In 2018 some reports use the tag without the exchange effect, but the number includes it: it is the sum of all the lines."
+filing = "https://www.sec.gov/Archives/edgar/data/1065280/000106528020000040/form10kq419.htm"
+
+[[exception]]
+company = "dal"
+measure = "depreciation_and_amortization"
+only = true
+tags = [{ tag = "DepreciationDepletionAndAmortization", origin = "note" }]
+reason = "The quarterly statements of cash flows do not have the line, so the number comes from the income statement."
+filing = "https://www.sec.gov/Archives/edgar/data/27904/000002790426000013/dal-20251231.htm"
+
+[[exception]]
+company = "fcx"
+measure = "earnings_per_share"
+tags = [
+  "EarningsPerShareBasic",
+  "EarningsPerShareBasicAndDiluted",
+  { tag = "EarningsPerShareBasic", origin = "note" },
+  { tag = "IncomeLossFromContinuingOperationsPerBasicShare", since = "2022-01-01" },
+]
+reason = "Since 2022 the yearly statement gives the earnings of a share only as those from continuing operations. The company has had no other operations since then."
+filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-20251231.htm"
+
+[[exception]]
+company = "fcx"
+measure = "diluted_earnings_per_share"
+tags = [
+  "EarningsPerShareDiluted",
+  "EarningsPerShareBasicAndDiluted",
+  { tag = "EarningsPerShareDiluted", origin = "note" },
+  { tag = "IncomeLossFromContinuingOperationsPerDilutedShare", since = "2022-01-01" },
+]
+reason = "Since 2022 the yearly statement gives the earnings of a share only as those from continuing operations. The company has had no other operations since then."
+filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-20251231.htm"
+
+[[exception]]
+company = "googl"
+measure = "average_shares"
+tags = [
+  { tag = "WeightedAverageNumberOfSharesOutstandingBasic", origin = "note" },
+  [
+    { tag = "WeightedAverageNumberOfSharesOutstandingBasic", origin = "note", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:CommonClassAMember" },
+    { tag = "WeightedAverageNumberOfSharesOutstandingBasic", origin = "note", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:CommonClassBMember" },
+    { tag = "WeightedAverageNumberOfSharesOutstandingBasic", origin = "note", dimensions = "us-gaap:StatementClassOfStockAxis=goog:CapitalClassCMember" },
+  ],
+]
+reason = "Until 2023 the note has one number for each class of shares."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204420000008/goog10-k2019.htm"
+
+[[exception]]
+company = "googl"
+measure = "diluted_average_shares"
+tags = [
+  { tag = "WeightedAverageNumberOfDilutedSharesOutstanding", origin = "note" },
+  [
+    { tag = "WeightedAverageNumberOfDilutedSharesOutstanding", origin = "note", dimensions = "us-gaap:StatementClassOfStockAxis=us-gaap:CommonClassAMember" },
+    { tag = "WeightedAverageNumberOfDilutedSharesOutstanding", origin = "note", dimensions = "us-gaap:StatementClassOfStockAxis=goog:CapitalClassCMember" },
+  ],
+]
+reason = "Until 2023 the note has one number for each class of shares. The number of class A includes class B, which can turn into class A."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204420000008/goog10-k2019.htm"

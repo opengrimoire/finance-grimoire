@@ -1,0 +1,202 @@
+# The companies of the app. The pipeline checks each identifier, ticker, exchange and industry code against the SEC.
+#
+# ciks: identifiers at the SEC. `from` and `until` are filing dates.
+# fiscal_year_end_month: month near which the fiscal year ends. A 52 or 53 week year can end some days before or after it.
+# industry: the name comes from the code of the SEC (SIC). Only the Spanish name is a translation of ours.
+# shares: classes of common stock. A class without a ticker is not listed, and `price_of` names the class whose price it uses. `member` names the class on the first page of filings, when there are several.
+
+# version: the form of this file. An app refuses a higher number.
+version = 1
+
+# The first fiscal year with all reports. The annual report before it gives the opening balances.
+first_fiscal_year = 2016
+
+[[company]]
+id = "aapl"
+name = "Apple"
+ciks = [{ cik = 320193 }]
+exchange = "Nasdaq"
+fiscal_year_end_month = 9
+industry = { sic = 3571, en = "Electronic computers", es = "Computadoras electrónicas" }
+shares = [{ class = "common", ticker = "AAPL" }]
+
+[[company]]
+id = "msft"
+name = "Microsoft"
+ciks = [{ cik = 789019 }]
+exchange = "Nasdaq"
+fiscal_year_end_month = 6
+industry = { sic = 7372, en = "Prepackaged software", es = "Software empaquetado" }
+shares = [{ class = "common", ticker = "MSFT" }]
+
+[[company]]
+id = "nvda"
+name = "Nvidia"
+ciks = [{ cik = 1045810 }]
+exchange = "Nasdaq"
+fiscal_year_end_month = 1
+industry = { sic = 3674, en = "Semiconductors and related devices", es = "Semiconductores y dispositivos relacionados" }
+shares = [{ class = "common", ticker = "NVDA" }]
+
+[[company]]
+id = "googl"
+name = "Alphabet"
+ciks = [{ cik = 1652044 }]
+exchange = "Nasdaq"
+fiscal_year_end_month = 12
+industry = { sic = 7370, en = "Computer programming and data processing", es = "Programación y procesamiento de datos" }
+shares = [
+  { class = "A", ticker = "GOOGL", member = "us-gaap:CommonClassAMember" },
+  { class = "B", price_of = "A", member = "us-gaap:CommonClassBMember" },
+  { class = "C", ticker = "GOOG", member = "goog:CapitalClassCMember" },
+]
+
+[[company]]
+id = "nflx"
+name = "Netflix"
+ciks = [{ cik = 1065280 }]
+exchange = "Nasdaq"
+fiscal_year_end_month = 12
+industry = { sic = 7841, en = "Video tape rental", es = "Renta de video" }
+shares = [{ class = "common", ticker = "NFLX" }]
+
+[[company]]
+id = "dis"
+name = "Walt Disney"
+ciks = [{ cik = 1001039, until = "2019-03-19" }, { cik = 1744489, from = "2019-03-20" }]
+exchange = "NYSE"
+fiscal_year_end_month = 9
+industry = { sic = 7990, en = "Amusement and recreation services", es = "Servicios de entretenimiento y recreación" }
+shares = [{ class = "common", ticker = "DIS" }]
+
+[[company]]
+id = "amzn"
+name = "Amazon"
+ciks = [{ cik = 1018724 }]
+exchange = "Nasdaq"
+fiscal_year_end_month = 12
+industry = { sic = 5961, en = "Catalog and mail-order houses", es = "Ventas por catálogo y a distancia" }
+shares = [{ class = "common", ticker = "AMZN" }]
+
+[[company]]
+id = "wmt"
+name = "Walmart"
+ciks = [{ cik = 104169 }]
+exchange = "Nasdaq"
+fiscal_year_end_month = 1
+industry = { sic = 5331, en = "Variety stores", es = "Tiendas de mercancías generales" }
+shares = [{ class = "common", ticker = "WMT" }]
+
+[[company]]
+id = "ko"
+name = "Coca-Cola"
+ciks = [{ cik = 21344 }]
+exchange = "NYSE"
+fiscal_year_end_month = 12
+industry = { sic = 2080, en = "Beverages", es = "Bebidas" }
+shares = [{ class = "common", ticker = "KO" }]
+
+[[company]]
+id = "mcd"
+name = "McDonald's"
+ciks = [{ cik = 63908 }]
+exchange = "NYSE"
+fiscal_year_end_month = 12
+industry = { sic = 5812, en = "Eating places", es = "Restaurantes" }
+shares = [{ class = "common", ticker = "MCD" }]
+
+[[company]]
+id = "nke"
+name = "Nike"
+ciks = [{ cik = 320187 }]
+exchange = "NYSE"
+fiscal_year_end_month = 5
+industry = { sic = 3021, en = "Rubber and plastics footwear", es = "Calzado de hule y plástico" }
+shares = [
+  { class = "A", price_of = "B", member = "us-gaap:CommonClassAMember" },
+  { class = "B", ticker = "NKE", member = "us-gaap:CommonClassBMember" },
+]
+
+[[company]]
+id = "tsla"
+name = "Tesla"
+ciks = [{ cik = 1318605 }]
+exchange = "Nasdaq"
+fiscal_year_end_month = 12
+industry = { sic = 3711, en = "Motor vehicles and passenger car bodies", es = "Vehículos de motor y carrocerías" }
+shares = [{ class = "common", ticker = "TSLA" }]
+
+[[company]]
+id = "jnj"
+name = "Johnson & Johnson"
+ciks = [{ cik = 200406 }]
+exchange = "NYSE"
+fiscal_year_end_month = 12
+industry = { sic = 2834, en = "Pharmaceutical preparations", es = "Productos farmacéuticos" }
+shares = [{ class = "common", ticker = "JNJ" }]
+
+[[company]]
+id = "pfe"
+name = "Pfizer"
+ciks = [{ cik = 78003 }]
+exchange = "NYSE"
+fiscal_year_end_month = 12
+industry = { sic = 2834, en = "Pharmaceutical preparations", es = "Productos farmacéuticos" }
+shares = [{ class = "common", ticker = "PFE" }]
+
+[[company]]
+id = "ba"
+name = "Boeing"
+ciks = [{ cik = 12927 }]
+exchange = "NYSE"
+fiscal_year_end_month = 12
+industry = { sic = 3721, en = "Aircraft", es = "Aeronaves" }
+shares = [{ class = "common", ticker = "BA" }]
+
+[[company]]
+id = "ups"
+name = "United Parcel Service"
+ciks = [{ cik = 1090727 }]
+exchange = "NYSE"
+fiscal_year_end_month = 12
+industry = { sic = 4210, en = "Trucking and courier services", es = "Transporte por carretera y paquetería" }
+shares = [
+  { class = "A", price_of = "B", member = "us-gaap:CommonClassAMember" },
+  { class = "B", ticker = "UPS", member = "us-gaap:CommonClassBMember" },
+]
+
+[[company]]
+id = "xom"
+name = "Exxon Mobil"
+ciks = [{ cik = 34088, until = "2026-08-03" }, { cik = 2115436, from = "2026-08-03" }]
+exchange = "NYSE"
+fiscal_year_end_month = 12
+industry = { sic = 2911, en = "Petroleum refining", es = "Refinación de petróleo" }
+shares = [{ class = "common", ticker = "XOM" }]
+
+[[company]]
+id = "nee"
+name = "NextEra Energy"
+ciks = [{ cik = 753308 }]
+exchange = "NYSE"
+fiscal_year_end_month = 12
+industry = { sic = 4911, en = "Electric services", es = "Suministro de energía eléctrica" }
+shares = [{ class = "common", ticker = "NEE" }]
+
+[[company]]
+id = "dal"
+name = "Delta Air Lines"
+ciks = [{ cik = 27904 }]
+exchange = "NYSE"
+fiscal_year_end_month = 12
+industry = { sic = 4512, en = "Scheduled air transportation", es = "Transporte aéreo regular" }
+shares = [{ class = "common", ticker = "DAL" }]
+
+[[company]]
+id = "fcx"
+name = "Freeport-McMoRan"
+ciks = [{ cik = 831259 }]
+exchange = "NYSE"
+fiscal_year_end_month = 12
+industry = { sic = 1000, en = "Metal mining", es = "Minería de metales" }
+shares = [{ class = "common", ticker = "FCX" }]

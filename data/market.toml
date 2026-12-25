@@ -1,0 +1,105 @@
+# What the pipeline needs to read the price files of the SEC. The app does not get this file.
+#
+# security: a listed class of shares. `cusips` are its identifiers in the files of the SEC, the oldest first.
+# placeholder: a symbol that the files use for a share of ours while its identifier changes. Its price is not a closing price.
+# closure: a day on which the New York exchanges were closed outside their usual holidays. The pipeline knows the usual ones.
+
+[[security]]
+ticker = "AAPL"
+cusips = ["037833100"]
+
+[[security]]
+ticker = "MSFT"
+cusips = ["594918104"]
+
+[[security]]
+ticker = "NVDA"
+cusips = ["67066G104"]
+
+[[security]]
+ticker = "GOOGL"
+cusips = ["02079K305"]
+
+[[security]]
+ticker = "GOOG"
+cusips = ["02079K107"]
+
+[[security]]
+ticker = "NFLX"
+cusips = ["64110L106"]
+
+[[security]]
+ticker = "DIS"
+cusips = ["254687106"]
+
+[[security]]
+ticker = "AMZN"
+cusips = ["023135106"]
+
+[[security]]
+ticker = "WMT"
+cusips = ["931142103"]
+
+[[security]]
+ticker = "KO"
+cusips = ["191216100"]
+
+[[security]]
+ticker = "MCD"
+cusips = ["580135101"]
+
+[[security]]
+ticker = "NKE"
+cusips = ["654106103"]
+
+[[security]]
+ticker = "TSLA"
+cusips = ["88160R101"]
+
+[[security]]
+ticker = "JNJ"
+cusips = ["478160104"]
+
+[[security]]
+ticker = "PFE"
+cusips = ["717081103"]
+
+[[security]]
+ticker = "BA"
+cusips = ["097023105"]
+
+[[security]]
+ticker = "UPS"
+cusips = ["911312106"]
+
+[[security]]
+ticker = "XOM"
+cusips = ["30231G102", "30233Q108"]
+
+[[security]]
+ticker = "NEE"
+cusips = ["65339F101"]
+
+[[security]]
+ticker = "DAL"
+cusips = ["247361702"]
+
+[[security]]
+ticker = "FCX"
+cusips = ["35671D857"]
+
+[[placeholder]]
+symbol = "XOMZZZZ"
+reason = "The new shares of Exxon Mobil, one day before their first trading day"
+
+[[placeholder]]
+symbol = "XOMXXXX"
+reason = "The old shares of Exxon Mobil, after their last trading day"
+
+[[closure]]
+date = "2018-12-05"
+reason = "National day of mourning for George H. W. Bush"
+
+[[closure]]
+date = "2025-01-09"
+reason = "National day of mourning for Jimmy Carter"

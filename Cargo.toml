@@ -1,0 +1,54 @@
+[workspace]
+resolver = "3"
+members = ["apps/client/src-tauri", "crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "AGPL-3.0-only"
+repository = "https://github.com/opengrimoire/finance-grimoire"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+
+[workspace.dependencies]
+fg-core = { path = "crates/fg-core" }
+fg-data = { path = "crates/fg-data" }
+fg-export = { path = "crates/fg-export" }
+fg-updates = { path = "crates/fg-updates" }
+
+aws-lc-rs = "1.20"
+calamine = { version = "0.40.0", default-features = false }
+csv = "1.4.0"
+jiff = { version = "1.1.1", default-features = false, features = ["alloc", "serde"] }
+libm = { version = "0.2.16", default-features = false }
+parquet = { version = "60.2.0", default-features = false, features = ["zstd"] }
+pkcs8 = { version = "0.11.0", default-features = false, features = ["getrandom", "pem", "std"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream"] }
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std", "serde"] }
+rust_xlsxwriter = { version = "0.107.0", default-features = false, features = ["jiff"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite-bundled"] }
+tar = { version = "0.4.47", default-features = false }
+thiserror = "2.0.24"
+tauri-plugin-dialog = { version = "~2.8.4", default-features = false, features = ["gtk3"] }
+tauri-plugin-opener = "~2.7.3"
+tokio = { version = "1.55", default-features = false, features = ["macros", "rt", "sync", "time"] }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+tough = { version = "0.24.1", default-features = false }
+url = { version = "2.5.9", features = ["serde"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
+zstd = "0.14.6"
+tauri = "~2.12.5"
+tauri-build = "~2.7.4"
+
+[profile.dev]
+debug = "line-tables-only"
