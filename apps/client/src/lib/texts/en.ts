@@ -358,13 +358,13 @@ export const en = {
     /** The choice of a method made the forecasts worse. */
     worse: "In this company, choosing a method did not reduce the error.",
     ranges: (count: string): string =>
-      `The range is wide enough for 80% of the newest past errors, with ${count} errors for each quarter ahead.`,
+      `The range is wide enough for at least 80% of the newest past errors, with ${count} errors for each quarter ahead.`,
     between: (least: number, most: number): string => `${String(least)} to ${String(most)}`,
     noRanges: "There are too few past errors for a range.",
     seePast: "The past forecasts below show each error.",
     onlyRevenue: "The methods know only past revenue.",
     tooFew: (found: number, needed: number): string =>
-      `A forecast needs ${String(needed)} quarters of revenue without a gap, and the newest filings have ${String(found)}.`,
+      `A forecast needs ${String(needed)} quarters of revenue above zero without a gap, and the newest filings have ${String(found)}.`,
     past: "Past forecasts",
     ahead: "Quarters ahead",
     all: "All",
@@ -397,7 +397,7 @@ export const en = {
     noRangeOf: (errors: number): string =>
       errors === 0
         ? "It has no range, because no past error was known."
-        : `It has no range, because only ${String(errors)} past ${errors === 1 ? "error was" : "errors were"} known.`,
+        : `It has no range, because at least one of the four quarters had too few past errors. This one had ${String(errors)}.`,
     used: "Revenue that the method used",
   },
   statements: {

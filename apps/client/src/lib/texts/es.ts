@@ -337,13 +337,13 @@ export const es: Texts = {
       `En ${String(tests)} pruebas pasadas, el método elegido cada vez tuvo un error promedio de ${process}, e “igual que el año anterior” tuvo uno de ${lastYear}.`,
     worse: "En esta empresa, elegir un método no redujo el error.",
     ranges: (count) =>
-      `El rango abarca el 80% de los errores pasados más recientes, con ${count} errores por cada trimestre de distancia.`,
+      `El rango abarca al menos el 80% de los errores pasados más recientes, con ${count} errores por cada trimestre de distancia.`,
     between: (least, most) => `${String(least)} a ${String(most)}`,
     noRanges: "Hay muy pocos errores pasados para dar un rango.",
     seePast: "Los pronósticos pasados de abajo muestran cada error.",
     onlyRevenue: "Los métodos solo conocen los ingresos pasados.",
     tooFew: (found, needed) =>
-      `Un pronóstico necesita ${String(needed)} trimestres de ingresos sin huecos, y los reportes más recientes tienen ${String(found)}.`,
+      `Un pronóstico necesita ${String(needed)} trimestres de ingresos mayores que cero y sin huecos, y los reportes más recientes tienen ${String(found)}.`,
     past: "Pronósticos pasados",
     ahead: "Trimestres de distancia",
     all: "Todos",
@@ -376,7 +376,7 @@ export const es: Texts = {
     noRangeOf: (errors) =>
       errors === 0
         ? "No tiene rango, porque no se conocía ningún error pasado."
-        : `No tiene rango, porque solo se ${errors === 1 ? "conocía 1 error pasado" : `conocían ${String(errors)} errores pasados`}.`,
+        : `No tiene rango, porque al menos uno de los cuatro trimestres tenía muy pocos errores pasados. Este tenía ${String(errors)}.`,
     used: "Ingresos que usó el método",
   },
   statements: {

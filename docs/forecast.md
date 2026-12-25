@@ -6,7 +6,7 @@ The app forecasts the revenue of the next four quarters. It shows how wrong the 
 
 ## Methods
 
-Each method sees only the newest quarters without a gap. A quarter that is missing, zero or negative ends the list, because the app never fills a gap.
+Each method sees only the newest quarters without a gap. A quarter that is missing, zero or negative ends the list, because the app never fills a gap. The error is a part of the revenue, so a quarter without revenue has no error and is not in the tests.
 
 | Method | Calculation |
 | --- | --- |
@@ -17,7 +17,7 @@ Each method sees only the newest quarters without a gap. A quarter that is missi
 
 The starting values of Holt-Winters follow section 2.6.1 of Hyndman, Koehler, Ord and Snyder, "Forecasting with exponential smoothing" (2008). The seasons are the average distance to the averages of one year in the first five years or less. The level and the trend are the line through the first 10 quarters without their seasons. Theta comes from Assimakopoulos and Nikolopoulos (2000), in the simple form of Hyndman and Billah (2003).
 
-The weights are the ones with the smallest squared error of one quarter ahead. The search starts from a fixed grid and moves in smaller and smaller steps. It uses no random numbers, so the same amounts always give the same forecast.
+The weights are the ones with the smallest squared error of one quarter ahead. The search starts from a fixed grid and moves in smaller and smaller steps. It uses no random numbers, so the same amounts always give the same forecast. Theta adds a line, so it can fall below zero. Revenue cannot, so the app does not choose Theta then.
 
 ## Test in the past
 
@@ -25,7 +25,7 @@ The weights are the ones with the smallest squared error of one quarter ahead. T
 2. Use only the filings that were public on that day.
 3. Choose the method with the smallest average error so far. Only errors whose real number was already public count. "Same as last year" wins a tie, and it is the choice until all four quarters ahead have a past error.
 4. Forecast the next four quarters with every method.
-5. When a quarter becomes public, compare its first published number with the forecasts. A later restatement does not change the test.
+5. When a quarter becomes public, compare its first published number with the forecasts. A later restatement does not change the test. Another currency starts the test again.
 
 An error is the distance between the forecast and the real number, divided by the real number. The app reports the average error of the whole process, with the choice included. The best method seen from today would have a smaller error, but nobody could know it before.
 
@@ -35,7 +35,7 @@ The same process then forecasts the next four quarters from today.
 
 The range uses the errors of the process, one group for each number of quarters ahead, on the logarithm. Its width is the error with place `0.8 × (n + 1)`, rounded up, from the smallest to the largest. `n` is 14 at most: the newest errors.
 
-Older errors stay out because of 2020. The median error of the 20 companies was 17% in that year and 4% in 2024. With all errors, the ranges held 97% of the real numbers. With the newest 14, they hold 91%.
+Older errors stay out because of 2020. The median error of the 20 companies was 17% in that year and 4% in 2024. With 14 errors, the place is 12, so the range covers 86% of them. With all errors, the ranges held 97% of the real numbers. With the newest 14, they hold 91%. The number 14 was chosen with the same tests, so 91% is not an independent check.
 
 A range needs at least 12 errors in each group. With fewer, the app shows the past errors and no range.
 

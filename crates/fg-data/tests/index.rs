@@ -14,6 +14,7 @@ use fg_core::ratios::{RATIOS, Statements};
 use fg_core::reported::reported_statements;
 use fg_core::standard::{Periods, Span, Standardized, Standardizer};
 use fg_data::company::CompanyError;
+use fg_data::hash::sha256;
 use fg_data::index::{INDEX_VERSION, Index, IndexError, Outlook};
 use fg_data::library::Library;
 use fg_data::rules::Rules;
@@ -612,6 +613,25 @@ async fn netflix(index: &Index, rules: &Arc<Rules>) -> Forecast {
         Outlook::Ready(made) => made,
         Outlook::None(reason) => panic!("no forecast: {reason:?}"),
     }
+}
+
+/// The index keeps forecasts, so a change of the method needs a new [`INDEX_VERSION`]. A change of the rules does not.
+#[tokio::test]
+async fn other_forecasts_need_another_version_of_the_index() {
+    const FORECAST: (u32, &str) = (
+        7,
+        "5a58a06656e69df06bb2b84003d39e376b6a3041aa91dd416a3cddfc81b7f37f",
+    );
+    let device = Device::from("histories", "version", "nflx");
+    let made = netflix(&device.index().await, &device.rules).await;
+    assert_eq!(
+        FORECAST,
+        (
+            INDEX_VERSION,
+            sha256(&serde_json::to_vec(&made).expect("JSON")).as_str()
+        ),
+        "The forecast changed. Write the new hash here, and raise INDEX_VERSION if the code changed."
+    );
 }
 
 /// Netflix is here with all its income statements, because a forecast needs many years.

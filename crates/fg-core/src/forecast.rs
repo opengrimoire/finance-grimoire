@@ -183,7 +183,7 @@ pub struct Test {
     pub errors: [Decimal; Method::ALL.len()],
     /// The range that was known on that day, if there were enough errors.
     pub range: Option<Range>,
-    /// Past errors of the step that the range used. Without a range, all that were known on that day.
+    /// Newest past errors of the step that were known on that day. The range uses them, if there is one.
     pub known_errors: usize,
 }
 
@@ -213,7 +213,7 @@ pub struct Ahead {
     pub value: Decimal,
     /// Its range. It is missing for all quarters when one of them has too few past errors.
     pub range: Option<Range>,
-    /// Past errors of this step that the range uses. Without a range, all that there are.
+    /// Newest past errors of this step. The range uses them, if there is one.
     pub errors: usize,
 }
 
@@ -395,8 +395,10 @@ pub fn forecast(states: &[Known]) -> Result<Forecast, NoForecast> {
         return Err(too_few(now.quarters.len()));
     }
     let tests = test(states);
-    let chosen = choose(&tests);
-    let fit = chosen.fit(&now.numbers());
+    let numbers = now.numbers();
+    let fits = Method::ALL.map(|method| method.fit(&numbers));
+    let chosen = choose(&tests, &fits.each_ref().map(|fit| fit.values));
+    let fit = &fits[place(chosen)];
     let ranges = ranges(&tests, &fit.values);
     let ahead = fit.values.iter().enumerate().map(|(index, value)| Ahead {
         quarter: now.quarters[now.quarters.len() - 1].0.after(index + 1),
@@ -409,7 +411,7 @@ pub fn forecast(states: &[Known]) -> Result<Forecast, NoForecast> {
         unit: now.unit.clone(),
         method: chosen,
         ahead: ahead.collect(),
-        parameters: parameters(&fit),
+        parameters: parameters(fit),
         quarters: now.quarters.clone(),
         scores: Method::ALL
             .iter()
@@ -430,7 +432,16 @@ fn test(states: &[Known]) -> Vec<Test> {
     let mut seen: BTreeMap<Quarter, Decimal> = BTreeMap::new();
     let mut tests: Vec<Test> = Vec::new();
     let mut last: Option<Quarter> = None;
+    let mut unit = "";
     for state in states {
+        // An error between two currencies means nothing, so another currency starts the test again.
+        if !state.unit.is_empty() && state.unit != unit {
+            unit = &state.unit;
+            open.clear();
+            seen.clear();
+            tests.clear();
+            last = None;
+        }
         // The first number that became public is the real one. Later versions can be on another basis.
         for (quarter, actual) in &state.quarters {
             if seen.contains_key(quarter) {
@@ -451,8 +462,8 @@ fn test(states: &[Known]) -> Vec<Test> {
             continue;
         };
         let numbers = state.numbers();
-        let method = choose(&tests);
         let values = Method::ALL.map(|method| method.fit(&numbers).values);
+        let method = choose(&tests, &values);
         open.push(Open {
             day: state.day,
             newest,
@@ -502,7 +513,10 @@ fn of_step(tests: &[Test], step: usize) -> impl Iterator<Item = &Test> {
 
 /// Chooses the method with the smallest average error. "Same as last year" wins a tie, and it is the choice
 /// until every step has a past error.
-fn choose(tests: &[Test]) -> Method {
+///
+/// `values` has the next quarters of each method. A method that falls to zero or below cannot be the choice, because
+/// revenue cannot. Theta can do it, because it adds a line.
+fn choose(tests: &[Test], values: &[[f64; STEPS]; Method::ALL.len()]) -> Method {
     if (1..=STEPS).any(|step| of_step(tests, step).count() < LEAST_KNOWN) {
         return Method::LastYear;
     }
@@ -510,6 +524,7 @@ fn choose(tests: &[Test]) -> Method {
     // `min_by_key` returns the first one of equal methods.
     Method::ALL
         .into_iter()
+        .filter(|method| values[place(*method)].iter().all(|value| *value > 0.0))
         .min_by_key(error)
         .unwrap_or(Method::LastYear)
 }

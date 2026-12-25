@@ -70,6 +70,22 @@ test("the chart shows five years or all quarters", async ({ page }) => {
   await expect(quarters).toHaveCount(52);
 });
 
+test("the keyboard goes on from the checked number and keeps its quarter", async ({ page }) => {
+  await openForecast(page);
+  const chart = forecastChart(page);
+  await page.getByRole("button", { name: /13,250/u }).click();
+  await chart.focus();
+  await expect(chart).toHaveAttribute("aria-valuetext", /^Q4 2026/u);
+  await page.keyboard.press("ArrowLeft");
+  await expect(chart).toHaveAttribute("aria-valuetext", /^Q3 2026/u);
+  await page.getByRole("radiogroup", { name: "History" }).getByRole("radio", { name: "All" }).click();
+  await expect(chart).toHaveAttribute("aria-valuetext", /^Q3 2026/u);
+
+  await past(page).getByRole("button").first().focus();
+  await page.keyboard.press("Control+End");
+  await expect(past(page).getByRole("row").nth(-2).getByRole("button").last()).toBeFocused();
+});
+
 test("the past forecasts show what was known on their day", async ({ page }) => {
   await openForecast(page);
   await expect(past(page).getByRole("row")).toHaveCount(30);
@@ -93,7 +109,7 @@ test("a company with too few quarters says why it has no forecast", async ({ pag
     await openForecast(page, name);
     await expect(
       page.getByText(
-        `A forecast needs 20 quarters of revenue without a gap, and the newest filings have ${String(found)}.`,
+        `A forecast needs 20 quarters of revenue above zero without a gap, and the newest filings have ${String(found)}.`,
       ),
     ).toBeVisible();
   }

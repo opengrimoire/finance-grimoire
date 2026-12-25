@@ -6,7 +6,7 @@ use serde::Deserialize;
 use super::methods::{Smoothing, Theta, level};
 use super::{
     Forecast, Known, LEAST_ERRORS, LEAST_QUARTERS, Method, NEWEST_ERRORS, NoForecast, Parameter,
-    Quarter, STEPS, Test, choose, forecast, ranges,
+    Quarter, STEPS, Test, choose, forecast, place, ranges,
 };
 use crate::figure::{Figure, Given};
 use crate::period::Period;
@@ -321,8 +321,46 @@ fn a_method_needs_a_past_error_of_every_step() {
         .filter(|test| test.step < STEPS)
         .cloned()
         .collect();
-    assert_eq!(choose(&three_steps), Method::LastYear);
-    assert_ne!(choose(&made.tests), Method::LastYear);
+    let values = [[1.0; STEPS]; Method::ALL.len()];
+    assert_eq!(choose(&three_steps, &values), Method::LastYear);
+    assert_ne!(choose(&made.tests, &values), Method::LastYear);
+}
+
+#[test]
+fn a_method_that_falls_below_zero_is_not_the_choice() {
+    let falling: Vec<f64> = (0..24).map(|place| 1000.0 * 0.8_f64.powi(place)).collect();
+    let mut values = Method::ALL.map(|method| method.fit(&falling).values);
+    assert!(
+        values[place(Method::Theta)]
+            .iter()
+            .any(|value| *value < 0.0)
+    );
+
+    let mut tests: Vec<Test> = (1..=STEPS)
+        .map(|step| missed(step, 0, Decimal::ONE_HUNDRED))
+        .collect();
+    for test in &mut tests {
+        test.errors = [Decimal::ONE; Method::ALL.len()];
+        test.errors[place(Method::Theta)] = Decimal::ZERO;
+    }
+    assert_eq!(choose(&tests, &values), Method::LastYear);
+    values[place(Method::Theta)] = [1.0; STEPS];
+    assert_eq!(choose(&tests, &values), Method::Theta);
+}
+
+#[test]
+fn another_currency_starts_the_test_again() {
+    let mut states = states(&amounts(60));
+    for state in &mut states[..30] {
+        "MXN".clone_into(&mut state.unit);
+    }
+    let made = forecast(&states).unwrap();
+    assert_eq!(made.unit, "USD");
+    assert_eq!(
+        made.tests.first().map(|test| test.day),
+        Some(states[30].day)
+    );
+    assert!(made.tests.iter().all(|test| test.published > test.day));
 }
 
 #[test]

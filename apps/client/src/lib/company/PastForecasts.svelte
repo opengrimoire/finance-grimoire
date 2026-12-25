@@ -2,6 +2,7 @@
   import { METHODS, type PastForecast } from "$lib/backend";
   import CheckButton from "$lib/figure/CheckButton.svelte";
   import Segmented from "$lib/parts/Segmented.svelte";
+  import { moveInGrid } from "$lib/table/grid";
   import type { Cell } from "$lib/table/table";
   import { words } from "$lib/texts/index.svelte";
   import { averagesOf, keyOf, numberOf, pastOf, type PastNumber } from "./forecast";
@@ -50,19 +51,25 @@
   const isMarked = (number: PastNumber): boolean =>
     marked?.row === number.cell.row && marked.column === number.cell.column;
 
-  /** The arrow keys go from one number to the next, as in the other tables. */
+  /** The keys go from one number to the next, as in the other tables. */
   function onkeydown(event: KeyboardEvent): void {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const moves: Readonly<Record<string, readonly [number, number]>> = {
-      ArrowUp: [-1, 0],
-      ArrowDown: [1, 0],
-      ArrowLeft: [0, -1],
-      ArrowRight: [0, 1],
-    };
-    const [down, right] = moves[event.key] ?? [];
-    if (down === undefined || right === undefined) return;
+    if (event.altKey || event.metaKey || event.shiftKey) return;
+    const rowHeight = table?.querySelector("tbody tr")?.getBoundingClientRect().height ?? 1;
+    // The grid counts the names of the rows as column 0. Here they take no focus.
+    const to = moveInGrid(
+      event.key,
+      event.ctrlKey,
+      { row: stop.row, column: stop.column + 1 },
+      {
+        headings: rows.map(() => false),
+        columns: KINDS.length,
+        page: Math.max(1, Math.floor(innerHeight / 2 / rowHeight)),
+      },
+    );
+    if (!to) return;
     event.preventDefault();
-    const next = { row: stop.row + down, column: stop.column + right };
+    const next = { row: to.row, column: Math.max(0, to.column - 1) };
+    if (next.row === stop.row && next.column === stop.column) return;
     const number = numberAt(next.row, next.column);
     const button = table?.querySelector<HTMLElement>(
       `[data-at="${String(next.row)}-${String(next.column)}"]`,

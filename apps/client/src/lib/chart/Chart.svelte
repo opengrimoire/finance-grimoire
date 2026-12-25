@@ -51,7 +51,7 @@
   /** The number under the pointer. */
   let pointed = $state.raw<ChartCell>();
   /** Where the keyboard is. It stays while the focus is somewhere else. */
-  let chosen = $state.raw<ChartCell>();
+  let chosen = $state.raw<{ column: string; series: string }>();
   let hasKeyboard = $state(false);
 
   const t = $derived(words.t.chart);
@@ -89,7 +89,7 @@
 
   const has = ({ column, series: row }: ChartCell): boolean => lines[row]?.[column] !== undefined;
   const size = $derived({ columns: columns.length, series: series.length });
-  /** The keyboard starts at the number that is being checked, or at the newest one. */
+  /** The keyboard starts at the newest number. */
   const start = $derived.by((): ChartCell => {
     const row = Math.max(
       0,
@@ -97,7 +97,13 @@
     );
     return { column: Math.max(0, lines[row]?.findLastIndex(Boolean) ?? 0), series: row };
   });
-  const place = $derived(chosen && has(chosen) ? chosen : (marked ?? start));
+  const place = $derived.by((): ChartCell => {
+    const cell = {
+      column: columns.findIndex(({ key }) => key === chosen?.column),
+      series: series.findIndex(({ key }) => key === chosen?.series),
+    };
+    return has(cell) ? cell : start;
+  });
   const active = $derived(pointed ?? (hasKeyboard && has(place) ? place : undefined));
 
   /** The numbers of the period under the pointer, from the largest one. */
@@ -180,10 +186,21 @@
     return row === undefined ? undefined : { column, series: row };
   }
 
+  /** Remembers a place by its names, because other periods can come. */
+  function choose(cell: ChartCell): void {
+    const [column, one] = [columns[cell.column], series[cell.series]];
+    if (column && one) chosen = { column: column.key, series: one.key };
+  }
+
+  // The number can be checked in another place, and the keyboard then goes on from it.
+  $effect(() => {
+    if (marked) choose(marked);
+  });
+
   function onclick(event: MouseEvent & { currentTarget: HTMLElement }): void {
     const cell = cellAt(event);
     if (!cell) return;
-    chosen = cell;
+    choose(cell);
     oncheck(cell, event.currentTarget);
   }
 
@@ -200,7 +217,7 @@
     hasKeyboard = true;
     pointed = undefined;
     if (next === place) return;
-    chosen = next;
+    choose(next);
     onmove?.(next, event.currentTarget);
   }
 </script>
