@@ -360,7 +360,8 @@ export const en = {
     ranges: (count: string): string =>
       `The range is wide enough for 80% of the newest past errors, with ${count} errors for each quarter ahead.`,
     between: (least: number, most: number): string => `${String(least)} to ${String(most)}`,
-    noRanges: "There are too few past errors for a range. The past forecasts below show each error.",
+    noRanges: "There are too few past errors for a range.",
+    seePast: "The past forecasts below show each error.",
     onlyRevenue: "The methods know only past revenue.",
     tooFew: (found: number, needed: number): string =>
       `A forecast needs ${String(needed)} quarters of revenue without a gap, and the newest filings have ${String(found)}.`,

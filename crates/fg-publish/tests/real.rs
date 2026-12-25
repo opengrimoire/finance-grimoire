@@ -17,7 +17,7 @@ use fg_core::ratios::{RATIOS, Statements};
 use fg_core::reported::reported_statements;
 use fg_core::standard::{Periods, Span, Standardized, Standardizer};
 use fg_data::company::Company;
-use fg_data::index::Index;
+use fg_data::index::{Index, Outlook};
 use fg_data::library::Library;
 use fg_data::parts::Parts;
 use fg_data::rules::Rules;
@@ -749,4 +749,51 @@ fn every_forecast_uses_only_what_was_public_and_its_range_holds() {
     let (least, most) = HELD;
     assert!((all * least..=all * most).contains(&(inside * 100)));
     assert!(worse.iter().all(|count| *count <= WORSE_COMPANIES));
+}
+
+/// Tests of the past between two that are checked. It is no multiple of the steps, so each step has its turn.
+const BETWEEN_TESTS: usize = 7;
+
+#[tokio::test]
+#[ignore = "needs the published files"]
+async fn an_explained_forecast_has_the_number_of_the_table() {
+    let device = Device::new("explained");
+    let rules = &device.rules;
+    let index = Index::open(device.folder.join("index.sqlite"), device.library.clone())
+        .await
+        .expect("an index");
+    let mut longest = Duration::ZERO;
+    for id in device.library.companies().expect("companies") {
+        let outlook = index.forecast(rules, &id).await.expect("an answer");
+        let Outlook::Ready(made) = outlook else {
+            panic!("{id} has no forecast");
+        };
+        for ahead in &made.ahead {
+            let figure = index
+                .forecast_figure(rules, &id, ahead.quarter, made.day)
+                .await;
+            let figure = figure.expect("an answer").expect("a forecast");
+            let (value, _) = figure.number().expect("a number");
+            assert_eq!(value, ahead.value, "{id} {:?}", ahead.quarter);
+        }
+        for test in made.tests.iter().step_by(BETWEEN_TESTS) {
+            let start = Instant::now();
+            let figure = index
+                .forecast_figure(rules, &id, test.quarter, test.day)
+                .await;
+            longest = longest.max(start.elapsed());
+            let figure = figure.expect("an answer").expect("a forecast");
+            let (value, _) = figure.number().expect("a number");
+            assert_eq!(value, test.forecast, "{id} {:?} {}", test.quarter, test.day);
+
+            let actual = index
+                .revenue_on(rules, &id, test.quarter, test.published)
+                .await;
+            let actual = actual.expect("an answer").expect("a number");
+            let (value, _) = actual.number().expect("a number");
+            assert_eq!(value, test.actual, "{id} {:?}", test.quarter);
+        }
+    }
+    println!("longest wait for a past forecast: {longest:?}");
+    index.close().await;
 }

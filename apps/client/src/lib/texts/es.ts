@@ -339,8 +339,8 @@ export const es: Texts = {
     ranges: (count) =>
       `El rango abarca el 80% de los errores pasados más recientes, con ${count} errores por cada trimestre de distancia.`,
     between: (least, most) => `${String(least)} a ${String(most)}`,
-    noRanges:
-      "Hay muy pocos errores pasados para dar un rango. Los pronósticos pasados de abajo muestran cada error.",
+    noRanges: "Hay muy pocos errores pasados para dar un rango.",
+    seePast: "Los pronósticos pasados de abajo muestran cada error.",
     onlyRevenue: "Los métodos solo conocen los ingresos pasados.",
     tooFew: (found, needed) =>
       `Un pronóstico necesita ${String(needed)} trimestres de ingresos sin huecos, y los reportes más recientes tienen ${String(found)}.`,

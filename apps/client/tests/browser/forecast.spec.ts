@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import type { ReadyOutlook } from "../../src/lib/backend";
 import findProblems from "./axe";
 import { enlargeText } from "./company";
 import { forecastChart, openForecast } from "./forecast";
@@ -106,4 +107,55 @@ test("the page fits with large text in a small window", async ({ page }) => {
   await expect(forecastChart(page)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(await findProblems(page)).toEqual([]);
+});
+
+/** Changes the recorded answer of the core before the page reads it. */
+async function putOutlook(page: Page, change: (outlook: ReadyOutlook) => ReadyOutlook): Promise<void> {
+  await page.route("**/forecasts/nflx", async (route) => {
+    const answer = (await (await route.fetch()).json()) as { outlook: ReadyOutlook };
+    await route.fulfill({ json: { ...answer, outlook: change(answer.outlook) } });
+  });
+}
+
+test("the page says when no method is better than last year", async ({ page }) => {
+  await putOutlook(page, (outlook) => ({ ...outlook, method: "last_year", parameters: [] }));
+  await openForecast(page);
+  await expect(
+    page.getByText("No method has a lower average error than “same as last year”, so the forecast uses it."),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("table", { name: "Methods in past tests" })
+      .getByRole("row", { name: /^Same as last year/u }),
+  ).toContainText("used now");
+});
+
+test("the page says when the choice of a method was worse, and when there is no range", async ({ page }) => {
+  await putOutlook(page, (outlook) => ({
+    ...outlook,
+    error: "0.143700",
+    ahead: outlook.ahead.map((one) => ({ ...one, range: null, errors: 5 })),
+  }));
+  await openForecast(page);
+  await expect(page.getByText("In this company, choosing a method did not reduce the error.")).toBeVisible();
+  await expect(page.getByText("There are too few past errors for a range.")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "No range" })).toHaveCount(4);
+  await expect(page.getByRole("row", { name: /^Method chosen each time/u })).toContainText("+2.4 points");
+  expect(await findProblems(page)).toEqual([]);
+});
+
+test("a company without a past test still has a forecast", async ({ page }) => {
+  await putOutlook(page, (outlook) => ({
+    ...outlook,
+    method: "last_year",
+    error: null,
+    tests: [],
+    scores: outlook.scores.map(({ method }) => ({ method, error: null })),
+    ahead: outlook.ahead.map((one) => ({ ...one, range: null, errors: 0 })),
+  }));
+  await openForecast(page);
+  await expect(page.getByText("There are too few past tests to choose a method")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "No tests" })).toHaveCount(5);
+  await expect(page.getByText("The past forecasts below")).toBeHidden();
+  await expect(past(page)).toHaveCount(0);
 });

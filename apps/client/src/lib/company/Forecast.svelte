@@ -81,9 +81,9 @@
         ? []
         : [t.result(tests.length, percent(error), percent(lastYear))]),
       ...(isWorse ? [t.worse] : []),
-      ahead.some(({ range }) => range === null)
-        ? t.noRanges
-        : t.ranges(least === most ? String(least) : t.between(least, most)),
+      ...(ahead.some(({ range }) => range === null)
+        ? [t.noRanges, ...(tests.length > 0 ? [t.seePast] : [])]
+        : [t.ranges(least === most ? String(least) : t.between(least, most))]),
       t.onlyRevenue,
     ];
   });

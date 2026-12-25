@@ -176,8 +176,10 @@ test("the link opens the original document at the regulator", async ({ page }) =
   await openReported(page);
   await numberCell(page, SALES).click();
   await page.getByRole("link", { name: "Open at the SEC" }).click();
-  const opened = await page.evaluate(() => localStorage.getItem("opened"));
-  expect(opened).toBe("https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm");
+  const opened = (): Promise<string | null> => page.evaluate(() => localStorage.getItem("opened"));
+  await expect
+    .poll(opened)
+    .toBe("https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
