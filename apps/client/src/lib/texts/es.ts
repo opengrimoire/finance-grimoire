@@ -100,7 +100,8 @@ export const es: Texts = {
     cancel: "Cancelar",
     actionOf: (action, company) => `${action}, ${company}`,
     problems: {
-      connection: "Se perdió la conexión. Si lo intentas de nuevo, la descarga continúa donde se quedó.",
+      connection:
+        "La aplicación no puede conectarse con el servidor o perdió la conexión. Si lo intentas de nuevo, la descarga continúa donde se quedó.",
       server: "El servidor no entrega los archivos en este momento. Lo que ya llegó se conserva.",
       signature: "Un archivo no coincide con la lista de datos, así que la aplicación lo rechazó.",
       content: "La aplicación no puede leer los archivos de esta empresa.",
@@ -111,7 +112,8 @@ export const es: Texts = {
   list: {
     no_source: "Esta versión de la aplicación no puede descargar datos.",
     other_app: "La aplicación está abierta dos veces. Solo la primera puede recibir datos nuevos.",
-    connection: "La aplicación necesita internet una vez, para recibir la lista de empresas.",
+    connection:
+      "La aplicación no puede conectarse con el servidor de la lista de empresas. Lo vuelve a intentar sola cada pocos segundos.",
     server: "El servidor no entrega la lista de empresas en este momento.",
     expired: (day) =>
       `${day === undefined ? "La lista de datos del servidor está vencida." : `La lista de datos está vencida desde el ${day}.`} Pueden faltar datos nuevos. Los datos de este dispositivo siguen funcionando.`,

@@ -143,6 +143,7 @@ A term with an explanation has a dotted underline. It opens a small surface that
 - A pending button keeps its label and its width.
 - An error is one plain sentence with an action. It says what happened and what still works.
 - To be offline is normal, not an error.
+- Without a list of companies, the app asks for it every 5 seconds. "Try again" stays busy for at least 600 ms, so a try that fails at once can be seen.
 - Text and numbers can be selected. Copied cells work in a spreadsheet.
 - Controls are our own parts from `apps/client/src/lib/parts`, never the native `select` or `window.confirm`. `/src/dev/parts.html` of the development server shows them all.
 

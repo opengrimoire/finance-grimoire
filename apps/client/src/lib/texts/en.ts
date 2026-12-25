@@ -110,7 +110,8 @@ export const en = {
     actionOf: (action: string, company: string): string => `${action}, ${company}`,
     /** For the other problems, the texts of the list fit too. */
     problems: {
-      connection: "The connection was lost. Another try goes on from where it stopped.",
+      connection:
+        "The app cannot reach the server, or lost the connection. Another try goes on from where it stopped.",
       server: "The server does not give the files now. What has arrived stays here.",
       signature: "A file is not the one that the list of data promises, so the app refused it.",
       content: "The app cannot read the files of this company.",
@@ -121,7 +122,8 @@ export const en = {
   list: {
     no_source: "This build of the app cannot download data.",
     other_app: "The app is open twice. Only the first one can get new data.",
-    connection: "The app needs the internet once, to get the list of companies.",
+    connection:
+      "The app cannot reach the server with the list of companies. It tries again by itself every few seconds.",
     server: "The server does not give the list of companies now.",
     /** The day is missing when only the list of the server is out of date. */
     expired: (day: string | undefined): string =>

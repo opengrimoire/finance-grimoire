@@ -49,7 +49,7 @@
 
   onMount(() => {
     void companies.follow();
-    void list.refresh();
+    return list.follow();
   });
 
   let width = $state(0);

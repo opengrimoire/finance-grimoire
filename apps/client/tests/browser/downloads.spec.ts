@@ -59,7 +59,7 @@ test("a failed download says why, and goes on only when another try can help", a
   await expect(opener(page)).toBeFocused();
   await expect(opener(page)).toHaveAccessibleDescription("Download, 5.3 MB");
   await putCompanies(page, [nvidia({ step: { name: "failed", problem: "connection" } })]);
-  await expect(row).toContainText("The connection was lost");
+  await expect(row).toContainText("cannot reach the server");
   await row.getByRole("button", { name: "Try again, NVDA" }).click();
   await expect(opener(page)).toBeFocused();
   await expect(opener(page)).toHaveAccessibleDescription("Waiting");

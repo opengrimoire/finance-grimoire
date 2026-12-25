@@ -32,3 +32,27 @@ test("another try takes the notice away", async ({ page }) => {
   await retry.click();
   await expect(page.getByRole("status")).toHaveCount(0);
 });
+
+test("the first list arrives by itself when the server answers", async ({ page }) => {
+  await putList(page, { list: null, problem: "connection" });
+  await page.goto("/");
+  const notice = page.getByRole("status");
+  await expect(notice).toContainText("cannot reach the server");
+  await page.evaluate(
+    (text) => {
+      localStorage.setItem("list", text);
+    },
+    JSON.stringify({ list: good, problem: null } satisfies ListState),
+  );
+  // Longer than the pause between two tries.
+  await expect(notice).toHaveCount(0, { timeout: 10_000 });
+});
+
+test("another try that fails at once can still be seen", async ({ page }) => {
+  await putList(page, { list: null, problem: "connection" });
+  await page.goto("/");
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await retry.click();
+  await expect(retry).toHaveAttribute("aria-busy", "true");
+  await expect(retry).not.toHaveAttribute("aria-busy", "true");
+});

@@ -51,7 +51,7 @@
   const unit = $derived(words.format.tableUnit(figures, STYLE.scale));
   const marked = $derived(panel.cellIn(TABLE));
   /** The device has nothing yet, and the answer of the server is on its way. */
-  const isWaiting = $derived(companies.all?.length === 0 && (list.isBusy || list.state === undefined));
+  const isWaiting = $derived(companies.all?.length === 0 && list.state === undefined);
   const hasNotice = $derived(list.state !== undefined && noticeOf(list.state) !== undefined);
 
   /** Puts the keyboard in the search field, with its text chosen. */

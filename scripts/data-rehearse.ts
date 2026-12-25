@@ -40,6 +40,7 @@ async function makeKeys(): Promise<void> {
   await cp(root, path.join(page, "metadata", "1.root.json"));
 }
 
+console.log("The list is being signed. Start the app only when the server runs.");
 await makeKeys();
 const password = await readFile(passwordFile, "utf8");
 const key = path.join(keys, "test-publishing.pem");
