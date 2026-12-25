@@ -42,6 +42,8 @@
 
   const { backend, companies, panel, comparison, oncompanies }: Props = $props();
 
+  /** Stands between the companies of a question. */
+  const SEPARATOR = " ";
   const TABLES: readonly TableName[] = ["income", "balance", "cash_flow", "ratios", "valuation"];
   /** Number of companies to start with. */
   const FIRST_COMPANIES = 3;
@@ -98,17 +100,26 @@
   const idOf = (from: Pick<Answer, "table" | "periods">): string =>
     ["compare", from.table, from.periods, comparison.measures[from.table], comparison.isIndexed].join(" ");
 
+  /**
+   * The companies as one text. A download anywhere makes new objects again and again, but the text stays the same,
+   * so nothing is read again and an open source stays open.
+   */
+  const asked = $derived(chosen.map(({ id }) => id).join(SEPARATOR));
+  /** New files do not change the companies, but their numbers. */
+  const used = $derived(chosen.map((status) => String(status.used)).join(SEPARATOR));
+
   const latest = new Latest(
     () => ({
-      // New files do not change the companies, but their numbers.
-      asked: chosen.map(({ id, used }) => ({ id, used })),
+      asked,
+      used,
       table: comparison.table,
       periods: comparison.shownPeriods,
     }),
     async ({ asked, table: name, periods }): Promise<Answer> => {
-      const results = await Promise.allSettled(asked.map(({ id }) => read(id, name, periods)));
+      const ids = asked.split(SEPARATOR).filter(Boolean);
+      const results = await Promise.allSettled(ids.map((id) => read(id, name, periods)));
       const contents = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
-      const broken = asked.flatMap(({ id }, index) => {
+      const broken = ids.flatMap((id, index) => {
         const result = results[index];
         if (result?.status !== "rejected") return [];
         console.error(result.reason);
@@ -171,6 +182,8 @@
 
   $effect(() => {
     if (!answer || !comparable || measure === undefined || comparable.columns.length === 0) return undefined;
+    // A file without one of the companies would look complete.
+    if (answer.broken.length > 0) return undefined;
     const name = measureLabel(measure, words.t);
     const line = comparable.base === undefined ? name : t.indexOf(name);
     const title = [words.t.areas.compare, line, words.t.company.periods[answer.periods]].join(", ");

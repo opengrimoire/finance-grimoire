@@ -125,7 +125,8 @@ function indexed(figure: Compared, base: Compared): Compared {
     return { state: "meaningless", reason: "negative_base", company, period, key, base: base.key };
   }
   const value = indexOf(figure.value, base.value, INDEX_DECIMALS);
-  return { state: "calculated", value, unit: INDEX, restated: false, company, period, key, base: base.key };
+  const restated = [figure, base].some((one) => "restated" in one && one.restated);
+  return { state: "calculated", value, unit: INDEX, restated, company, period, key, base: base.key };
 }
 
 /** Returns whether a number can count as 100. */

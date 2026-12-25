@@ -93,7 +93,7 @@
 
   // The file has what the page shows, also while the next table is prepared.
   $effect(() => {
-    if (!answer || !content || content.columns.length === 0) return undefined;
+    if (latest.isBroken || !answer || !content || content.columns.length === 0) return undefined;
     const { name: from, periods: shown, content: statement, prices } = answer;
     const { owner } = exporter;
     const { years } = choices;

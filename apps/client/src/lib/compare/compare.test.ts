@@ -132,6 +132,16 @@ describe("compare", () => {
     expect(table.remarks).toEqual([{ name: "None", reason: "no_number" }]);
   });
 
+  it("marks an index of a restated number", () => {
+    const [first, ...others] = late.statement.rows[0]?.cells ?? [];
+    if (first?.state !== "reported") throw new Error("The example starts with a reported number");
+    const rows = [{ measure: "revenue", cells: [{ ...first, restated: true }, ...others] }];
+    const restated = { ...late, statement: { ...late.statement, rows } };
+    const table = compare([early, restated], wanted({ isIndexed: true }), en, format);
+    expect(table.rows[0]?.figures[1]).toMatchObject({ restated: false });
+    expect(table.rows[1]?.figures[1]).toMatchObject({ value: "125", restated: true });
+  });
+
   it("gives no index to a company that starts at zero or below", () => {
     for (const start of ["-5", "0.00"]) {
       const loss = company("Loss", { "2023-12-31": start, "2024-12-31": "10" });

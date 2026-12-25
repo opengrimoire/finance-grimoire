@@ -74,7 +74,7 @@
   const answer = $derived(latest.answer);
 
   $effect(() => {
-    if (!answer?.content) return undefined;
+    if (latest.isBroken || !answer?.content) return undefined;
     const { content, statement: name } = answer;
     const { owner } = exporter;
     const { form } = content.filing;

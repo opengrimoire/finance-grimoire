@@ -84,6 +84,19 @@ test("the keyboard gets the explanation of a term, and Escape closes only that",
   await expect(panel(page)).toBeHidden();
 });
 
+test("a pointer that passes over another term keeps the explanation of the keyboard", async ({ page }) => {
+  await openRatios(page, "Boeing");
+  await ratioCell(page, "current_ratio").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Home");
+  await expect(explanation(page)).toContainText("How many times the current assets cover");
+  await lineLabel(page, "Quick ratio").locator("span").first().hover();
+  await page.mouse.move(0, 0);
+  // Longer than the time that the pointer has to go from a term to its explanation.
+  await page.waitForTimeout(400);
+  await expect(explanation(page)).toContainText("How many times the current assets cover");
+});
+
 test("a reported line has no calculation", async ({ page }) => {
   await openCompany(page);
   await choose(page, "Periods", "Years");

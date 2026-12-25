@@ -56,7 +56,7 @@
   const answer = $derived(latest.answer);
   const ready = $derived(answer?.state === "ready" ? answer : undefined);
   $effect(() => {
-    if (!ready) return undefined;
+    if (latest.isBroken || !ready) return undefined;
     const outlook = ready;
     const { owner } = exporter;
     const read = (): Promise<ForecastTables> => forecastExport(backend, company, owner, outlook, words);

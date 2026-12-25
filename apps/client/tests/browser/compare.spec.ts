@@ -110,3 +110,27 @@ test("the comparison stays while the user is in another part of the app", async 
   await page.keyboard.press("Alt+ArrowLeft");
   await expect(charts(page)).toHaveAccessibleName("Chart of Net income: Apple, Boeing");
 });
+
+test("a download of another company changes nothing in the comparison", async ({ page }) => {
+  await openCompare(page);
+  await numberOf(page, "Boeing", "62,286").click();
+  const panel = page.getByRole("complementary", source);
+  await expect(markedNumber(page)).toHaveText("62,286");
+  // The core tells the progress of a download many times, always with the whole list.
+  await page.evaluate(async () => {
+    for (let report = 0; report < 5; report += 1) {
+      dispatchEvent(new Event("companies"));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  });
+  await expect(panel).toContainText("62,286,000,000 US dollars");
+  await expect(markedNumber(page)).toHaveText("62,286");
+});
+
+test("a comparison without the numbers of one company is not offered as a file", async ({ page }) => {
+  await page.route(/\/numbers\/ba/u, (route) => route.abort());
+  await openCompare(page);
+  await expect(numberOf(page, "Apple", "478,834")).toBeVisible();
+  await expect(numberOf(page, "Boeing", "62,286")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Export", exact: true })).toBeDisabled();
+});

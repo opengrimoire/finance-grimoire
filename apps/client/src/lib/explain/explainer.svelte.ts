@@ -88,9 +88,14 @@ class Explainer {
     clearTimeout(this.#closing);
   }
 
-  /** The pointer left the term or the surface. */
-  leave(): void {
-    this.#cancel();
+  /**
+   * The pointer left a term, or the surface.
+   *
+   * @param host - The term. The explanation of another one, which has the focus, stays open.
+   */
+  leave(host?: HTMLElement): void {
+    if (host === undefined || this.#next?.host === host) this.#cancel();
+    if (host !== undefined && !this.isOf(host)) return;
     this.keep();
     this.#closing = setTimeout(() => {
       this.close();
@@ -146,7 +151,7 @@ export function explained(topic: Topic | undefined, opens: boolean): Attachment<
       if (pointerType !== "touch") explainer.enter(host, topic);
     };
     const onleave = (): void => {
-      explainer.leave();
+      explainer.leave(host);
     };
     const onpress = (): void => {
       wasShown = explainer.isOf(host) && explainer.isShown;
