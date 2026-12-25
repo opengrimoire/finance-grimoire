@@ -1,6 +1,6 @@
 import type { Backend } from "./backend";
 
-export type { Backend, ExportFile } from "./backend";
+export type { AppWindow, Backend, ExportFile } from "./backend";
 export { CoreError } from "./errors";
 export type * from "./types";
 export { causeOf, LANGUAGES, METHODS, PERIODS, STATEMENTS, THEMES } from "./types";

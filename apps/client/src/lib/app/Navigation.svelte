@@ -22,8 +22,9 @@
     type="button"
     aria-current={current ? "page" : undefined}
     class={[
-      "h-control w-full border-l-2 px-4 text-left -outline-offset-2 hover:bg-hover",
-      current ? "border-accent font-semibold" : "border-transparent",
+      "relative h-control w-full rounded-control px-3 text-left -outline-offset-2 hover:bg-frame-hover",
+      current &&
+        "font-semibold before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent",
     ]}
     onclick={() => {
       onopen(to);
@@ -38,16 +39,16 @@
     {@attach tooltip(t.inProgress, "right")}
     type="button"
     aria-disabled="true"
-    class="h-row w-full cursor-default border-l-2 border-transparent px-4 text-left text-text-3 -outline-offset-2"
+    class="h-row w-full cursor-default rounded-control px-3 text-left text-text-3 -outline-offset-2"
   >
     {label}
   </button>
 {/snippet}
 
-<nav aria-label={t.label} class="flex min-h-full flex-col py-3">
+<nav aria-label={t.label} class="flex min-h-full flex-col px-1.5 py-1">
   {@render entry(t.companies, isCompany, { area: "companies" })}
   {@render entry(t.compare, view.area === "compare", { area: "compare" })}
-  <h2 id="planned" class="mt-6 px-4.5 pb-1 text-note text-text-2">{t.planned}</h2>
+  <h2 id="planned" class="mt-6 px-3 pb-1 text-note text-text-2">{t.planned}</h2>
   <ul aria-labelledby="planned">
     {#each PLANNED as area (area)}
       <li>{@render planned(t[area])}</li>

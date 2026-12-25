@@ -79,7 +79,7 @@
   aria-controls="{id}-list"
   aria-label={label}
   aria-activedescendant={open ? `${id}-${String(active)}` : undefined}
-  class="flex min-h-control items-center justify-between gap-2 rounded-control border border-rule-strong px-2 text-left hover:bg-hover"
+  class="flex min-h-control items-center justify-between gap-2 rounded-control border border-rule px-2 text-left hover:bg-hover"
   onclick={() => {
     if (open) open = false;
     else show();

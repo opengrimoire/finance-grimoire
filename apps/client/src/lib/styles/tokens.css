@@ -1,5 +1,5 @@
 /*
- * Every color, size and shape of the interface. Components use these names and never a value of their own.
+ * Every color, size and shape of the interface. The neutral colors are those of Ganbaru, our other app. Components use these names and never a value of their own.
  * The names of Tailwind that we do not want are removed, so a class with one of them has no effect.
  */
 @theme static {
@@ -13,22 +13,27 @@
   --animate-*: initial;
 
   /* Backgrounds */
-  --color-frame: #edf0eb;
-  --color-surface: #fafbf8;
+  --color-frame: #eeeef1;
+  /* Part of the frame under the pointer */
+  --color-frame-hover: #e0e0e5;
+  --color-surface: #ffffff;
   --color-raised: #ffffff;
-  --color-hover: #e9ede6;
+  --color-hover: #e8e8ed;
   /* Over the page, behind a dialog */
-  --color-scrim: rgb(24 33 28 / 0.35);
+  --color-scrim: rgb(23 23 31 / 0.35);
   /* Lines */
-  --color-rule: #cbd2c8;
-  --color-rule-strong: #78837a;
+  --color-rule: rgb(0 0 20 / 0.1);
+  --color-rule-strong: #82828e;
   /* Text */
-  --color-text: #18211c;
-  --color-text-2: #4c574f;
-  --color-text-3: #626d65;
+  --color-text: #17171f;
+  --color-text-2: #52525c;
+  --color-text-3: #676772;
   /* Actions */
-  --color-accent: #0f5e6b;
-  --color-on-accent: #ffffff;
+  --color-accent: #404048;
+  --color-on-accent: #f4f4f7;
+  /* The button that closes the window, under the pointer */
+  --color-close: #d93b3b;
+  --color-on-close: #ffffff;
   /* Only the number that is being checked */
   --color-marker: #ffe173;
   /* Meaning */
@@ -62,11 +67,14 @@
   --spacing: 0.25rem;
   --spacing-row: 1.75rem;
   --spacing-control: 2rem;
+  /* Title bar of the window */
+  --spacing-bar: 2.25rem;
   --container-prose: 68ch;
 
-  --radius-control: 4px;
-  --radius-float: 6px;
-  --shadow-float: 0 4px 16px rgb(24 33 28 / 0.1);
+  --radius-control: 6px;
+  --radius-float: 8px;
+  --radius-panel: 8px;
+  --shadow-float: 0 4px 16px rgb(23 23 31 / 0.1);
 
   --default-transition-duration: 120ms;
   --default-transition-timing-function: ease-out;
@@ -80,18 +88,21 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --color-frame: #0f1311;
-  --color-surface: #161b18;
-  --color-raised: #1e2521;
-  --color-hover: #252d28;
+  --color-frame: #151518;
+  --color-frame-hover: #2a2b2f;
+  --color-surface: #1f2023;
+  --color-raised: #353638;
+  --color-hover: #3b3b3f;
   --color-scrim: rgb(0 0 0 / 0.55);
-  --color-rule: #323b35;
-  --color-rule-strong: #748077;
-  --color-text: #e4e9e3;
-  --color-text-2: #aeb8b0;
-  --color-text-3: #8c978f;
-  --color-accent: #76c2ce;
-  --color-on-accent: #0c1a1d;
+  --color-rule: rgb(255 255 255 / 0.1);
+  --color-rule-strong: #868692;
+  --color-text: #ececf2;
+  --color-text-2: #c2c2cc;
+  --color-text-3: #a8a8b4;
+  --color-accent: #ececf2;
+  --color-on-accent: #27282a;
+  --color-close: #e54545;
+  --color-on-close: #ffffff;
   --color-marker: #5e4b0e;
   --color-positive: #74c291;
   --color-negative: #ee8f7f;

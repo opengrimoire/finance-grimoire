@@ -15,6 +15,8 @@ import {
 const CHOICES = "choices";
 /** Where a test finds the last address that a link opened. */
 const OPENED = "opened";
+/** Where a test finds what the title bar did with the window. */
+const WINDOW = "window";
 /** Where a test puts the state of the list of data that it wants. */
 const LIST = "list";
 /** Where a test puts the companies that it wants. An event with this name on the window shows them. */
@@ -134,6 +136,15 @@ const all = <T>(asked: readonly T[], ask: (one: T) => Promise<Figure | null>): P
     }),
   );
 
+const isMaximized = (): boolean => localStorage.getItem(WINDOW) === "maximized";
+
+/** Remembers what happened to the window. The page learns about a new size as in the app. */
+function changeWindow(state: "normal" | "minimized" | "maximized" | "closed"): Promise<void> {
+  localStorage.setItem(WINDOW, state);
+  dispatchEvent(new Event("resize"));
+  return Promise.resolve();
+}
+
 /** Answers that the core gave before. They serve tests and screenshots, and are never in a release. */
 export const fixtureBackend: Backend = {
   refreshList: () => {
@@ -244,6 +255,12 @@ export const fixtureBackend: Backend = {
     return Promise.resolve();
   },
   showWindow: () => Promise.resolve(),
+  window: {
+    minimize: () => changeWindow("minimized"),
+    toggleMaximize: () => changeWindow(isMaximized() ? "normal" : "maximized"),
+    isMaximized: () => Promise.resolve(isMaximized()),
+    close: () => changeWindow("closed"),
+  },
   openAddress: (address) => {
     localStorage.setItem(OPENED, address);
     return Promise.resolve();

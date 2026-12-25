@@ -6,6 +6,8 @@
   import Navigation from "$lib/app/Navigation.svelte";
   import { Route, type View } from "$lib/app/route.svelte";
   import SettingsPage from "$lib/app/SettingsPage.svelte";
+  import TitleBar from "$lib/app/TitleBar.svelte";
+  import { provideWindow } from "$lib/app/window";
   import type { Backend, CompanyStatus } from "$lib/backend";
   import { Choices, TABS } from "$lib/company/choices.svelte";
   import CompaniesPage from "$lib/company/CompaniesPage.svelte";
@@ -46,6 +48,9 @@
   const list = new DataList(backend);
   // svelte-ignore state_referenced_locally
   const companies = new Companies(backend);
+
+  // svelte-ignore state_referenced_locally
+  provideWindow(backend.window);
 
   onMount(() => {
     void companies.follow();
@@ -158,37 +163,40 @@
 
 <svelte:window {onkeydown} {onmouseup} />
 
-<div bind:clientWidth={width} class="flex h-dvh overflow-hidden bg-frame text-body text-text">
-  {#if hasNavigation}
-    <div class="w-44 shrink-0 overflow-y-auto">
-      <Navigation view={route.view} onopen={open} />
-    </div>
-  {/if}
-  <div class="flex min-w-0 flex-1 flex-col">
-    {#if !hasNavigation}
-      <header class="px-3 py-1">
-        {#if isCovered}
-          <BackButton {panel} />
-        {:else}
-          <IconButton
-            label={words.t.areas.menu}
-            icon={MenuIcon}
-            aria-expanded={isMenuOpen}
-            {@attach (button: HTMLButtonElement) => {
-              menuButton = button;
-            }}
-            onclick={() => (isMenuOpen = !isMenuOpen)}
-          />
-        {/if}
-      </header>
-      {#if isMenuOpen && menuButton}
-        <Popover anchor={menuButton} label={words.t.areas.menu} onclose={() => (isMenuOpen = false)}>
-          <div class="w-44"><Navigation view={route.view} onopen={open} /></div>
-        </Popover>
-      {/if}
+<div bind:clientWidth={width} class="flex h-dvh flex-col overflow-hidden bg-frame text-body text-text">
+  <TitleBar>
+    {#if isCovered && !hasNavigation}
+      <BackButton {panel} />
+    {:else if !hasNavigation}
+      <IconButton
+        label={words.t.areas.menu}
+        icon={MenuIcon}
+        aria-expanded={isMenuOpen}
+        {@attach (button: HTMLButtonElement) => {
+          menuButton = button;
+        }}
+        onclick={() => (isMenuOpen = !isMenuOpen)}
+      />
     {/if}
-    <div bind:clientWidth={space} class="relative flex min-h-0 flex-1">
-      <main bind:this={main} tabindex="-1" inert={isCovered} class="min-w-0 flex-1 bg-surface outline-none">
+  </TitleBar>
+  {#if !hasNavigation && isMenuOpen && menuButton}
+    <Popover anchor={menuButton} label={words.t.areas.menu} onclose={() => (isMenuOpen = false)}>
+      <div class="w-44"><Navigation view={route.view} onopen={open} /></div>
+    </Popover>
+  {/if}
+  <div class={["flex min-h-0 flex-1 pr-1.5 pb-1.5", !hasNavigation && "pl-1.5"]}>
+    {#if hasNavigation}
+      <div class="w-44 shrink-0 overflow-y-auto">
+        <Navigation view={route.view} onopen={open} />
+      </div>
+    {/if}
+    <div bind:clientWidth={space} class="relative flex min-w-0 flex-1">
+      <main
+        bind:this={main}
+        tabindex="-1"
+        inert={isCovered}
+        class="min-w-0 flex-1 overflow-hidden rounded-panel border border-rule bg-surface outline-none"
+      >
         {#if route.view.area === "companies"}
           <CompaniesPage
             bind:this={companiesPage}

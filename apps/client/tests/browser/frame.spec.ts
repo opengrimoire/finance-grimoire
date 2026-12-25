@@ -86,8 +86,8 @@ test("the panel keeps the width that the user chose", async ({ page }) => {
   const source = page.getByRole("complementary", { name: "Source" });
   await expect(markedNumber(page)).toHaveText(SALES);
   const width = async (): Promise<number> => Math.round((await source.boundingBox())?.width ?? 0);
-  // 40% of the window without the navigation.
-  await expect.poll(width).toBe(506);
+  // 40% of the window without the navigation and the space at the right edge.
+  await expect.poll(width).toBe(503);
 
   const box = await source.boundingBox();
   if (!box) throw new Error("The panel has no place");
@@ -98,7 +98,7 @@ test("the panel keeps the width that the user chose", async ({ page }) => {
   await page.mouse.move(box.x - 100, 420, { steps: 5 });
   await page.mouse.up();
   const chosen = await width();
-  expect(Math.abs(chosen - 606)).toBeLessThan(10);
+  expect(Math.abs(chosen - 603)).toBeLessThan(10);
 
   await page.reload();
   await openReported(page);
@@ -107,7 +107,8 @@ test("the panel keeps the width that the user chose", async ({ page }) => {
   await page.getByRole("separator").press("End");
   await expect.poll(width).toBe(380);
   await page.getByRole("separator").press("Home");
-  await expect.poll(width).toBe(1264 - 360);
+  // The page keeps 360 px. The app stores the width of the panel in whole percents.
+  await expect.poll(width).toBe(Math.round(0.71 * 1258));
   await expect(markedNumber(page)).toBeInViewport();
 });
 
@@ -119,7 +120,7 @@ test("without room, the panel covers the page and has a way back", async ({ page
   const back = page.getByRole("button", { name: "Back to the table" });
   await expect(back).toBeFocused();
   await expect(markedNumber(page)).toBeInViewport();
-  await expect.poll(async () => (await source.boundingBox())?.width).toBe(NARROW.width);
+  await expect.poll(async () => (await source.boundingBox())?.width).toBe(NARROW.width - 12);
   await page.keyboard.press("Alt+ArrowLeft");
   await expect(source).toHaveCount(0);
   await expect(numberCell(page, SALES)).toBeFocused();
@@ -198,3 +199,37 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("the title bar has the buttons of the window, also over a dialog", async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await page.goto("/");
+  const last = (): Promise<string | null> => page.evaluate(() => localStorage.getItem("window"));
+  const bar = page.getByRole("banner");
+  await expect(bar).toHaveText("Finance Grimoire");
+  await bar.getByRole("button", { name: "Maximize window" }).click();
+  await bar.getByRole("button", { name: "Restore window" }).click();
+  await expect.poll(last).toBe("normal");
+  await bar.getByRole("button", { name: "Minimize window" }).click();
+  await expect.poll(last).toBe("minimized");
+
+  const opener = page.getByRole("button", { name: "Compare", exact: true });
+  await opener.focus();
+  await page.keyboard.press("?");
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(dialog).toBeVisible();
+  expect(await findProblems(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Close window" }).click();
+  await expect.poll(last).toBe("closed");
+  // The buttons of the window do not take the focus, so the dialog still returns it.
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+});
+
+test("a narrow window has one bar, with the menu in it", async ({ page }) => {
+  await page.setViewportSize(NARROW);
+  await page.goto("/");
+  const bar = page.getByRole("banner");
+  await expect(bar.getByRole("button", { name: "Menu" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Close window" })).toBeInViewport();
+  await expect.poll(async () => (await bar.boundingBox())?.height).toBe(36);
+});

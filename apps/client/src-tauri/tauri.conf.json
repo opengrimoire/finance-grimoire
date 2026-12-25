@@ -16,6 +16,7 @@
         "create": false,
         "visible": false,
         "title": "Finance Grimoire",
+        "decorations": false,
         "width": 1280,
         "height": 820,
         "minWidth": 800,

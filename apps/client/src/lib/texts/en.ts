@@ -63,6 +63,13 @@ export const en = {
   },
   /** The reason when a result has a formula, and an input has no number. */
   reasonOfInput: "The filings do not have every number that this result needs.",
+  window: {
+    name: "Finance Grimoire",
+    minimize: "Minimize window",
+    maximize: "Maximize window",
+    restore: "Restore window",
+    close: "Close window",
+  },
   areas: {
     label: "Areas",
     companies: "Companies",

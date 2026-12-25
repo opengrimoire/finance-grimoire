@@ -32,6 +32,9 @@ const PAIRS: readonly (readonly [string, string, number])[] = [
   ...BACKGROUNDS.map((background) => ["rule-strong", background, 3] as const),
   ...SERIES.map((series) => [series, "surface", 3] as const),
   ["on-accent", "accent", 4.5],
+  ["text", "frame-hover", 4.5],
+  ["text-2", "frame-hover", 4.5],
+  ["on-close", "close", 3],
   ["text", "marker", 4.5],
 ];
 

@@ -32,10 +32,7 @@
   tabindex="-1"
   aria-label={label}
   aria-disabled={disabled || undefined}
-  class={[
-    "inline-flex overflow-hidden rounded-control border",
-    disabled ? "border-rule" : "border-rule-strong",
-  ]}
+  class="inline-flex overflow-hidden rounded-control border border-rule"
   {onkeydown}
 >
   {#each options as option (option.value)}

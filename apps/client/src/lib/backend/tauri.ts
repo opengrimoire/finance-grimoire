@@ -1,4 +1,5 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type Backend, pageAddress } from "./backend";
 import { readError } from "./errors";
 import { nothing, type Schema } from "./schema";
@@ -62,6 +63,12 @@ export const tauriBackend: Backend = {
   about: () => ask("about", ANSWERS.about),
   saveSetting: (setting) => ask("save_setting", nothing, { setting }),
   showWindow: () => ask("show_window", nothing),
+  window: {
+    minimize: () => getCurrentWindow().minimize(),
+    toggleMaximize: () => getCurrentWindow().toggleMaximize(),
+    isMaximized: () => getCurrentWindow().isMaximized(),
+    close: () => getCurrentWindow().close(),
+  },
   openAddress: (address) => ask("open_address", nothing, { address }),
   saveExport: ({ workbook, format, name, title }) =>
     ask("save_export", ANSWERS.save_export, { workbook, format, name, title }),

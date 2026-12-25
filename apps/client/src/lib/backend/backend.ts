@@ -22,6 +22,15 @@ import type {
   Worth,
 } from "./types";
 
+/** What the title bar of the app does with the window of the system. */
+export interface AppWindow {
+  minimize(): Promise<void>;
+  /** Fills the screen, or goes back to the size before. */
+  toggleMaximize(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  close(): Promise<void>;
+}
+
 /** Everything that the interface can ask the core. */
 export interface Backend {
   /** Asks the source for a new list of data. The answer also tells why it did not get one. */
@@ -95,6 +104,7 @@ export interface Backend {
   saveSetting(setting: Setting): Promise<void>;
   /** Shows the window. It is hidden until the interface has the right colors and texts. */
   showWindow(): Promise<void>;
+  readonly window: AppWindow;
   /** Opens a page of the regulator in the browser of the system. */
   openAddress(address: string): Promise<void>;
   /** Asks the user for a place and writes a file. Returns its name, or nothing if the user closed the dialog. */

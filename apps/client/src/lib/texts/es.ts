@@ -61,6 +61,13 @@ export const es: Texts = {
     no_such_item: "La empresa no tiene este tipo de partida.",
   },
   reasonOfInput: "Los reportes no tienen todos los números que necesita este resultado.",
+  window: {
+    name: "Finance Grimoire",
+    minimize: "Minimizar ventana",
+    maximize: "Maximizar ventana",
+    restore: "Restaurar ventana",
+    close: "Cerrar ventana",
+  },
   areas: {
     label: "Áreas",
     companies: "Empresas",

@@ -154,7 +154,7 @@
   {@attach layer}
   transition:widen
   aria-label={t.label}
-  class={["overflow-hidden bg-frame", covers ? "absolute inset-y-0 right-0 z-30" : "relative shrink-0"]}
+  class={["overflow-hidden", covers ? "absolute inset-y-0 right-0 z-30" : "relative shrink-0"]}
   style:width="{width}px"
 >
   {#if !covers}
@@ -167,7 +167,7 @@
       aria-valuenow={Math.round(share)}
       aria-valuemin={Math.round(least)}
       aria-valuemax={Math.round(most)}
-      class="absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize touch-none border-l border-rule -outline-offset-2 hover:border-l-2 hover:border-rule-strong"
+      class="absolute inset-y-2 left-0 z-10 w-1.5 cursor-col-resize touch-none rounded-control -outline-offset-2 hover:bg-rule-strong"
       {onpointerdown}
       {onpointermove}
       onpointerup={stop}
@@ -176,92 +176,99 @@
       {onkeydown}
     ></div>
   {/if}
-  <div bind:this={content} class="flex h-full flex-col" style:width="{width}px">
-    <header class="flex items-start gap-2 px-4 pt-3 pb-3">
-      {#if covers && !hasBar}
-        <BackButton {panel} />
+  <div class={["h-full", !covers && "pl-1.5"]} style:width="{width}px">
+    <div
+      bind:this={content}
+      class="flex h-full flex-col overflow-hidden rounded-panel border border-rule bg-surface"
+    >
+      <header class="flex items-start gap-2 px-4 pt-3 pb-3">
+        {#if covers && !hasBar}
+          <BackButton {panel} />
+        {/if}
+        <div class="min-w-0 flex-1 select-text">
+          {#if panel.path.length > 0}
+            <Trail label={checked.label} period={checked.period} path={panel.path} onback={goBack} />
+          {/if}
+          <h2 class="pt-1 text-section font-semibold">
+            {label}
+            {#if own !== null}<span class="ml-1 text-body font-normal text-text-2">{own}</span>{/if}
+          </h2>
+          <p class="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+            <span>{sentenceOf(shown, words)}</span>
+            {#if written !== undefined}<span class="text-note text-text-2">{written}</span>{/if}
+          </p>
+          <p class="flex flex-wrap gap-x-3 text-note text-text-2">
+            {#if checked.owner !== undefined}<span>{checked.owner}</span>{/if}
+            <span>{words.format.period(figure ? whenOf(figure) : checked.period)}</span>
+            {#if source}<span>
+                {const topic = $derived(formTopic(source.filing.form, words.t))}
+                {#if topic}<Term label={source.filing.form} {topic} />{:else}{source.filing
+                    .form}{/if}{t.filedOn(words.format.date(source.filing.filed))}
+              </span>{/if}
+          </p>
+          {#if placeKind !== undefined}
+            <p class="mt-1 max-w-prose text-note text-text-2">{t.places[placeKind]}</p>
+          {/if}
+        </div>
+        {#if !covers}
+          <IconButton
+            label={t.close}
+            icon={X}
+            onclick={() => {
+              panel.close();
+            }}
+          />
+        {/if}
+      </header>
+      {#if panel.isBroken}
+        <div class="px-4">
+          <Notice>
+            {words.t.problems.source}
+            {#snippet action()}
+              <Button
+                onclick={() => {
+                  panel.retry();
+                }}
+              >
+                {words.t.problems.retry}
+              </Button>
+            {/snippet}
+          </Notice>
+        </div>
       {/if}
-      <div class="min-w-0 flex-1 select-text">
-        {#if panel.path.length > 0}
-          <Trail label={checked.label} period={checked.period} path={panel.path} onback={goBack} />
-        {/if}
-        <h2 class="pt-1 text-section font-semibold">
-          {label}
-          {#if own !== null}<span class="ml-1 text-body font-normal text-text-2">{own}</span>{/if}
-        </h2>
-        <p class="flex flex-wrap items-baseline gap-x-2 tabular-nums">
-          <span>{sentenceOf(shown, words)}</span>
-          {#if written !== undefined}<span class="text-note text-text-2">{written}</span>{/if}
-        </p>
-        <p class="flex flex-wrap gap-x-3 text-note text-text-2">
-          {#if checked.owner !== undefined}<span>{checked.owner}</span>{/if}
-          <span>{words.format.period(figure ? whenOf(figure) : checked.period)}</span>
-          {#if source}<span>
-              {const topic = $derived(formTopic(source.filing.form, words.t))}
-              {#if topic}<Term label={source.filing.form} {topic} />{:else}{source.filing
-                  .form}{/if}{t.filedOn(words.format.date(source.filing.filed))}
-            </span>{/if}
-        </p>
-        {#if placeKind !== undefined}
-          <p class="mt-1 max-w-prose text-note text-text-2">{t.places[placeKind]}</p>
-        {/if}
-      </div>
-      {#if !covers}
-        <IconButton
-          label={t.close}
-          icon={X}
-          onclick={() => {
-            panel.close();
-          }}
-        />
+      {#if figure}
+        <div
+          class={["overflow-auto px-4", figure.state !== "reported" && "min-h-0 flex-1", hasMore && "pb-3"]}
+        >
+          {#if calculation}
+            <Formula figure={calculation} {label} onenter={enter} />
+          {:else if figure.state === "given"}
+            <p class="max-w-prose">{t.givenWhy[figure.origin]}</p>
+          {:else if figure.state === "forecast"}
+            <ForecastSource {figure} onenter={enter} />
+          {:else if figure.state === "price"}
+            <p class="max-w-prose">{originOf(figure.origin, words)}</p>
+          {/if}
+          <About {figure} {label} onenter={enter} />
+        </div>
       {/if}
-    </header>
-    {#if panel.isBroken}
-      <div class="px-4">
-        <Notice>
-          {words.t.problems.source}
-          {#snippet action()}
-            <Button
-              onclick={() => {
-                panel.retry();
-              }}
-            >
-              {words.t.problems.retry}
-            </Button>
-          {/snippet}
-        </Notice>
-      </div>
-    {/if}
-    {#if figure}
-      <div class={["overflow-auto px-4", figure.state !== "reported" && "min-h-0 flex-1", hasMore && "pb-3"]}>
-        {#if calculation}
-          <Formula figure={calculation} {label} onenter={enter} />
-        {:else if figure.state === "given"}
-          <p class="max-w-prose">{t.givenWhy[figure.origin]}</p>
-        {:else if figure.state === "forecast"}
-          <ForecastSource {figure} onenter={enter} />
-        {:else if figure.state === "price"}
-          <p class="max-w-prose">{originOf(figure.origin, words)}</p>
-        {/if}
-        <About {figure} {label} onenter={enter} />
-      </div>
-    {/if}
-    {#if place}
-      <div class={["min-h-0 flex-1 px-4", dragged !== undefined && "pointer-events-none"]}>
-        <FilingPage
-          {backend}
-          company={checked.company}
-          {place}
-          {zoom}
-          onlost={(lost: boolean) => (isLost = lost)}
-        />
-      </div>
-    {/if}
-    {#if original !== undefined}
-      <p class="flex gap-4 px-4 py-2 text-note">
-        <OriginalLink {backend} address={original} />
-      </p>
-    {/if}
+      {#if place}
+        <div class={["min-h-0 flex-1 px-4", dragged !== undefined && "pointer-events-none"]}>
+          <FilingPage
+            {backend}
+            company={checked.company}
+            {place}
+            {zoom}
+            onlost={(lost: boolean) => (isLost = lost)}
+          />
+        </div>
+      {/if}
+      {#if original !== undefined}
+        <p class="flex gap-4 px-4 py-2 text-note">
+          <OriginalLink {backend} address={original} />
+        </p>
+      {/if}
+    </div>
   </div>
   <Explanation area="aside" />
 </aside>

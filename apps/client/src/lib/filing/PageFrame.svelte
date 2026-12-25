@@ -95,7 +95,7 @@
   }
 </script>
 
-<div class="h-full overflow-hidden">
+<div class="h-full overflow-hidden border border-rule">
   <!-- The empty sandbox means that the page cannot run a script, open a window or send a form. -->
   <iframe
     bind:this={frame}

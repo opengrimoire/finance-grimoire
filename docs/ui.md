@@ -26,22 +26,27 @@ A person who knows nothing about finance can read the page, because each term ex
 
 ## Color
 
+The neutral colors are those of the default themes of Ganbaru, our other app. `text-2`, `text-3` and `rule-strong` are a little stronger than there, because small text needs the contrast below.
+
 Components use the names and never a value. `pnpm run check:rules` finds the exceptions. The values are in `apps/client/src/lib/styles/tokens.css`, and tests check their contrast.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `frame` | `#EDF0EB` | `#0F1311` | Navigation, area around the page |
-| `surface` | `#FAFBF8` | `#161B18` | The page and its tables |
-| `raised` | `#FFFFFF` | `#1E2521` | Menus, popovers, dialogs |
-| `hover` | `#E9EDE6` | `#252D28` | Row or control under the pointer, never the selected state |
-| `scrim` | `text` at 35% | black at 55% | Over the page, behind a dialog |
-| `rule` | `#CBD2C8` | `#323B35` | Thin lines |
-| `rule-strong` | `#78837A` | `#748077` | Field borders, total lines, underline of the marker |
-| `text` | `#18211C` | `#E4E9E3` | Numbers and main text |
-| `text-2` | `#4C574F` | `#AEB8B0` | Labels, headers, units |
-| `text-3` | `#626D65` | `#8C978F` | Notes and planned areas |
-| `accent` | `#0F5E6B` | `#76C2CE` | Links, focus outline, line of the selected tab, main button |
-| `on-accent` | `#FFFFFF` | `#0C1A1D` | Text on the main button |
+| `frame` | `#EEEEF1` | `#151518` | Title bar, navigation, area around the page |
+| `frame-hover` | `#E0E0E5` | `#2A2B2F` | Button of the frame under the pointer |
+| `surface` | `#FFFFFF` | `#1F2023` | The page, its tables and the source panel |
+| `raised` | `#FFFFFF` | `#353638` | Menus, popovers, dialogs |
+| `hover` | `#E8E8ED` | `#3B3B3F` | Row or control under the pointer, never the selected state |
+| `scrim` | `#17171F` at 35% | black at 55% | Over the page, behind a dialog |
+| `rule` | `#000014` at 10% | `#FFFFFF` at 10% | Thin lines, borders of buttons, lists and the page |
+| `rule-strong` | `#82828E` | `#868692` | Borders of text fields, total lines, underline of the marker |
+| `text` | `#17171F` | `#ECECF2` | Numbers and main text |
+| `text-2` | `#52525C` | `#C2C2CC` | Labels, headers, units |
+| `text-3` | `#676772` | `#A8A8B4` | Notes and planned areas |
+| `accent` | `#404048` | `#ECECF2` | Links, focus outline, line of the selected tab, main button |
+| `on-accent` | `#F4F4F7` | `#27282A` | Text on the main button |
+| `close` | `#D93B3B` | `#E54545` | The button that closes the window, under the pointer |
+| `on-close` | `#FFFFFF` | `#FFFFFF` | Its icon |
 | `marker` | `#FFE173` | `#5E4B0E` | Only the number that is being checked |
 | `positive` | `#1C6B3C` | `#74C291` | Only a signed change that the user asked to see |
 | `negative` | `#A83222` | `#EE8F7F` | The same |
@@ -71,7 +76,8 @@ One family, Source Sans 3, included in the app. Weight and space make the hierar
 - Prose is at most 68 characters wide.
 - Space has steps of 4 px: 4, 8, 12, 16, 24, 32, 48. Related things are close, and separate things are clearly apart.
 - Table rows are 28 px high and controls are 32 px. A touch pointer gets 44 px.
-- Corners are 4 px on controls and 6 px on floating surfaces. Tables and page areas have square corners.
+- Corners are 6 px on controls, and 8 px on floating surfaces, the page and the source panel. Tables have square corners.
+- The page and the source panel are two sheets on the frame, 6 px apart. There are no other sheets.
 - Only floating surfaces have a shadow.
 - Motion takes 120 ms for color and 160 ms for the source panel. There is none when the system asks for reduced motion.
 
@@ -92,6 +98,8 @@ One family, Source Sans 3, included in the app. Weight and space make the hierar
 ## Window
 
 - The smallest window is 800 by 560, and layouts work down to 480 px of width. A layout depends on the space that it has and on the size of text.
+- The app draws its own title bar, as Ganbaru does, so that the window has one look. It has the name of the app and the buttons to minimize, maximize and close. It moves the window, and two clicks maximize it. Without room for the navigation, it also has the menu button, so there is never a second bar.
+- A dialog blocks the page, but the buttons of the window still work.
 - The navigation has words only. Without room for it, a menu button opens it.
 - The source panel stands beside the page, takes 40% of the width at first, and can be resized. Without room for both, it covers the page and has a way back at the top left.
 - Each capability that does not exist yet has its place in the navigation. It can receive the focus, says "Work in progress" and opens nothing.

@@ -91,7 +91,7 @@ pub fn show<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Gives the title bar the theme of the interface.
+/// Gives the parts that the system draws, such as the dialog for a file, the theme of the interface.
 ///
 /// # Errors
 ///
