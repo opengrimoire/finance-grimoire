@@ -716,6 +716,21 @@ reason = "The company does not pay dividends."
 filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000004/amzn-20251231.htm"
 
 [[exception]]
+company = "amzn"
+measure = "short_term_debt"
+only = true
+tags = [
+  [
+    { tag = "LongTermDebtCurrent", origin = "note" },
+    { tag = "CommercialPaper", origin = "note", dimensions = "us-gaap:DebtInstrumentAxis=us-gaap:CommercialPaperMember", optional = true },
+    { tag = "ShortTermBorrowings", origin = "note", dimensions = "us-gaap:DebtInstrumentAxis=amzn:TermLoanMember|us-gaap:ShortTermDebtTypeAxis=us-gaap:LoansPayableMember", optional = true },
+    { tag = "ShortTermBorrowings", origin = "note", optional = true },
+  ],
+]
+reason = "The balance sheet has all short-term debt inside accrued expenses. A note gives the parts: the current part of the long-term debt, commercial paper, a term loan and other short-term credit."
+filing = "https://www.sec.gov/Archives/edgar/data/1018724/000101872423000004/amzn-20221231.htm"
+
+[[exception]]
 company = "ba"
 measure = "preferred_equity"
 tags = [
@@ -969,6 +984,20 @@ reason = "The cover has one number for each class of shares."
 filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000018/goog-20251231.htm"
 
 [[exception]]
+company = "googl"
+measure = "short_term_debt"
+only = true
+tags = [
+  "DebtCurrent",
+  [
+    { tag = "LongTermDebtCurrent", also = ["LongTermDebtAndCapitalLeaseObligationsCurrent"], origin = "note" },
+    { tag = "CommercialPaper", origin = "note", optional = true },
+  ],
+]
+reason = "The balance sheet has no line for short-term debt since 2018. A note gives the current part of the long-term debt, and commercial paper apart from it."
+filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204425000014/goog-20241231.htm"
+
+[[exception]]
 company = "ko"
 measure = "short_term_investments"
 only = true
@@ -1068,6 +1097,14 @@ company = "mcd"
 measure = "diluted_average_shares"
 mistaken_unit = { below = "1000000", factor = "1000000" }
 reason = "Since 2024 the filings show the shares in millions and tag them as if they were single shares."
+filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390826000035/mcd-20251231.htm"
+
+[[exception]]
+company = "mcd"
+measure = "short_term_debt"
+only = true
+tags = [{ tag = "DebtCurrent", also = ["LongTermDebtCurrent", "ShortTermBorrowings"] }]
+reason = "Debt that is due within a year but that a long-term credit line supports is already inside long-term debt. A note names it, and it must not count twice."
 filing = "https://www.sec.gov/Archives/edgar/data/63908/000006390826000035/mcd-20251231.htm"
 
 [[exception]]
@@ -1359,6 +1396,19 @@ reason = "The cover has one number for each class of shares."
 filing = "https://www.sec.gov/Archives/edgar/data/1090727/000162828026008432/ups-20251231.htm"
 
 [[exception]]
+company = "ups"
+measure = "dividends_per_share"
+tags = [
+  "CommonStockDividendsPerShareDeclared",
+  "CommonStockDividendsPerShareCashPaid",
+  { tag = "CommonStockDividendsPerShareDeclared", origin = "note" },
+  { tag = "CommonStockDividendsPerShareCashPaid", origin = "note" },
+  { tag = "CommonStockDividendsPerShareCashPaid", origin = "note", dimensions = "us-gaap:StatementEquityComponentsAxis=us-gaap:RetainedEarningsMember" },
+]
+reason = "Until 2022 the yearly reports name the dividend of a share as a part of the retained earnings."
+filing = "https://www.sec.gov/Archives/edgar/data/1090727/000109072721000013/ups-20201231.htm"
+
+[[exception]]
 company = "wmt"
 measure = "interest_expense"
 only = true
@@ -1441,8 +1491,9 @@ tags = [
   "EarningsPerShareBasic",
   "EarningsPerShareBasicAndDiluted",
   { tag = "EarningsPerShareBasic", origin = "note" },
+  { tag = "IncomeLossFromContinuingOperationsPerBasicShare", since = "2022-01-01" },
 ]
-reason = "Since 2022 the yearly statement only has the earnings from continuing operations, and a note has the total."
+reason = "Since 2022 the yearly statement gives the earnings of a share only as those from continuing operations. The company has had no other operations since then."
 filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-20251231.htm"
 
 [[exception]]
@@ -1452,8 +1503,9 @@ tags = [
   "EarningsPerShareDiluted",
   "EarningsPerShareBasicAndDiluted",
   { tag = "EarningsPerShareDiluted", origin = "note" },
+  { tag = "IncomeLossFromContinuingOperationsPerDilutedShare", since = "2022-01-01" },
 ]
-reason = "Since 2022 the yearly statement only has the earnings from continuing operations, and a note has the total."
+reason = "Since 2022 the yearly statement gives the earnings of a share only as those from continuing operations. The company has had no other operations since then."
 filing = "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-20251231.htm"
 
 [[exception]]
