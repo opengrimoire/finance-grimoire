@@ -2,6 +2,7 @@
   import type { Backend } from "$lib/backend";
   import type { SourcePanel } from "$lib/source/panel.svelte";
   import type { Choices } from "./choices.svelte";
+  import ChartSwitch from "./ChartSwitch.svelte";
   import PeriodChoices from "./PeriodChoices.svelte";
   import StandardTable from "./StandardTable.svelte";
 
@@ -27,16 +28,17 @@
       choose();
     }}
   />
+  <ChartSwitch />
 </div>
-<div bind:this={content} tabindex="-1" class="flex min-h-64 grow basis-0 flex-col outline-none">
+<div bind:this={content} tabindex="-1" class="flex grow flex-col outline-none">
   <StandardTable
     {backend}
     {panel}
+    {choices}
     {company}
     {used}
     name="ratios"
     periods={choices.periods}
-    years={choices.years}
     onretry={() => content?.focus()}
   />
 </div>

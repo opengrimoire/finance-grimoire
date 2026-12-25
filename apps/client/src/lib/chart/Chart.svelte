@@ -118,6 +118,7 @@
     return values.length === series.length ? values : undefined;
   });
   const isNamedAtEnd = $derived(isWide && ends !== undefined && areApart(ends.map(y), NAME_HEIGHT));
+  const unitText = $derived(words.format.scaledUnit(unit, scale));
   const hasLegend = $derived(named && !isNamedAtEnd);
   const right = $derived(isNamedAtEnd || (isWide && neighbors.length > 0) ? EDGE.x + nameWidth : EDGE.x);
   const x = $derived.by(() => {
@@ -297,13 +298,16 @@
 
 <div class="relative">
   <!-- The space stays when the names go to the end of the lines. -->
-  <div aria-hidden="true" class="flex min-h-5 flex-wrap gap-x-4 text-note">
+  <div
+    aria-hidden="true"
+    class={["flex flex-wrap items-center gap-x-4 text-note", (hasLegend || unitText !== "") && "min-h-5"]}
+  >
     {#if hasLegend}
       {#each series as one (one.key)}
         <span class="flex items-center gap-1"><Mark slot={one.slot} />{one.name}</span>
       {/each}
     {/if}
-    <span class="text-text-2">{words.format.scaledUnit(unit, scale)}</span>
+    <span class="text-text-2">{unitText}</span>
   </div>
   <span
     bind:clientWidth={nameWidth}
@@ -464,28 +468,30 @@
       {/each}
     </div>
   </div>
-  <!-- The same numbers for a screen reader. -->
-  <table class="sr-only">
-    <caption>{label}</caption>
-    <thead>
-      <tr>
-        <th scope="col">{t.period}</th>
-        {#each series as one (one.key)}<th scope="col">{one.name}</th>{/each}
-      </tr>
-    </thead>
-    <tbody>
-      {#each columns as column, index (column.key)}
+  {#if size === "page"}
+    <!-- The same numbers for a screen reader. A band has the visible table below it. -->
+    <table class="sr-only">
+      <caption>{label}</caption>
+      <thead>
         <tr>
-          <th scope="row">{column.name}</th>
-          {#each series as one, row (one.key)}
-            {const point = $derived(one.points[index])}
-            <td>
-              {#if point}{write(point.figure, row)}{/if}
-              {#if point?.range}({t.range(amount(point.range.low), amount(point.range.high))}){/if}
-            </td>
-          {/each}
+          <th scope="col">{t.period}</th>
+          {#each series as one (one.key)}<th scope="col">{one.name}</th>{/each}
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each columns as column, index (column.key)}
+          <tr>
+            <th scope="row">{column.name}</th>
+            {#each series as one, row (one.key)}
+              {const point = $derived(one.points[index])}
+              <td>
+                {#if point}{write(point.figure, row)}{/if}
+                {#if point?.range}({t.range(amount(point.range.low), amount(point.range.high))}){/if}
+              </td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
 </div>

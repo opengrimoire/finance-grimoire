@@ -120,7 +120,9 @@ A filing appears in parts, because a whole one would stop the window for seconds
 - A missing number is a gap in the line. The app never joins the two sides.
 - A forecast has a dashed line and hollow dots. Its range has a pattern of thin lines, so it does not depend on color.
 - The pointer shows one note with all series of the closest period, from the largest value. A click checks the number.
-- The chart is one stop of the Tab key. The left and right arrows change the period, up and down change the series, and Enter checks the number. A hidden table has the same numbers for a screen reader.
+- The chart is one stop of the Tab key. The left and right arrows change the period, up and down change the series, and Enter checks the number. A hidden table has the same numbers for a screen reader, except when the visible table stands below.
+- A table of statements, ratios or valuation has its chart above it. A click or Space on the name of a line adds the line to the chart or removes it. A line with another unit gets its own chart, never a second axis. Money of one line over quarters or years has bars, and everything else has lines.
+- The user can hide these charts. The app remembers it for all tables.
 
 ## Explaining a term
 

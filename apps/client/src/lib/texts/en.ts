@@ -319,6 +319,16 @@ export const en = {
       [`${period}, ${name}: ${value}`, ...(range === undefined ? [] : [range])].join(", "),
     range: (low: string, high: string): string => `${low} to ${high}`,
     empty: "There are no numbers.",
+    /** Names a chart above a table. */
+    of: (table: string, rows: string): string => `Chart of ${table}: ${rows}`,
+    show: "Show chart",
+    hide: "Hide chart",
+    choose: "Click the name of a line in the table to show it in the chart.",
+    without: (rows: readonly string[]): string => `Without numbers in these periods: ${rows.join(", ")}.`,
+    full: (most: number): string =>
+      `The chart has space for ${String(most)} lines. Click the name of one of them to remove it.`,
+    /** Describes the name of a line of a table for a screen reader. */
+    inChart: "In the chart",
     period: "Period",
   },
   forecast: {
@@ -527,6 +537,7 @@ export const en = {
     close: "Close",
     move: "Move in a table",
     check: "Check a number",
+    pick: "Add a line of the table to the chart, or remove it",
     choose: "Choose several cells",
     copy: "Copy the chosen cells",
     escape: "Close the menu or the source panel",
@@ -537,6 +548,7 @@ export const en = {
     names: {
       arrows: "Arrows",
       enter: "Enter",
+      space: "Space",
       shift: "Shift",
       control: "Ctrl",
       oneToFive: "1 to 5",

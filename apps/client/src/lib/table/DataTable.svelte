@@ -2,6 +2,8 @@
   import { tick } from "svelte";
   import type { Showable } from "$lib/backend";
   import Amount from "$lib/figure/Amount.svelte";
+  import Mark from "$lib/chart/Mark.svelte";
+  import type { Slot } from "$lib/chart/chart";
   import { rowStyle } from "$lib/format/format";
   import { words } from "$lib/texts/index.svelte";
   import { labelWidthFor } from "./fit";
@@ -26,9 +28,14 @@
     oncheck: (cell: Cell, figure: F) => void;
     /** The keyboard moved to another number. */
     onmove?: ((cell: Cell, figure: F) => void) | undefined;
+    /** The color of a row that is in the chart. */
+    slotOf?: ((row: string) => Slot | undefined) | undefined;
+    /** The user wants to add a row to the chart, or to remove it. */
+    onpick?: ((row: string) => void) | undefined;
   }
 
-  const { label, columns, rows, overLabel, note, scale, marked, oncheck, onmove }: Props = $props();
+  const { label, columns, rows, overLabel, note, scale, marked, oncheck, onmove, slotOf, onpick }: Props =
+    $props();
 
   const id = $props.id();
   let scroller = $state<HTMLElement>();
@@ -133,6 +140,11 @@
       oncheck(found.cell, found.figure);
       return;
     }
+    if (event.key === " " && !event.ctrlKey && !event.shiftKey && at.column === 0 && onpick) {
+      event.preventDefault();
+      pick(at.row);
+      return;
+    }
     if (event.ctrlKey && event.key.toLowerCase() === "a") {
       event.preventDefault();
       const last = { row: rows.length - 1, column: columns.length };
@@ -166,6 +178,13 @@
     go({ row: to.row, column }, event.shiftKey);
     const found = event.shiftKey ? undefined : numberAt({ row: to.row, column });
     if (found) oncheck(found.cell, found.figure);
+    else if (column === 0 && !event.shiftKey) pick(to.row);
+  }
+
+  /** A question has no numbers for the chart. */
+  function pick(row: number): void {
+    const line = rows[row];
+    if (line && headings[row] === false) onpick?.(line.key);
   }
 
   /** Without a selection of text, a browser may send the event to the page and not to the focused cell. */
@@ -280,6 +299,9 @@
 
 <!-- The text of the labels is in line with the title above. Only the band under the pointer is wider. -->
 <div bind:this={block} class="-ml-2 flex min-h-0 min-w-0 flex-col">
+  {#if slotOf}
+    <p id="{id}-chart" hidden>{words.t.chart.inChart}</p>
+  {/if}
   {#if above !== ""}
     <p id="{id}-above" class="max-w-prose pb-2 pl-2 text-note text-text-2">{above}</p>
   {/if}
@@ -325,12 +347,14 @@
         </thead>
         <tbody>
           {#each rows as row, index (row.key)}
+            {const slot = $derived(slotOf?.(row.key))}
             {const edge = $derived(row.total === true && "border-t border-rule")}
             <tr class="group">
               <th
                 scope="row"
                 tabindex={at.row === index && at.column === 0 ? 0 : -1}
                 aria-selected={range && isInRange({ row: index, column: 0 }, range) ? true : undefined}
+                aria-describedby={slot === undefined ? undefined : `${id}-chart`}
                 style:padding-left="{row.depth + 0.5}rem"
                 style:box-shadow={edges({ row: index, column: 0 })}
                 class={[
@@ -340,12 +364,16 @@
                   // A question stands above the shade of the edge.
                   row.note === undefined ? "z-10" : "z-20",
                   row.note !== undefined && index > 0 && "pt-4",
+                  onpick && row.note === undefined && "cursor-pointer hover:underline",
                   range && isInRange({ row: index, column: 0 }, range) && "bg-hover",
                   edge,
                 ]}
               >
                 {#if row.note === undefined}
                   {row.label}
+                  {#if slot !== undefined}
+                    <span class="ml-1 inline-block align-middle"><Mark {slot} /></span>
+                  {/if}
                 {:else}
                   <span class="block w-max max-w-[calc(var(--question)-1rem)]">
                     <span class="font-semibold">{row.label}</span>

@@ -12,6 +12,7 @@
   import { words } from "$lib/texts/index.svelte";
   import type { Choices } from "./choices.svelte";
   import { Latest } from "./latest.svelte";
+  import ChartSwitch from "./ChartSwitch.svelte";
   import PeriodChoices from "./PeriodChoices.svelte";
   import { dayOf, daysToType, readPrice } from "./price";
   import StandardTable from "./StandardTable.svelte";
@@ -278,17 +279,18 @@
           choose();
         }}
       />
+      <ChartSwitch />
     </div>
-    <div bind:this={table} tabindex="-1" class="flex min-h-64 grow basis-0 flex-col outline-none">
+    <div bind:this={table} tabindex="-1" class="flex grow flex-col outline-none">
       <StandardTable
         {backend}
         {panel}
+        {choices}
         {company}
         {used}
         worth={answer}
         name="valuation"
         periods={choices.periods === "years" ? "years" : "quarters"}
-        years={choices.years}
         onretry={() => table?.focus()}
       />
     </div>

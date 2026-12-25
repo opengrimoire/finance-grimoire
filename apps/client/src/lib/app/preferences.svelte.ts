@@ -8,6 +8,8 @@ export const USUAL_PANEL_SHARE = 40;
 class Preferences {
   theme = $state<Theme>("system");
   panelShare = $state(USUAL_PANEL_SHARE);
+  /** The tables have their chart above them. */
+  hasCharts = $state(true);
   /** The choices are still there the next time. */
   kept = $state(true);
   #backend: Backend | undefined;
@@ -25,6 +27,7 @@ class Preferences {
     this.kept = stored?.kept ?? false;
     this.theme = stored?.theme ?? "system";
     this.panelShare = stored?.panel_share ?? USUAL_PANEL_SHARE;
+    this.hasCharts = stored?.chart_band ?? true;
     words.language = stored?.language ?? systemLanguage();
     this.#show();
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
@@ -47,6 +50,11 @@ class Preferences {
   async choosePanelShare(share: number): Promise<void> {
     this.panelShare = Math.round(share);
     await this.#save({ name: "panel_share", value: this.panelShare });
+  }
+
+  async chooseCharts(hasCharts: boolean): Promise<void> {
+    this.hasCharts = hasCharts;
+    await this.#save({ name: "chart_band", value: hasCharts });
   }
 
   /** Puts the theme and the language on the page itself, where the styles and screen readers find them. */

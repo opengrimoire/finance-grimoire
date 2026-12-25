@@ -16,6 +16,7 @@
     { action: t.search, keys: ["/"] },
     { action: t.move, keys: [t.names.arrows] },
     { action: t.check, keys: [t.names.enter] },
+    { action: t.pick, keys: [t.names.space] },
     { action: t.choose, keys: [t.names.shift, t.names.arrows] },
     { action: t.copy, keys: [t.names.control, "C"] },
     { action: t.escape, keys: [t.names.escape] },

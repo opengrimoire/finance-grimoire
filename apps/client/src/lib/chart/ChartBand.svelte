@@ -1,0 +1,84 @@
+<script lang="ts" generics="F extends Showable">
+  import type { Showable } from "$lib/backend";
+  import type { Cell, Row } from "$lib/table/table";
+  import { words } from "$lib/texts/index.svelte";
+  import { bandOf, MOST_PICKED, type Picked } from "./band";
+  import Chart from "./Chart.svelte";
+  import type { ChartCell, ChartColumn, ChartSeries } from "./chart";
+
+  interface Props {
+    /** Name of the table below. */
+    label: string;
+    columns: readonly ChartColumn[];
+    rows: readonly Row<F>[];
+    picked: Picked;
+    /** The periods suit bars. */
+    hasBars: boolean;
+    /** The user tried to add a row, but there is no space for it. */
+    isFull: boolean;
+    marked: Cell | undefined;
+    oncheck: (cell: Cell, figure: F, plot: HTMLElement) => void;
+    onmove: (cell: Cell, figure: F, plot: HTMLElement) => void;
+  }
+
+  const { label, columns, rows, picked, hasBars, isFull, marked, oncheck, onmove }: Props = $props();
+
+  const t = $derived(words.t.chart);
+  const band = $derived(bandOf(rows, picked, hasBars));
+  /** Charts below each other have their periods at the same place. */
+  const names = $derived(
+    band.charts.length > 1
+      ? band.charts.flatMap(({ kind, series }) => (kind === "line" ? series.map(({ name }) => name) : []))
+      : [],
+  );
+
+  function markedIn(series: readonly ChartSeries[]): ChartCell | undefined {
+    const row = series.findIndex(({ key }) => key === marked?.row);
+    const column = columns.findIndex(({ key }) => key === marked?.column);
+    return row === -1 || column === -1 ? undefined : { column, series: row };
+  }
+
+  /** Finds the number of the table that a point of a chart shows. */
+  function pass(
+    act: (cell: Cell, figure: F, plot: HTMLElement) => void,
+    { key }: ChartSeries,
+    position: number,
+    plot: HTMLElement,
+  ): void {
+    const column = columns[position];
+    const figure = rows.find((row) => row.key === key)?.figures[position];
+    if (column && figure) act({ row: key, column: column.key }, figure, plot);
+  }
+</script>
+
+<div class="flex shrink-0 flex-col gap-2 pb-4">
+  {#each band.charts as { unit, kind, series } (unit)}
+    <Chart
+      label={t.of(label, series.map(({ name }) => name).join(", "))}
+      {columns}
+      {series}
+      {unit}
+      {kind}
+      size="band"
+      neighbors={names}
+      marked={markedIn(series)}
+      oncheck={(cell: ChartCell, plot: HTMLElement) => {
+        const one = series[cell.series];
+        if (one) pass(oncheck, one, cell.column, plot);
+      }}
+      onmove={(cell: ChartCell, plot: HTMLElement) => {
+        const one = series[cell.series];
+        if (one) pass(onmove, one, cell.column, plot);
+      }}
+    />
+  {/each}
+  {#if band.charts.length === 0 && band.empty.length === 0}
+    <p class="text-text-2">{t.choose}</p>
+  {/if}
+  {#if band.empty.length > 0}
+    <p class="text-note text-text-2">{t.without(band.empty)}</p>
+  {/if}
+  <p role="status" class={["text-note text-text-2", !isFull && "sr-only"]}>
+    {isFull ? t.full(MOST_PICKED) : ""}
+  </p>
+</div>

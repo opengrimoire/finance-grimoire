@@ -476,6 +476,8 @@ const preferences = object({
   language: nullable(oneOf(...LANGUAGES)),
   /** Part of the width that the source panel takes, in percent. */
   panel_share: nullable(integer),
+  /** Whether the tables have their chart above them. */
+  chart_band: nullable(boolean),
   /** The choices are still there the next time. */
   kept: boolean,
 });
@@ -504,7 +506,8 @@ const position = object({
 export type Setting =
   | { readonly name: "theme"; readonly value: Theme }
   | { readonly name: "language"; readonly value: Language }
-  | { readonly name: "panel_share"; readonly value: number };
+  | { readonly name: "panel_share"; readonly value: number }
+  | { readonly name: "chart_band"; readonly value: boolean };
 
 /** Readers for the answer of each command. */
 export const ANSWERS = {

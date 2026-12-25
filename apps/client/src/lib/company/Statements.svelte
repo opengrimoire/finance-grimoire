@@ -6,6 +6,7 @@
   import type { SourcePanel } from "$lib/source/panel.svelte";
   import { words } from "$lib/texts/index.svelte";
   import { type Choices, FORMS } from "./choices.svelte";
+  import ChartSwitch from "./ChartSwitch.svelte";
   import PeriodChoices from "./PeriodChoices.svelte";
   import ReportedTable from "./ReportedTable.svelte";
   import StandardTable from "./StandardTable.svelte";
@@ -72,17 +73,24 @@
       change(() => (choices.form = value));
     }}
   />
+  {#if choices.form === "standard"}
+    <ChartSwitch />
+  {/if}
 </div>
-<div bind:this={content} tabindex="-1" class="flex min-h-64 grow basis-0 flex-col outline-none">
+<div
+  bind:this={content}
+  tabindex="-1"
+  class={["flex grow flex-col outline-none", choices.form === "reported" && "min-h-64 basis-0"]}
+>
   {#if choices.form === "standard"}
     <StandardTable
       {backend}
       {panel}
+      {choices}
       {company}
       {used}
       name={choices.statement}
       periods={choices.periods}
-      years={choices.years}
       onretry={focusContent}
     />
   {:else}

@@ -302,6 +302,14 @@ export const es: Texts = {
       [`${period}, ${name}: ${value}`, ...(range === undefined ? [] : [range])].join(", "),
     range: (low, high) => `${low} a ${high}`,
     empty: "No hay cifras.",
+    of: (table, rows) => `Gráfica de ${table}: ${rows}`,
+    show: "Mostrar gráfica",
+    hide: "Ocultar gráfica",
+    choose: "Haz clic en el nombre de una línea de la tabla para verla en la gráfica.",
+    without: (rows) => `Sin cifras en estos periodos: ${rows.join(", ")}.`,
+    full: (most) =>
+      `En la gráfica caben ${String(most)} líneas. Haz clic en el nombre de una de ellas para quitarla.`,
+    inChart: "En la gráfica",
     period: "Periodo",
   },
   forecast: {
@@ -500,6 +508,7 @@ export const es: Texts = {
     close: "Cerrar",
     move: "Moverse en una tabla",
     check: "Revisar un número",
+    pick: "Poner una línea de la tabla en la gráfica, o quitarla",
     choose: "Elegir varias celdas",
     copy: "Copiar las celdas elegidas",
     escape: "Cerrar el menú o el panel del documento",
@@ -510,6 +519,7 @@ export const es: Texts = {
     names: {
       arrows: "Flechas",
       enter: "Enter",
+      space: "Espacio",
       shift: "Shift",
       control: "Ctrl",
       oneToFive: "1 a 5",

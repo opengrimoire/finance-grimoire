@@ -50,3 +50,6 @@ export async function enlargeText(page: Page): Promise<void> {
     document.addEventListener("readystatechange", () => (document.documentElement.style.fontSize = "200%"));
   });
 }
+
+/** The charts above the table, one for each unit. */
+export const charts = (page: Page): Locator => page.getByRole("slider", { name: /^(Chart of|Gráfica de) /u });

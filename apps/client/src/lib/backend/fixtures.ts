@@ -35,7 +35,13 @@ const ABOUT: About = {
     hosts: ["opengrimoire.github.io", "github.com", "githubusercontent.com"],
   },
 };
-const FIRST_START: Preferences = { theme: "system", language: null, panel_share: null, kept: true };
+const FIRST_START: Preferences = {
+  theme: "system",
+  language: null,
+  panel_share: null,
+  chart_band: null,
+  kept: true,
+};
 
 const answers = import.meta.glob<unknown>("../../../fixtures/answers/**/*.json", { import: "default" });
 

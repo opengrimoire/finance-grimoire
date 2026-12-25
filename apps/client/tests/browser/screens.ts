@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import {
   enlargeText,
+  charts,
   chooseFiling,
   markedNumber,
   numberCell,
@@ -76,6 +77,25 @@ export const SCREENS: readonly Screen[] = [
     open: async (page: Page): Promise<void> => {
       await openCompany(page);
       await check(page, "15,956");
+    },
+  },
+  {
+    name: "statement-charts",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page, "Netflix");
+      for (const row of [2, 10]) await page.getByRole("rowheader").nth(row).dispatchEvent("click");
+      await page
+        .getByRole("rowheader", { name: /^(Diluted earnings|Utilidad diluida)/u })
+        .dispatchEvent("click");
+      await charts(page).nth(1).waitFor();
+    },
+  },
+  {
+    name: "statement-bars",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page);
+      await page.getByRole("rowheader").first().dispatchEvent("click");
+      await charts(page).hover();
     },
   },
   {

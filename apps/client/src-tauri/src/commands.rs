@@ -106,6 +106,7 @@ pub struct Preferences {
     theme: Theme,
     language: Option<Language>,
     panel_share: Option<u8>,
+    chart_band: Option<bool>,
     /// The choices are still there the next time.
     kept: bool,
 }
@@ -118,6 +119,7 @@ pub async fn preferences(data: State<'_, UserData>) -> Result<Preferences, Comma
         theme: settings.theme,
         language: settings.language,
         panel_share: settings.panel_share,
+        chart_band: settings.chart_band,
         kept: data.is_kept(),
     })
 }

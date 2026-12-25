@@ -7,6 +7,7 @@ import {
   type Valuation,
 } from "$lib/backend";
 import { type Format, sizeOf } from "$lib/format/format";
+import type { ChartColumn } from "$lib/chart/chart";
 import type { Column, Row } from "$lib/table/table";
 import type { Texts } from "$lib/texts/en";
 import type { TableContent } from "./reported";
@@ -228,4 +229,26 @@ export function standardTable(
       : [];
   });
   return { columns, rows, scale: sizeOf(rows.flatMap((row) => row.figures)) };
+}
+
+/** Places the columns of a table on the axis of a chart. A year stands below its first quarter. */
+export function timeline(
+  columns: readonly Column[],
+  headingOf: (column: string) => Heading | undefined,
+  { columnPeriods }: Texts,
+): ChartColumn[] {
+  let last = 0;
+  return columns.map(({ key, over, name }) => {
+    const heading = key === NOW ? undefined : headingOf(key);
+    // The price that counts now comes after the newest period.
+    last = heading ? placeOf(heading) : last + 1;
+    const isTick = heading && (heading.span.kind === "year" || heading.span.quarter === 1);
+    const names = over === columnPeriods.twelveMonths ? [over, name] : [`${name},`, over ?? ""];
+    return {
+      key,
+      at: last,
+      tick: isTick ? String(heading.year) : undefined,
+      name: over === undefined ? name : names.join(" "),
+    };
+  });
 }

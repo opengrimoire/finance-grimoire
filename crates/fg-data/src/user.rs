@@ -72,6 +72,8 @@ pub enum Setting {
     Language(Language),
     /// Part of the width that the source panel takes, in percent.
     PanelShare(u8),
+    /// Whether the tables have their chart above them.
+    ChartBand(bool),
     /// Size of the main window.
     Window(WindowSize),
 }
@@ -85,6 +87,8 @@ pub struct Settings {
     pub language: Option<Language>,
     /// Part of the width that the source panel takes, in percent.
     pub panel_share: Option<u8>,
+    /// Whether the tables have their chart above them.
+    pub chart_band: Option<bool>,
     /// Size of the main window.
     pub window: Option<WindowSize>,
 }
@@ -95,6 +99,7 @@ impl Settings {
             Setting::Theme(theme) => self.theme = theme,
             Setting::Language(language) => self.language = Some(language),
             Setting::PanelShare(share) => self.panel_share = Some(share),
+            Setting::ChartBand(is_open) => self.chart_band = Some(is_open),
             Setting::Window(size) => self.window = Some(size),
         }
     }
@@ -185,6 +190,7 @@ impl UserData {
             Setting::Theme(theme) => ("theme", serde_json::json!(theme)),
             Setting::Language(language) => ("language", serde_json::json!(language)),
             Setting::PanelShare(share) => ("panel_share", serde_json::json!(share)),
+            Setting::ChartBand(is_open) => ("chart_band", serde_json::json!(is_open)),
             Setting::Window(size) => ("window", serde_json::json!(size)),
         };
         sqlx::query(
@@ -340,6 +346,7 @@ mod tests {
             Setting::Theme(Theme::Dark),
             Setting::Language(Language::Es),
             Setting::PanelShare(45),
+            Setting::ChartBand(false),
             Setting::Window(SIZE),
         ] {
             data.save(setting).await.expect("saved");
@@ -351,6 +358,7 @@ mod tests {
             theme: Theme::Dark,
             language: Some(Language::Es),
             panel_share: Some(45),
+            chart_band: Some(false),
             window: Some(SIZE),
         };
         assert_eq!(data.settings().await.expect("settings"), expected);
