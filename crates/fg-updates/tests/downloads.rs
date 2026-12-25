@@ -644,3 +644,29 @@ async fn a_second_app_goes_on_with_the_list_of_the_first() {
     assert_eq!(second.files(), installed(2));
     second.check();
 }
+
+#[tokio::test]
+async fn new_rules_alone_change_the_revision_of_a_company() {
+    let scene = Scene::new("downloads-revision").await;
+    let app = App::with_list(&scene).await;
+    app.downloads.start(COMPANY).await;
+    let before = app.until_ready().await;
+
+    // The same list again changes nothing.
+    app.downloads.refresh().await;
+    assert_eq!(app.until_ready().await.revision, before.revision);
+
+    let measures = scene.rules().join("measures.toml");
+    let text = fs::read_to_string(&measures).expect("the measures");
+    fs::write(&measures, format!("{text}\n# Another text\n")).expect("other measures");
+    let catalog = scene.published.catalog().expect("a catalog");
+    scene
+        .published
+        .write_list(&catalog, &scene.rules())
+        .expect("a list");
+    scene.sign(&common::in_a_month()).await;
+    app.downloads.refresh().await;
+    let after = app.until(|one| one.revision != before.revision).await;
+    assert!(after.ready);
+    assert_eq!((after.used, after.size), (before.used, 0));
+}

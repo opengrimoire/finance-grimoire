@@ -10,6 +10,7 @@ This file explains how the app calculates a number that no filing states. The fo
 
 - **Periods.** A quarter has less than a full year of sales, so a ratio between a flow and a balance would change four times in size. Activity, returns, leverage, valuation, net debt to EBITDA and interest coverage use the 12 months that end with the quarter. Margins use the quarter itself, because both parts cover the same days.
 - **Averages.** A ratio between a flow and a balance uses the average of the balance at the end of the 12 months and the balance one year before. The exceptions are net debt to EBITDA and the valuation ratios, which use the balance at the end.
+- **Restated numbers.** A company sometimes restates a number, but not the one of a year before. The two then have different bases. A change between them would show the restatement and not the business, so the app gives no result and says why. An average still counts if the restatement moved the newer number by 1% or less, because the average is then wrong by half of that at most. This removes about 2% to 8% of the yearly averages of the 20 companies, depending on the ratio.
 - **Precision.** Amounts are exact decimals. The app rounds one time, at the end of the formula, to 8 decimals. The table shows fewer.
 - **Missing input.** If an input is missing, the ratio is missing. The source panel says which input. Some inputs are optional, for example short-term investments: a company without that line does not have them, and the formula leaves them out.
 - **No meaning (n/m).** A division by zero, by a negative number or by a number close to zero has no meaning. "Close to zero" is less than 10 times the smallest step of the reported number. With fewer steps, the rounding of the filing alone can change the result by more than 5%.
@@ -70,7 +71,7 @@ These three compare the change of one amount with the change of another one, fro
 | Financial (DFL) | Change of net income of common shares ÷ change of EBIT |
 | Total (DTL) | Change of net income of common shares ÷ change of revenue |
 
-Total leverage is the product of the other two ([source](https://www.wallstreetprep.com/knowledge/degree-of-total-leverage-dtl/)). This is true here because both use the same EBIT, and a test checks it with real numbers.
+Total leverage is the product of the other two ([source](https://www.wallstreetprep.com/knowledge/degree-of-total-leverage-dtl/)). This is true here because both use the same EBIT, and a test checks it with real numbers. EBIT includes other income, such as gains on investments, so the operating leverage here can differ from one that uses operating income.
 
 A change needs a positive amount one year before, so a loss in that year gives n/m. A change below 1% cannot divide another one, and also gives n/m. Below that limit, each point of change above the line becomes 100 or more in the result, so a small accident of one year decides it.
 
@@ -109,6 +110,10 @@ Companies do not put the same costs in the same line, so some ratios are not dir
 
 - **Disney:** depreciation has its own line and is not part of the cost of revenue. This makes the gross margin higher, and it changes the days of inventory and of payables.
 - **Alphabet:** since 2023 the cash flow statement has the depreciation of property and equipment, but no line for the amortization of intangible assets. EBITDA and the ratios that use it are a little lower than with both lines.
+- **Amazon and Alphabet:** the balance sheet does not show all debt that is due within one year. Amazon has it inside accrued expenses. Alphabet has a part of it there in some periods. The app adds the parts from the note about debt.
+- **McDonald's:** in some periods, the note about debt names an amount that is due within one year, but the balance sheet keeps it in long-term debt. The app uses the balance sheet, so it does not count the amount twice.
+- **Tesla:** its debt lines include finance leases. Those of Alphabet do not, in most periods. Debt ratios of the two are not directly comparable.
+- **Alphabet:** the class B shares are not listed. Their market value uses the price of class A, and the source panel says so.
 
 ## Sources of the explanations
 

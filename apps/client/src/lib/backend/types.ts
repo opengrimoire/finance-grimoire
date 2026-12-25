@@ -56,6 +56,12 @@ const note = variant("name", {
   unproven: object({ name: oneOf("unproven"), filings: array(string) }),
   without_line: object({ name: oneOf("without_line"), periods: array(period) }),
   left_out: object({ name: oneOf("left_out"), measures: array(string) }),
+  /** `by` is how much the restatement changed the number, if that is known. */
+  year_before_differs: object({
+    name: oneOf("year_before_differs"),
+    filings: array(string),
+    by: nullable(decimal),
+  }),
   quarters_differ: object({ name: oneOf("quarters_differ") }),
   /** The number is about one class of shares. `listed` is the class whose price it uses, if it has none. */
   of_class: object({ name: oneOf("of_class"), class: string, listed: nullable(string) }),
@@ -492,6 +498,8 @@ const companyStatus = object({
   done: integer,
   /** Bytes that its files take on this device. */
   used: integer,
+  /** Changes when the same question can get another answer: with the files of the company and with the rules. */
+  revision: string,
   step,
 });
 

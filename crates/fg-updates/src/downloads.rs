@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fg_data::batch::Batch;
+use fg_data::hash::sha256;
 use fg_data::library::Library;
 use fg_data::rules::Rules;
 use jiff::Timestamp;
@@ -125,6 +126,8 @@ pub struct CompanyStatus {
     pub done: u64,
     /// Bytes of the installed files.
     pub used: u64,
+    /// Changes when the same question can get another answer: with the installed files and with the rules.
+    pub revision: String,
     /// What happens now.
     pub step: Step,
 }
@@ -633,6 +636,7 @@ impl Downloads {
                 companies.push(CompanyStatus {
                     profile: CompanyProfile::find(&rules, &id),
                     used: stock.used,
+                    revision: sha256(format!("{}{}", rules.hash, stock.revision).as_bytes()),
                     ready: stock.ready,
                     size: stock.size(),
                     done: stock.done(),

@@ -498,6 +498,8 @@ export const es: Texts = {
         `El estado financiero no tiene esta línea en algunos periodos, así que ahí cuenta como cero: ${periods}.`,
       left_out: (measures) =>
         `El estado financiero no tiene estas líneas, porque la empresa no tiene esas partidas o porque otra línea las incluye: ${measures}.`,
+      year_before_differs:
+        "La empresa reexpresó este número, pero no el de un año antes. Los dos no usan la misma base, así que no los compares directamente.",
       quarters_differ:
         "Los cuatro trimestres no suman este número, porque vienen de reportes con otros números.",
       of_class: (name, listed) =>

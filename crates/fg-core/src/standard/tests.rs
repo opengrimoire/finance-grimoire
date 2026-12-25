@@ -975,3 +975,50 @@ fn each_span_has_its_12_months() {
         assert_eq!(span.whole_year(), whole);
     }
 }
+
+#[test]
+fn a_restated_year_says_that_the_year_before_has_another_basis() {
+    let year = |year| months(year, 1, 12);
+    let company = Company::default()
+        .file(
+            "first",
+            date(2022, 2, 1),
+            &[
+                (year(2021), &numbers(1200, 700, 400)),
+                (year(2020), &numbers(1000, 600, 300)),
+            ],
+        )
+        .file(
+            "second",
+            date(2023, 2, 1),
+            &[
+                (year(2022), &numbers(1300, 720, 450)),
+                (year(2021), &numbers(1100, 610, 400)),
+            ],
+        );
+    let result = company.known_at(&measures(), &[], None);
+    let note = |year, id| {
+        figure(&result, year, Span::Year, id)
+            .notes()
+            .iter()
+            .find_map(|note| match note {
+                Note::YearBeforeDiffers { filings, by } => Some((filings.clone(), *by)),
+                _ => None,
+            })
+    };
+    let filings = ["second".to_owned(), "first".to_owned()];
+    assert_eq!(
+        note(2021, "revenue"),
+        Some((filings.clone(), Some(Decimal::from(100))))
+    );
+    // Net income kept its number, so both years have the same basis.
+    assert_eq!(note(2021, "net_income"), None);
+    // A calculated number has the changes of all its parts: 100 of revenue and 90 of costs.
+    assert_eq!(
+        note(2021, "other"),
+        Some((filings, Some(Decimal::from(190))))
+    );
+    // The newest report gives both years on the new basis.
+    assert_eq!(note(2022, "revenue"), None);
+    assert_eq!(note(2020, "revenue"), None);
+}

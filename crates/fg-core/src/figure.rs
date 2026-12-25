@@ -99,6 +99,14 @@ pub enum Note {
         /// Identifiers of the measures.
         measures: Vec<String>,
     },
+    /// The company restated this number, but not the one of the same period a year before. The two do not have
+    /// the same basis.
+    YearBeforeDiffers {
+        /// Accession numbers of the two filings, with the newer one first.
+        filings: [String; 2],
+        /// How much the restatement changed the number, if the older filing gives this period too.
+        by: Option<Decimal>,
+    },
     /// The four quarters of the year do not add up to this number. They come from other filings.
     QuartersDiffer,
     /// The number is only about one class of shares.
@@ -335,6 +343,15 @@ impl Figure {
             Self::Reported { notes, .. } | Self::Calculated { notes, .. } => notes,
             _ => &[],
         }
+    }
+
+    /// Tells whether the same number a year before has another basis, and how much the restatement changed
+    /// this one, if that is known.
+    pub(crate) fn year_before_differs(&self) -> Option<Option<Decimal>> {
+        self.notes().iter().find_map(|note| match note {
+            Note::YearBeforeDiffers { by, .. } => Some(*by),
+            _ => None,
+        })
     }
 
     pub(crate) fn with_note(mut self, note: Note) -> Self {
@@ -574,6 +591,10 @@ mod tests {
                 Note::LeftOut {
                     measures: vec!["leases".to_owned()],
                 },
+                Note::YearBeforeDiffers {
+                    filings: ["b".to_owned(), "a".to_owned()],
+                    by: Some(Decimal::from(100)),
+                },
                 Note::QuartersDiffer,
                 Note::OfClass {
                     class: "B".to_owned(),
@@ -657,6 +678,7 @@ mod tests {
                     { "name": "unproven", "filings": ["b", "a"] },
                     { "name": "without_line", "periods": [period] },
                     { "name": "left_out", "measures": ["leases"] },
+                    { "name": "year_before_differs", "filings": ["b", "a"], "by": "100" },
                     { "name": "quarters_differ" },
                     { "name": "of_class", "class": "B", "listed": "A" },
                 ],

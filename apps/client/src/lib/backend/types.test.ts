@@ -282,6 +282,8 @@ describe("answers of the core", () => {
         { name: "unproven", filings: ["b", "a"] },
         { name: "without_line", periods: [period] },
         { name: "left_out", measures: ["leases"] },
+        { name: "year_before_differs", filings: ["b", "a"], by: "100" },
+        { name: "year_before_differs", filings: ["b", "a"], by: null },
         { name: "quarters_differ" },
         { name: "of_class", class: "B", listed: "A" },
       ],

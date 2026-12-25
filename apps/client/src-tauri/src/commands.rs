@@ -688,6 +688,7 @@ mod tests {
             id: id.to_owned(),
             profile: CompanyProfile::find(&rules, id),
             used: if ready { 5_300_000 } else { 0 },
+            revision: format!("{id} {ready}"),
             ready,
             size: if ready { 0 } else { 5_300_000 },
             done,

@@ -11,15 +11,15 @@
   interface Props {
     backend: Backend;
     company: string;
-    /** Bytes of the company on this device. They change with its files. */
-    used: number;
+    /** The version of the data of the company. Another one needs new answers. */
+    revision: string;
     /** Size of a `rem` compared with the usual 16 px. */
     zoom: number;
     /** What the user reads, or nothing for the list. */
     place: Place | undefined;
   }
 
-  let { backend, company, used, zoom, place = $bindable() }: Props = $props();
+  let { backend, company, revision, zoom, place = $bindable() }: Props = $props();
 
   let content = $state<HTMLElement>();
   let filings = $state.raw<readonly Filing[]>();
@@ -28,7 +28,7 @@
 
   const opened = $derived(filings?.find(({ accession }) => accession === place?.accession));
   /** New files and another try do not change the question, but its answer. */
-  const question = $derived({ company, used, tries });
+  const question = $derived({ company, revision, tries });
 
   $effect(() => {
     let isCurrent = true;

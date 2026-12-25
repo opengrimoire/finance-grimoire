@@ -105,7 +105,16 @@ test("new data of the company does not clear what the user types", async ({ page
   await choose(page, "Day", TYPED_PRICE.day);
   await field(page).fill("98.7");
   await putCompanies(page, [
-    { id: "nflx", ready: true, profile: null, size: 0, done: 0, used: 1, step: { name: "idle" } },
+    {
+      id: "nflx",
+      ready: true,
+      profile: null,
+      size: 0,
+      done: 0,
+      used: 1,
+      revision: "newer",
+      step: { name: "idle" },
+    },
   ]);
   await expect(field(page)).toHaveValue("98.7");
   await expect(page.getByRole("combobox", { name: "Day" })).toHaveText(TYPED_PRICE.day);

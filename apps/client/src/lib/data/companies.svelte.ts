@@ -1,9 +1,9 @@
 import { SvelteMap } from "svelte/reactivity";
 import { type Backend, type CompanyStatus, CoreError, type Summary } from "$lib/backend";
 
-/** Tells what the numbers of a company belong to. New files change their size on this device. */
+/** Tells what the numbers of a company belong to. New files and new rules change it. */
 interface Asked {
-  readonly used: number;
+  readonly revision: string;
 }
 
 /** What the app knows in short about a company. The core may not be able to read it. */
@@ -90,14 +90,14 @@ export class Companies {
     const place = ({ id }: CompanyStatus): number =>
       this.recent.includes(id) ? this.recent.indexOf(id) : Infinity;
     const next = ready
-      .filter(({ id, used }) => this.#asked.get(id)?.used !== used)
+      .filter(({ id, revision }) => this.#asked.get(id)?.revision !== revision)
       .sort((a, b) => Math.sign(place(a) - place(b)) || 0)[0];
     if (next === undefined) return;
     this.#isAsking = true;
-    const asked: Asked = { used: next.used };
+    const asked: Asked = { revision: next.revision };
     this.#asked.set(next.id, asked);
     const brief = await this.#briefOf(next.id);
-    // The company may be gone, or have newer files.
+    // The company may be gone, or have newer data.
     if (brief !== undefined && this.#asked.get(next.id) === asked) this.briefs.set(next.id, brief);
     this.#isAsking = false;
     await this.#ask();

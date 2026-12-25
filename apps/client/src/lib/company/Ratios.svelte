@@ -13,11 +13,11 @@
     choices: Choices;
     exporter: Exporter;
     company: string;
-    /** Bytes of the company on this device. */
-    used: number;
+    /** The version of the data of the company. Another one needs new answers. */
+    revision: string;
   }
 
-  const { backend, panel, choices, exporter, company, used }: Props = $props();
+  const { backend, panel, choices, exporter, company, revision }: Props = $props();
 
   let content = $state<HTMLElement>();
 </script>
@@ -39,7 +39,7 @@
     {choices}
     {exporter}
     {company}
-    {used}
+    {revision}
     name="ratios"
     periods={choices.periods}
     onretry={() => content?.focus()}

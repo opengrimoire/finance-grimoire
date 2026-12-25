@@ -534,6 +534,8 @@ export const en = {
         `The statement does not have this line in some periods, so it counts as zero there: ${periods}.`,
       left_out: (measures: string): string =>
         `The statement does not have these lines, because the company has none or because another line includes them: ${measures}.`,
+      year_before_differs:
+        "The company restated this number, but not the one of a year before. The two do not have the same basis, so do not compare them directly.",
       quarters_differ:
         "The four quarters do not add up to this number, because they come from filings with other numbers.",
       of_class: (name: string, listed: string): string =>

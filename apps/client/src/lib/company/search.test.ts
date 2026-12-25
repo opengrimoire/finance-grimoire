@@ -18,6 +18,7 @@ const company = (id: string, name?: string, ...tickers: readonly string[]): Comp
   size: 0,
   done: 0,
   used: 0,
+  revision: "",
   step: { name: "idle" },
 });
 

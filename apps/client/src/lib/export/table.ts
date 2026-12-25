@@ -61,7 +61,7 @@ const STYLES: Readonly<Record<Measure, NumberStyle>> = {
   shares: "whole",
   percent: "percent",
   ratio: "two_decimals",
-  days: "one_decimal",
+  days: "whole",
   index: "one_decimal",
 };
 

@@ -492,3 +492,33 @@ fn every_ratio_has_its_own_name() {
         assert!(!MEASURES.contains(&ratio.id), "{}", ratio.id);
     }
 }
+
+#[test]
+fn a_restated_number_makes_no_change_and_only_a_close_average_with_an_older_one() {
+    let restated = |by: Option<i64>| {
+        Company::new().with_figure("assets", |period| {
+            millions(400.into(), period).with_note(Note::YearBeforeDiffers {
+                filings: ["b".to_owned(), "a".to_owned()],
+                by: by.map(|by| Decimal::from(by * 1_000_000)),
+            })
+        })
+    };
+    let mixed = Cause::Missing {
+        reason: Missing::BasisChanged,
+    };
+    // Four of 400 is 1%, so the average is wrong by 0.5% at most.
+    assert!(restated(Some(4)).ratio("asset_turnover").number().is_some());
+    for by in [Some(5), None] {
+        assert_eq!(cause(&restated(by).ratio("asset_turnover")), mixed);
+    }
+
+    let company = Company::new().with_figure("revenue", |period| {
+        millions(400.into(), period).with_note(Note::YearBeforeDiffers {
+            filings: ["b".to_owned(), "a".to_owned()],
+            by: Some(Decimal::ONE),
+        })
+    });
+    assert_eq!(cause(&company.ratio("operating_leverage")), mixed);
+    // A margin needs only one period.
+    assert!(company.ratio("net_margin").number().is_some());
+}

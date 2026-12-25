@@ -17,6 +17,7 @@ const nvidia = (change: Partial<CompanyStatus> = {}): CompanyStatus => ({
   size: SIZE,
   done: 0,
   used: 0,
+  revision: "",
   step: { name: "idle" },
   ...change,
 });

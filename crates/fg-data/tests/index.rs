@@ -656,7 +656,7 @@ async fn netflix(index: &Index, rules: &Arc<Rules>) -> Forecast {
 #[tokio::test]
 async fn other_forecasts_need_another_version_of_the_index() {
     const FORECAST: (u32, &str) = (
-        7,
+        8,
         "5a58a06656e69df06bb2b84003d39e376b6a3041aa91dd416a3cddfc81b7f37f",
     );
     let device = Device::from("histories", "version", "nflx");

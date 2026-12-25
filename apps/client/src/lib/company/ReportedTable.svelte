@@ -17,8 +17,8 @@
     panel: SourcePanel;
     exporter: Exporter;
     company: string;
-    /** Bytes of the company on this device. New files change it. */
-    used: number;
+    /** The version of the data of the company. Another one needs new answers. */
+    revision: string;
     statement: StatementName;
     /** Filing that the user chose, or none for the newest one that has the statement. */
     chosen: string | undefined;
@@ -35,7 +35,7 @@
     panel,
     exporter,
     company,
-    used,
+    revision,
     statement,
     chosen,
     filings = $bindable(),
@@ -56,7 +56,7 @@
   const t = $derived(words.t.statements);
   const latest = new Latest(
     // New files do not change the question, but its answer.
-    () => ({ company, statement, chosen, used }),
+    () => ({ company, statement, chosen, revision }),
     async (asked): Promise<Answer> => {
       const [listed, content] = await Promise.all([
         backend.filings(asked.company),

@@ -26,11 +26,11 @@
     panel: SourcePanel;
     exporter: Exporter;
     company: string;
-    /** Bytes of the company on this device. New files change it. */
-    used: number;
+    /** The version of the data of the company. Another one needs new answers. */
+    revision: string;
   }
 
-  const { backend, panel, exporter, company, used }: Props = $props();
+  const { backend, panel, exporter, company, revision }: Props = $props();
 
   /** Name of all numbers of this page for the source panel. */
   const TABLE = "forecast";
@@ -47,7 +47,7 @@
 
   const t = $derived(words.t.forecast);
   const latest = new Latest(
-    () => ({ company, used }),
+    () => ({ company, revision }),
     (asked) => backend.forecast(asked.company),
     () => {
       panel.renew(TABLE);

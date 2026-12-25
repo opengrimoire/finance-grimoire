@@ -127,15 +127,22 @@
       {#if status && isMissing}
         <MissingFiles company={status} {companies} onaction={() => content?.focus({ preventScroll: true })} />
       {:else if choices.tab === "filings"}
-        <Filings bind:this={filings} bind:place={read} {backend} {company} {zoom} used={status?.used ?? 0} />
+        <Filings
+          bind:this={filings}
+          bind:place={read}
+          {backend}
+          {company}
+          {zoom}
+          revision={status?.revision ?? ""}
+        />
       {:else if choices.tab === "ratios"}
-        <Ratios {backend} {panel} {choices} {exporter} {company} used={status?.used ?? 0} />
+        <Ratios {backend} {panel} {choices} {exporter} {company} revision={status?.revision ?? ""} />
       {:else if choices.tab === "valuation"}
-        <Valuation {backend} {panel} {choices} {exporter} {company} used={status?.used ?? 0} />
+        <Valuation {backend} {panel} {choices} {exporter} {company} revision={status?.revision ?? ""} />
       {:else if choices.tab === "forecast"}
-        <Forecast {backend} {panel} {exporter} {company} used={status?.used ?? 0} />
+        <Forecast {backend} {panel} {exporter} {company} revision={status?.revision ?? ""} />
       {:else}
-        <Statements {backend} {panel} {choices} {exporter} {company} used={status?.used ?? 0} />
+        <Statements {backend} {panel} {choices} {exporter} {company} revision={status?.revision ?? ""} />
       {/if}
     </div>
   </div>

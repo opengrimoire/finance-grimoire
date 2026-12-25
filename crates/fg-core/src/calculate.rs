@@ -105,6 +105,12 @@ pub fn change(newer: Figure, older: Figure) -> Figure {
             _ => {}
         }
     }
+    if newer.year_before_differs().is_some() {
+        return Figure::Missing {
+            period,
+            reason: Missing::BasisChanged,
+        };
+    }
     if older
         .number()
         .is_some_and(|(value, _)| value <= Decimal::ZERO)
@@ -122,7 +128,7 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
-    use crate::figure::Given;
+    use crate::figure::{Given, Note};
 
     fn figure(value: i64, year: i16) -> Figure {
         Figure::Given {
@@ -152,6 +158,27 @@ mod tests {
         };
         assert_eq!(
             change(figure(90, 2025), missing),
+            Figure::Missing {
+                period: figure(1, 2025).period(),
+                reason: Missing::BasisChanged,
+            }
+        );
+        // A restated number and one from before the restatement make no change.
+        let restated = Figure::Calculated {
+            value: Decimal::from(90),
+            unit: "USD".to_owned(),
+            period: figure(90, 2025).period(),
+            formula: Formula::Sum,
+            measure: None,
+            inputs: Vec::new(),
+            notes: vec![Note::YearBeforeDiffers {
+                filings: ["b".to_owned(), "a".to_owned()],
+                by: None,
+            }],
+            versions: Vec::new(),
+        };
+        assert_eq!(
+            change(restated, figure(120, 2024)),
             Figure::Missing {
                 period: figure(1, 2025).period(),
                 reason: Missing::BasisChanged,

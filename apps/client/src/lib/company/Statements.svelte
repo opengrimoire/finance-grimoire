@@ -18,11 +18,11 @@
     choices: Choices;
     exporter: Exporter;
     company: string;
-    /** Bytes of the company on this device. */
-    used: number;
+    /** The version of the data of the company. Another one needs new answers. */
+    revision: string;
   }
 
-  const { backend, panel, choices, exporter, company, used }: Props = $props();
+  const { backend, panel, choices, exporter, company, revision }: Props = $props();
 
   let content = $state<HTMLElement>();
   /** The list stays on the page while another statement is prepared, so the keyboard stays on it. */
@@ -95,7 +95,7 @@
       {choices}
       {exporter}
       {company}
-      {used}
+      {revision}
       name={choices.statement}
       periods={choices.periods}
       onretry={focusContent}
@@ -106,7 +106,7 @@
       {panel}
       {exporter}
       {company}
-      {used}
+      {revision}
       statement={choices.statement}
       {chosen}
       bind:filings

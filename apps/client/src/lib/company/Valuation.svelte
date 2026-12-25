@@ -24,11 +24,11 @@
     choices: Choices;
     exporter: Exporter;
     company: string;
-    /** Bytes of the company on this device. New files change it. */
-    used: number;
+    /** The version of the data of the company. Another one needs new answers. */
+    revision: string;
   }
 
-  const { backend, panel, choices, exporter, company, used }: Props = $props();
+  const { backend, panel, choices, exporter, company, revision }: Props = $props();
 
   /** Name of the line of prices for the source panel. */
   const TABLE = "worth";
@@ -50,7 +50,7 @@
 
   const t = $derived(words.t.valuation);
   const latest = new Latest(
-    () => ({ company, used }),
+    () => ({ company, revision }),
     (asked) => backend.worth(asked.company),
     () => {
       panel.renew(TABLE);
@@ -287,7 +287,7 @@
         {choices}
         {exporter}
         {company}
-        {used}
+        {revision}
         worth={answer}
         name="valuation"
         periods={choices.periods === "years" ? "years" : "quarters"}

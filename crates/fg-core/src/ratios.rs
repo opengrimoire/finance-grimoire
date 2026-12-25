@@ -25,6 +25,9 @@ const LEAST_STEPS: Decimal = Decimal::TEN;
 /// The smallest change that can divide another one: 1%. Below it, each point of the other change becomes a
 /// hundred or more in the result, so small accidents of one year decide it.
 const LEAST_CHANGE: Decimal = Decimal::from_parts(1, 0, 0, false, 2);
+/// The largest part of a number that a restatement can change, so that its average with a number from before
+/// the restatement still counts: 1%. The average is then wrong by half of it at most.
+const SMALL_RESTATEMENT: Decimal = Decimal::from_parts(1, 0, 0, false, 2);
 
 /// Where the interface shows a ratio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -707,6 +710,18 @@ fn reason(formula: Formula, inputs: &[Figure]) -> Option<Cause> {
         .or_else(|| causes().find(|cause| matches!(cause, Cause::Missing { .. })))
         .or_else(|| causes().next())
         .or_else(|| {
+            let newer = inputs.first()?;
+            let by = newer.year_before_differs()?;
+            let mixes = match formula {
+                Formula::Change => true,
+                Formula::Average => !is_small(by, newer),
+                _ => false,
+            };
+            mixes.then_some(Cause::Missing {
+                reason: Missing::BasisChanged,
+            })
+        })
+        .or_else(|| {
             let bases = match formula {
                 Formula::Quotient | Formula::Change => inputs.get(1..)?,
                 _ => return None,
@@ -714,6 +729,13 @@ fn reason(formula: Formula, inputs: &[Figure]) -> Option<Cause> {
             let reason = bases.iter().find_map(weakness)?;
             Some(Cause::Meaningless { reason })
         })
+}
+
+/// Tells whether a restatement changed a number so little that it can still make an average with an older one.
+fn is_small(by: Option<Decimal>, figure: &Figure) -> bool {
+    let value = figure.number().map(|(value, _)| value.abs());
+    by.zip(value)
+        .is_some_and(|(by, value)| by <= value * SMALL_RESTATEMENT)
 }
 
 /// Says why a number cannot divide another one.

@@ -71,14 +71,14 @@ test("a filing without a statement says so, and the choice of the filing stays",
   await expect(filing).toContainText("Jun");
 });
 
-test("new files of the company close the number that came from the old ones", async ({ page }) => {
+test("new data of the company closes the number that came from the old ones", async ({ page }) => {
   await openWords(page, "Boeing");
   await numberCell(page, "15,956").click();
   await expect(markedNumber(page)).toHaveText("15,956");
   await putCompanies(
     page,
     ANSWERS.companies(companies, "companies").map((company) =>
-      company.id === "ba" ? { ...company, used: company.used + 1 } : company,
+      company.id === "ba" ? { ...company, revision: "newer" } : company,
     ),
   );
   await expect(panel(page)).toHaveCount(0);

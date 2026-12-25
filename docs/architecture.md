@@ -88,7 +88,7 @@ The data and the page can disagree about a sign. A few companies give a cost wit
 
 **On the device,** each company has one folder with the published files, unchanged and under the same names. The file `installed.json` lists them and is written last, so a company is there completely or not at all. The app reads a page directly from the `tar` and never unpacks it.
 
-The app calculates a company once, when it arrives, and keeps the result in the index. The index remembers which files, which rules and which version of the app gave its rows. When one of them changes, the app calculates that company again. Before it does, it checks the hash of the files with the numbers. It checks all files when a page cannot be read. A file that changed on the device is removed, and the company offers its download again. A damaged index is deleted and made again, and if the disk refuses it, the index stays in memory until the app closes. `INDEX_VERSION` in `fg-data` must grow with every change of the tables or of the calculation, and a test asks for it.
+The app calculates a company once, when it arrives, and keeps the result in the index. The index remembers which files, which rules and which version of the app gave its rows. When one of them changes, the app calculates that company again. Before it does, it checks the hash of the files with the numbers. It checks all files when a page cannot be read. A file that changed on the device is removed, and the company offers its download again. A damaged index is deleted and made again, and if the disk refuses it, the index stays in memory until the app closes. Each company has a revision, which is a hash of its files and of the rules. When it changes, an open screen asks for its numbers again. `INDEX_VERSION` in `fg-data` must grow with every change of the tables or of the calculation, and a test asks for it.
 
 A table shows light cells: the value, the unit and whether filings gave another number. When the user checks a number, the app asks the index for that one figure. It has its source, or its formula with all inputs, down to the numbers of the filings. It also has the other values that filings gave for the same number, and notes that the user needs to judge it. In TypeScript, the component for numbers accepts only a figure, or a light cell with the key that leads to its figure.
 
@@ -179,7 +179,7 @@ The sections of a filing come from its own table of contents (`crates/fg-data/sr
 - A file has the values without rounding. Excel shows them with a number format. A CSV file has UTF-8 text, a point for decimals and ISO dates.
 - An Excel file has a sheet "Sources". It has one row for each number of the tables, with its form, filing date, tag, period, exact value and link to the SEC. A calculated number has its formula, and its inputs have their own rows. A CSV file only names SEC EDGAR in its last column, so use Excel to follow each number.
 - The file with all statements has three sheets for years and three for quarters. It does not repeat them for the last 12 months.
-- Text never becomes a formula. In Excel it is stored as text. In CSV an apostrophe stands before a text that starts with `=`, `+`, `-` or `@`.
+- Text never becomes a formula. In Excel it is stored as text. In CSV an apostrophe stands before a text that starts with `=`, `+`, `-` or `@`, and before such a part after a `;`, because in many countries that sign divides the cells.
 - The app writes only to the place that the user chooses in the dialog of the system.
 
 ## Licenses and hosts in the app

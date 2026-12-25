@@ -105,13 +105,13 @@
    * so nothing is read again and an open source stays open.
    */
   const asked = $derived(chosen.map(({ id }) => id).join(SEPARATOR));
-  /** New files do not change the companies, but their numbers. */
-  const used = $derived(chosen.map((status) => String(status.used)).join(SEPARATOR));
+  /** New files and new rules do not change the companies, but their numbers. */
+  const revisions = $derived(chosen.map(({ revision }) => revision).join(SEPARATOR));
 
   const latest = new Latest(
     () => ({
       asked,
-      used,
+      revisions,
       table: comparison.table,
       periods: comparison.shownPeriods,
     }),

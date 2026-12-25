@@ -44,8 +44,8 @@
     choices: Choices;
     exporter: Exporter;
     company: string;
-    /** Bytes of the company on this device. New files change it. */
-    used: number;
+    /** The version of the data of the company. Another one needs new answers. */
+    revision: string;
     name: TableName;
     periods: PeriodsName;
     /** The price that counts now. A new one changes the ratios with a price. */
@@ -54,7 +54,8 @@
     onretry: () => void;
   }
 
-  const { backend, panel, choices, exporter, company, used, name, periods, worth, onretry }: Props = $props();
+  const { backend, panel, choices, exporter, company, revision, name, periods, worth, onretry }: Props =
+    $props();
 
   /** A table with the choices that it answers, because the choices can be ahead of it. */
   interface Answer {
@@ -68,7 +69,7 @@
   let table = $state<ReturnType<typeof DataTable>>();
   const latest = new Latest(
     // New files do not change the question, but its answer.
-    () => ({ company, name, periods, used, worth }),
+    () => ({ company, name, periods, revision, worth }),
     async (asked): Promise<Answer> => {
       const id = `${asked.name} ${asked.periods}`;
       if (asked.name === "valuation") {

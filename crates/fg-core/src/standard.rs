@@ -282,6 +282,7 @@ impl<'s, 'a> View<'s, 'a> {
         let mut columns = Vec::new();
         // Cells before formulas, because the last 12 months are the sum of them.
         let mut quarters: BTreeMap<(i16, u8), (Period, Vec<Cell>)> = BTreeMap::new();
+        let mut wholes: BTreeMap<(i16, u8), Vec<Cell>> = BTreeMap::new();
         for year in years {
             let mut shown: Vec<Vec<Figure>> = Vec::new();
             for quarter in 1..=4 {
@@ -297,7 +298,8 @@ impl<'s, 'a> View<'s, 'a> {
                 };
                 if let Some((period, cells)) = self.cells(slot) {
                     let published = self.published(slot, period);
-                    let figures = self.finish(period, &cells);
+                    let before = quarters.get(&(year - 1, quarter)).map(|(_, cells)| cells);
+                    let figures = self.finish(period, &self.against(&cells, before));
                     shown.push(figures.clone());
                     add(published, Span::Quarter(quarter), period, figures);
                     quarters.insert((year, quarter), (period, cells));
@@ -310,7 +312,9 @@ impl<'s, 'a> View<'s, 'a> {
                 };
                 if let Some((period, cells)) = whole {
                     let published = self.published(slot, period);
-                    let mut figures = self.finish(period, &cells);
+                    let before = wholes.get(&(year - 1, quarter));
+                    let mut figures = self.finish(period, &self.against(&cells, before));
+                    wholes.insert((year, quarter), cells);
                     if quarter == 4 {
                         if shown.len() == 4 {
                             figures = self.compare(figures, &shown);
@@ -325,6 +329,39 @@ impl<'s, 'a> View<'s, 'a> {
             }
         }
         Standardized { columns }
+    }
+
+    /// Marks each number that does not have the basis of the same number a year before.
+    fn against(&self, cells: &[Cell], before: Option<&Vec<Cell>>) -> Vec<Cell> {
+        let mark = |(measure, cell): (usize, &Cell)| {
+            let mut cell = cell.clone();
+            let older = before.and_then(|before| before.get(measure));
+            let filings = older.and_then(|older| Some((cell.filing?, older.filing?)));
+            if let (Some(older), Some((newer, oldest))) = (older, filings) {
+                let slots: Vec<Slot> = cell.slots.iter().chain(&older.slots).copied().collect();
+                if self.bases[measure].along(newer, oldest, &slots) == Path::Changed {
+                    let filings = [newer, oldest].map(|filing| self.name(filing));
+                    let by = self.restated_by(measure, &cell, oldest);
+                    cell.figure = cell
+                        .figure
+                        .with_note(Note::YearBeforeDiffers { filings, by });
+                }
+            }
+            cell
+        };
+        cells.iter().enumerate().map(mark).collect()
+    }
+
+    /// Returns how far a number is from the one that an older filing gives for the same period.
+    fn restated_by(&self, measure: usize, cell: &Cell, older: usize) -> Option<Decimal> {
+        let &[slot] = cell.slots.as_slice() else {
+            return None;
+        };
+        let [new, old] = [cell.filing?, older].map(|filing| {
+            let reading = self.reading(measure, slot, filing)?;
+            Some(reading.value * self.factor(measure, filing))
+        });
+        Some((new? - old?).abs())
     }
 
     /// Marks each number of a year that its four quarters do not add up to.
@@ -717,10 +754,14 @@ impl<'s, 'a> View<'s, 'a> {
 
     /// Says that nothing proves that the numbers of two filings have the same basis.
     fn unproven(&self, newer: usize, older: usize) -> Note {
-        let name = |filing: usize| self.source.reports[filing].key.accession.clone();
         Note::Unproven {
-            filings: [name(newer), name(older)],
+            filings: [newer, older].map(|filing| self.name(filing)),
         }
+    }
+
+    /// Returns the accession number of a filing.
+    fn name(&self, filing: usize) -> String {
+        self.source.reports[filing].key.accession.clone()
     }
 
     /// Returns the number that brings a value of a filing to the shares of the day.
@@ -957,7 +998,7 @@ impl<'s, 'a> View<'s, 'a> {
                 continue;
             };
             if matches!(reason, Missing::NotReported | Missing::Incomplete) {
-                let result = self.combine(formula, &figures, period, id);
+                let result = with_basis_of_inputs(self.combine(formula, &figures, period, id));
                 if reason == Missing::NotReported || result.number().is_some() {
                     figures[index] = result;
                 }
@@ -1055,6 +1096,24 @@ fn rest(whole: Period, part: Period) -> Option<Period> {
         start: Some(part.end.checked_add(1.day()).ok()?),
     };
     (whole.start == part.start && has_length(period, 1)).then_some(period)
+}
+
+/// Repeats the note about the year before if inputs of a calculation have it.
+fn with_basis_of_inputs(figure: Figure) -> Figure {
+    let Figure::Calculated { inputs, .. } = &figure else {
+        return figure;
+    };
+    let mut found = None;
+    for note in inputs.iter().flat_map(Figure::notes) {
+        if let Note::YearBeforeDiffers { filings, by } = note {
+            let (_, all) = found.get_or_insert((filings.clone(), Some(Decimal::ZERO)));
+            *all = all.zip(*by).map(|(all, by)| all + by);
+        }
+    }
+    match found {
+        Some((filings, by)) => figure.with_note(Note::YearBeforeDiffers { filings, by }),
+        None => figure,
+    }
 }
 
 #[cfg(test)]

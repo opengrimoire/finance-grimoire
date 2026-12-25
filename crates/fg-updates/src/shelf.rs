@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use fg_data::batch::{Batch, DataFile, SCHEMA_VERSION, is_file_of};
 use fg_data::company::{Company, CompanyError};
+use fg_data::hash::sha256;
 
 use crate::updates::Problem;
 
@@ -40,6 +41,8 @@ pub struct Stock {
     pub wanted: bool,
     /// Bytes of the installed files.
     pub used: u64,
+    /// Changes with the installed files.
+    pub revision: String,
     /// Files of the list that do not belong to the open company.
     pub pending: Vec<Pending>,
 }
@@ -115,6 +118,13 @@ impl<'a> Shelf<'a> {
                 .flat_map(|batch| &batch.files)
                 .filter_map(|file| self.length(&file.name))
                 .sum(),
+            revision: sha256(
+                own.iter()
+                    .flat_map(|batch| &batch.files)
+                    .map(|file| file.sha256.as_str())
+                    .collect::<String>()
+                    .as_bytes(),
+            ),
             current: ready && own == batches,
             wanted: self.folder.join(WANTED).exists(),
             pending,
