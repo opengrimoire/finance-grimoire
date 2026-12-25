@@ -3,10 +3,9 @@
 mod common;
 
 use std::fs;
-use std::time::Duration;
 
 use common::server::Answer;
-use common::{COMPANY, Scene, in_a_month, later, web};
+use common::{COMPANY, Expiry, Scene, in_a_month, web};
 use fg_publish::signing::keys::SecretKey;
 use fg_updates::layout::CATALOG;
 use fg_updates::list::{ListError, ListStore};
@@ -68,9 +67,10 @@ async fn an_older_list_is_refused() {
 async fn an_expired_list_is_refused_and_the_kept_one_works() {
     let scene = Scene::new("list-expired").await;
     let store = scene.store();
-    scene.sign(&later(Duration::from_secs(3))).await;
+    let expiry = Expiry::soon();
+    scene.sign(&expiry.text()).await;
     let list = store.refresh(&web()).await.expect("still valid");
-    tokio::time::sleep(Duration::from_secs(4)).await;
+    expiry.pass().await;
     assert!(list.expires < Timestamp::now());
     let error = store.refresh(&web()).await.expect_err("an expired list");
     assert!(matches!(error, ListError::Expired), "{error}");

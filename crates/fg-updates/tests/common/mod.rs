@@ -38,8 +38,24 @@ pub struct Scene {
     pub server: Server,
 }
 
-pub fn later(duration: Duration) -> String {
-    (Timestamp::now() + duration).to_string()
+/// The moment when a list expires during a test. A busy machine still signs and reads the list before it.
+pub struct Expiry(Timestamp);
+
+impl Expiry {
+    pub fn soon() -> Self {
+        Self(Timestamp::now() + Duration::from_secs(15))
+    }
+
+    pub fn text(&self) -> String {
+        self.0.to_string()
+    }
+
+    /// Waits until the list has expired.
+    pub async fn pass(&self) {
+        while Timestamp::now() <= self.0 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
 }
 
 pub fn in_a_month() -> String {

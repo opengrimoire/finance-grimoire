@@ -6,7 +6,7 @@ use std::fs;
 use std::time::Duration;
 
 use common::server::Answer;
-use common::{Scene, later};
+use common::{Expiry, Scene};
 use fg_data::rules::Rules;
 use fg_publish::signing::keys::SecretKey;
 use fg_updates::updates::{Problem, Updates};
@@ -34,7 +34,8 @@ async fn the_state_follows_the_list() {
 
     fs::write(scene.rules().join("splits.toml"), "version = 1\n").expect("other rules");
     scene.pack(common::COMPANY);
-    scene.sign(&later(Duration::from_secs(3))).await;
+    let expiry = Expiry::soon();
+    scene.sign(&expiry.text()).await;
     let state = updates.refresh().await;
     let list = state.list.expect("a list");
     assert_eq!(
@@ -49,7 +50,7 @@ async fn the_state_follows_the_list() {
     assert_eq!(state.list.expect("the same list").version, 2);
 
     scene.server.repair();
-    tokio::time::sleep(Duration::from_secs(4)).await;
+    expiry.pass().await;
     let state = updates.refresh().await;
     assert_eq!(state.problem, Some(Problem::Expired));
     assert!(state.list.expect("the same list").expired);

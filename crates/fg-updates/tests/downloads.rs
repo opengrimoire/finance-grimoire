@@ -9,7 +9,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use common::server::Answer;
-use common::{COMPANY, Scene, later};
+use common::{COMPANY, Expiry, Scene};
 use fg_data::batch::{FileKind, file_name};
 use fg_data::company::Company;
 use fg_data::library::Library;
@@ -535,9 +535,10 @@ async fn a_repair_removes_only_what_is_damaged() {
 async fn an_expired_list_brings_nothing_new() {
     let scene = Scene::new("downloads-expired").await;
     scene.pack(COMPANY);
-    scene.sign(&later(Duration::from_secs(2))).await;
+    let expiry = Expiry::soon();
+    scene.sign(&expiry.text()).await;
     let app = App::with_list(&scene).await;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    expiry.pass().await;
     app.downloads.start(COMPANY).await;
     app.until_failed(Problem::Expired).await;
 
