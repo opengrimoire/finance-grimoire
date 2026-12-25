@@ -43,11 +43,14 @@ export const tauriBackend: Backend = {
   figure: (company, { year, span, measure }) =>
     ask("figure", ANSWERS.figure, { company, year, span, measure }),
   figureNow: (company, measure) => ask("figure_now", ANSWERS.figure_now, { company, measure }),
+  figures: (company, keys) => ask("figures", ANSWERS.figures, { company, keys }),
+  figuresNow: (company, measures) => ask("figures_now", ANSWERS.figures_now, { company, measures }),
   worth: (company) => ask("worth", ANSWERS.worth, { company }),
   forecast: (company) => ask("forecast", ANSWERS.forecast, { company }),
   forecastFigure: (company, quarter, day) =>
     ask("forecast_figure", ANSWERS.forecast_figure, { company, quarter, day }),
   revenueOn: (company, quarter, day) => ask("revenue_on", ANSWERS.revenue_on, { company, quarter, day }),
+  outlookFigures: (company) => ask("outlook_figures", ANSWERS.outlook_figures, { company }),
   typePrices: (company, day, values) => ask("type_prices", ANSWERS.worth, { company, day, values }),
   removeTypedPrices: (company) => ask("remove_typed_prices", ANSWERS.worth, { company }),
   filings: (company) => ask("filings", ANSWERS.filings, { company }),
@@ -60,6 +63,9 @@ export const tauriBackend: Backend = {
   saveSetting: (setting) => ask("save_setting", nothing, { setting }),
   showWindow: () => ask("show_window", nothing),
   openAddress: (address) => ask("open_address", nothing, { address }),
+  saveExport: ({ workbook, format, name, title }) =>
+    ask("save_export", ANSWERS.save_export, { workbook, format, name, title }),
+  openExportFolder: () => ask("open_export_folder", nothing),
   // Linux uses `filing://localhost/` and Windows `http://filing.localhost/`.
   pageAddress: async (company, place, language) => {
     const { accession, document, anchor } = place;

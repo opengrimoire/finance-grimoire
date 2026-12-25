@@ -20,6 +20,7 @@ thiserror.workspace = true
 calamine.workspace = true
 serde_json.workspace = true
 zip.workspace = true
+zstd.workspace = true
 
 [lints]
 workspace = true

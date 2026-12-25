@@ -541,6 +541,86 @@ export const en = {
       statement: "The exact place of the number is not known. This is the document that has it.",
     },
   },
+  export: {
+    label: "Export",
+    csv: "This table as CSV",
+    excel: "This table as Excel",
+    statements: "All statements as Excel",
+    next: "Next quarters as CSV",
+    past: "Past forecasts as CSV",
+    forecast: "Forecast as Excel",
+    saved: (file: string): string => `Exported: ${file}`,
+    folder: "Open the folder",
+    problems: {
+      not_saved:
+        "The app could not write the file. Another program may have it open, or the folder may not allow it.",
+      no_folder: "The folder did not open.",
+    },
+    /** Below the title of each table in a file. */
+    from: (day: string): string =>
+      `The numbers come from SEC EDGAR, the public archive of the U.S. Securities and Exchange Commission. Finance Grimoire wrote this file on ${day}.`,
+    list: "The sheet “Sources” says where each number comes from.",
+    typed: "Some numbers use a price that the user typed. That price does not come from the SEC.",
+    forecasts: "Finance Grimoire calculated the forecasts from the numbers of the filings.",
+    /** Names the column that says who gives the numbers of a line. */
+    origin: "Source",
+    origins: {
+      regulator: "SEC EDGAR",
+      typed: "SEC EDGAR, with a price that the user typed",
+      forecast: "Finance Grimoire, from SEC EDGAR",
+    },
+    company: "Company",
+    line: "Line",
+    unit: "Unit",
+    /** The unit of a percent that is written without its sign: 0.25 is 25%. */
+    partOfOne: "part of 1",
+    priceOf: (day: string): string => `price of ${day}`,
+    low: "Low end of the range (80%)",
+    high: "High end of the range (80%)",
+    published: "Reported on",
+    /** Between the first and the last number of a list. */
+    to: "to",
+    /** Names of the sheets. A file for Excel allows 31 characters. */
+    sheets: {
+      income: "Income",
+      balance: "Balance",
+      cash_flow: "Cash flow",
+      ratios: "Ratios",
+      valuation: "Valuation",
+      reported: "As reported",
+      compare: "Compare",
+      next: "Next quarters",
+      past: "Past forecasts",
+      sources: "Sources",
+    },
+    sources: {
+      about:
+        "Each number of the other sheets has a line here, and so has each number that it was calculated from. The numbers in square brackets are lines of this list.",
+      heads: {
+        number: "No.",
+        sheet: "Sheet",
+        cell: "Cell",
+        words: "Words of the company",
+        start: "First day",
+        end: "Last day",
+        value: "Exact value",
+        kind: "Kind",
+        form: "Form",
+        filed: "Filed",
+        tag: "Tag",
+        page: "Page of the SEC",
+        remarks: "Remarks",
+      },
+      kinds: {
+        reported: "In a filing",
+        calculated: "Calculated",
+        price: "Price",
+        forecast: "Forecast",
+        given: "Other",
+        none: "No number",
+      },
+    },
+  },
   settings: {
     theme: "Theme",
     themes: { system: "System", light: "Light", dark: "Dark" },
@@ -582,6 +662,7 @@ export const en = {
     escape: "Close the menu or the source panel",
     tabs: "Choose a part of a company",
     search: "Search a company",
+    export: "Export",
     back: "Back",
     list: "Keyboard shortcuts",
     names: {

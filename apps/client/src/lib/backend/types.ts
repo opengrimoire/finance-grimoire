@@ -8,6 +8,7 @@ import {
   oneOf,
   pair,
   type Schema,
+  SchemaError,
   string,
   text,
   variant,
@@ -189,56 +190,85 @@ export type Figure = Infer<typeof simpleFigure> | Reported | Calculated | Foreca
 /** The inputs have the same type, so the reader is found only when it is needed. */
 const figures: Schema<readonly Figure[]> = (value, path) => array(figure)(value, path);
 
-const nestedFigure: Schema<Reported | Calculated | Forecast | NoResult> = variant("state", {
-  reported: object({
-    state: oneOf("reported"),
-    value: decimal,
-    unit: string,
-    period,
-    decimals: nullable(integer),
-    source,
-    notes: array(note),
-    versions: figures,
-  }),
-  calculated: object({
-    state: oneOf("calculated"),
-    value: decimal,
-    unit: string,
-    period,
-    formula: oneOf(...FORMULAS),
-    measure: nullable(string),
-    inputs: figures,
-    notes: array(note),
-    versions: figures,
-  }),
-  forecast: object({
-    state: oneOf("forecast"),
-    value: decimal,
-    unit: string,
-    period,
-    quarter,
-    day: date,
-    method: oneOf(...METHODS),
-    parameters,
-    range: nullable(range),
-    errors: integer,
-    inputs: figures,
-  }),
-  no_result: object({
-    state: oneOf("no_result"),
-    period,
-    cause,
-    formula: nullable(oneOf(...FORMULAS)),
-    measure: nullable(string),
-    inputs: figures,
-  }),
-});
+type Nested = Reported | Calculated | Forecast | NoResult;
+
+/** Makes the reader of a figure that has other figures. The reader of its lists decides how they are written. */
+const nestedOf = (figures: Schema<readonly Figure[]>): Schema<Nested> =>
+  variant("state", {
+    reported: object({
+      state: oneOf("reported"),
+      value: decimal,
+      unit: string,
+      period,
+      decimals: nullable(integer),
+      source,
+      notes: array(note),
+      versions: figures,
+    }),
+    calculated: object({
+      state: oneOf("calculated"),
+      value: decimal,
+      unit: string,
+      period,
+      formula: oneOf(...FORMULAS),
+      measure: nullable(string),
+      inputs: figures,
+      notes: array(note),
+      versions: figures,
+    }),
+    forecast: object({
+      state: oneOf("forecast"),
+      value: decimal,
+      unit: string,
+      period,
+      quarter,
+      day: date,
+      method: oneOf(...METHODS),
+      parameters,
+      range: nullable(range),
+      errors: integer,
+      inputs: figures,
+    }),
+    no_result: object({
+      state: oneOf("no_result"),
+      period,
+      cause,
+      formula: nullable(oneOf(...FORMULAS)),
+      measure: nullable(string),
+      inputs: figures,
+    }),
+  });
+
+const nestedFigure = nestedOf(figures);
 
 /** States of figures that have other figures. */
 const NESTED: ReadonlySet<unknown> = new Set(["reported", "calculated", "forecast", "no_result"]);
 
 const figure: Schema<Figure> = (value, path) =>
   isNested(value) ? nestedFigure(value, path) : simpleFigure(value, path);
+
+const untouched: Schema<unknown> = (value) => value;
+const severalFigures = object({ figures: array(untouched), wanted: array(integer) });
+
+/**
+ * Reads figures that share their inputs. Each different figure comes once, and names the figures inside it by
+ * their position in the list before it. The same figure is the same object in the answer.
+ */
+const several: Schema<readonly Figure[]> = (value, path) => {
+  const { figures: all, wanted } = severalFigures(value, path);
+  const done: Figure[] = [];
+  const at: Schema<Figure> = (position, where) => {
+    const found = done[integer(position, where)];
+    if (!found) throw new SchemaError(where, "the position of an earlier figure");
+    return found;
+  };
+  const inside = nestedOf(array(at));
+  for (const [index, one] of all.entries()) {
+    const where = `${path}.figures[${String(index)}]`;
+    done.push(isNested(one) ? inside(one, where) : simpleFigure(one, where));
+  }
+  return array(at)(wanted, `${path}.wanted`);
+};
 
 function isNested(value: unknown): boolean {
   return typeof value === "object" && value !== null && "state" in value && NESTED.has(value.state);
@@ -524,12 +554,16 @@ export const ANSWERS = {
   valuation,
   figure: nullable(figure),
   figure_now: nullable(figure),
+  figures: several,
+  figures_now: several,
+  outlook_figures: several,
   worth,
   forecast: outlook,
   forecast_figure: nullable(figure),
   revenue_on: nullable(figure),
   preferences,
   about,
+  save_export: nullable(string),
 };
 
 export type CompanyStatus = Infer<typeof companyStatus>;

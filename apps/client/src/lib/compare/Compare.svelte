@@ -6,6 +6,9 @@
   import { Latest } from "$lib/company/latest.svelte";
   import { inOrder, nameOf } from "$lib/company/search";
   import type { Companies } from "$lib/data/companies.svelte";
+  import { comparedExport } from "$lib/export/compare";
+  import PageHeader from "$lib/export/PageHeader.svelte";
+  import { Exporter, tableOffers } from "$lib/export/exporter.svelte";
   import Button from "$lib/parts/Button.svelte";
   import MultiSelect from "$lib/parts/MultiSelect.svelte";
   import Notice from "$lib/parts/Notice.svelte";
@@ -13,7 +16,14 @@
   import Select from "$lib/parts/Select.svelte";
   import TableShape from "$lib/parts/TableShape.svelte";
   import type { Checked, SourcePanel } from "$lib/source/panel.svelte";
-  import { measureLabel, measuresOf, periodsOf, type TableName } from "$lib/statements/standard";
+  import {
+    measureLabel,
+    measuresOf,
+    periodsNote,
+    periodsOf,
+    tableLabel,
+    type TableName,
+  } from "$lib/statements/standard";
   import DataTable from "$lib/table/DataTable.svelte";
   import type { Cell } from "$lib/table/table";
   import { words } from "$lib/texts/index.svelte";
@@ -35,7 +45,11 @@
   /** Number of companies to start with. */
   const FIRST_COMPANIES = 3;
 
+  // The backend never changes while the app is open.
+  // svelte-ignore state_referenced_locally
+  const exporter = new Exporter(backend, () => "");
   let content = $state<HTMLElement>();
+  let exports = $state<ReturnType<typeof PageHeader>>();
   let table = $state<ReturnType<typeof DataTable>>();
 
   const t = $derived(words.t.compare);
@@ -146,20 +160,33 @@
     latest.retry();
   }
 
-  const labelOfTable = (name: TableName): string =>
-    name === "ratios" || name === "valuation" ? words.t.company.tabs[name] : words.t.statements[name];
-
   /** Says what all numbers have in common. */
   function noteOf({ table: name, periods }: Answer): string {
-    const period =
-      name === "valuation"
-        ? words.t.company.pricedPeriods
-        : name === "ratios" && periods === "quarters"
-          ? words.t.company.ratioPeriods
-          : undefined;
+    const period = periodsNote(name, periods, words.t);
     const base =
       comparable?.base === undefined ? undefined : t.base(comparable.base.over ?? "", comparable.base.name);
     return [base, period].filter(Boolean).join(". ");
+  }
+
+  $effect(() => {
+    if (!answer || !comparable || measure === undefined || comparable.columns.length === 0) return undefined;
+    const name = measureLabel(measure, words.t);
+    const line = comparable.base === undefined ? name : t.indexOf(name);
+    const title = [words.t.areas.compare, line, words.t.company.periods[answer.periods]].join(", ");
+    const note = noteOf(answer);
+    const source = {
+      comparable,
+      line,
+      title,
+      remarks: [...(note === "" ? [] : [`${note}.`]), ...remarks],
+      hasPrices: answer.table === "valuation",
+    };
+    return exporter.offer(tableOffers(title, () => comparedExport(backend, source, words)));
+  });
+
+  /** Opens the list of files to export. */
+  export function openExport(): void {
+    exports?.open();
   }
 
   /** Reads a number with its source. An index is made here, from two numbers of the core. */
@@ -196,7 +223,9 @@
 
 <div class="h-full overflow-y-auto">
   <div class="flex h-full flex-col gap-4 px-6 pt-4">
-    <h1 class="text-name font-semibold">{words.t.areas.compare}</h1>
+    <PageHeader bind:this={exports} {exporter}>
+      <h1 class="text-name font-semibold">{words.t.areas.compare}</h1>
+    </PageHeader>
     <div bind:this={content} tabindex="-1" class="flex shrink-0 grow flex-col gap-4 outline-none">
       {#if ready?.length === 0}
         <Notice>
@@ -217,7 +246,7 @@
           <Select
             label={t.table}
             labelHidden
-            options={TABLES.map((value) => ({ value, label: labelOfTable(value) }))}
+            options={TABLES.map((value) => ({ value, label: tableLabel(value, words.t) }))}
             value={comparison.table}
             onselect={(value) => {
               change(() => (comparison.table = value));

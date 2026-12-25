@@ -17,6 +17,16 @@ import type { TableContent } from "./reported";
 /** A table with the same lines for every company. */
 export type TableName = StatementName | "ratios" | "valuation";
 
+/** Returns the name of a table. */
+export const tableLabel = (table: TableName, { company, statements }: Texts): string =>
+  table === "ratios" || table === "valuation" ? company.tabs[table] : statements[table];
+
+/** Says which lines of a table do not cover the period of their column. */
+export function periodsNote(table: TableName, periods: PeriodsName, { company }: Texts): string | undefined {
+  if (table === "valuation") return company.pricedPeriods;
+  return table === "ratios" && periods === "quarters" ? company.ratioPeriods : undefined;
+}
+
 interface Line {
   readonly measure: string;
   readonly depth: number;

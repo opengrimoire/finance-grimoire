@@ -28,11 +28,12 @@ test("the chart has five colors and says when they are used", async ({ page }) =
   await openCompany(page);
   for (const name of ["Cost of revenue", "Gross profit", "Operating income"])
     await page.getByRole("rowheader", { name, exact: true }).click();
-  await expect(page.getByRole("status")).toHaveCount(1);
+  const message = page.getByRole("status").filter({ hasText: "The chart has space for 5 lines." });
+  await expect(message).toHaveCount(0);
   await page.getByRole("rowheader", { name: "Interest expense" }).click();
-  await expect(page.getByRole("status")).toContainText("The chart has space for 5 lines.");
+  await expect(message).toBeVisible();
   await page.getByRole("rowheader", { name: "Gross profit" }).click();
-  await expect(page.getByRole("status")).toBeEmpty();
+  await expect(message).toHaveCount(0);
 });
 
 test("a chart without a chosen row says how to choose one", async ({ page }) => {

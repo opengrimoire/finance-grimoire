@@ -11,6 +11,8 @@
   import { preferences } from "$lib/app/preferences.svelte";
   import { slotOf, toggled } from "$lib/chart/band";
   import ChartBand from "$lib/chart/ChartBand.svelte";
+  import { type Exporter, tableOffers } from "$lib/export/exporter.svelte";
+  import { standardExport, standardTitle } from "$lib/export/standard";
   import Button from "$lib/parts/Button.svelte";
   import Notice from "$lib/parts/Notice.svelte";
   import TableShape from "$lib/parts/TableShape.svelte";
@@ -19,7 +21,9 @@
     columnKey,
     measureLabel,
     NOW,
+    periodsNote,
     standardTable,
+    tableLabel,
     type TableName,
     timeline,
   } from "$lib/statements/standard";
@@ -33,6 +37,7 @@
     backend: Backend;
     panel: SourcePanel;
     choices: Choices;
+    exporter: Exporter;
     company: string;
     /** Bytes of the company on this device. New files change it. */
     used: number;
@@ -44,7 +49,7 @@
     onretry: () => void;
   }
 
-  const { backend, panel, choices, company, used, name, periods, worth, onretry }: Props = $props();
+  const { backend, panel, choices, exporter, company, used, name, periods, worth, onretry }: Props = $props();
 
   /** A table with the choices that it answers, because the choices can be ahead of it. */
   interface Answer {
@@ -81,6 +86,18 @@
     answer && standardTable(answer.content, answer.name, choices.years, words.t, words.format, answer.prices),
   );
 
+  // The file has what the page shows, also while the next table is prepared.
+  $effect(() => {
+    if (!answer || !content || content.columns.length === 0) return undefined;
+    const { name: from, periods: shown, content: statement, prices } = answer;
+    const { owner } = exporter;
+    const { years } = choices;
+    const source = { company, owner, table: from, periods: shown, content: statement, prices, years };
+    return exporter.offer(
+      tableOffers(standardTitle(source, words), () => standardExport(backend, source, words)),
+    );
+  });
+
   /** The last row that had no space in the chart, with its table. */
   let refused = $state<{ table: TableName; row: string }>();
   const picked = $derived(answer ? choices.picked[answer.name] : []);
@@ -98,16 +115,6 @@
 
   const headingOf = ({ content: { columns }, prices }: Answer, column: string): Heading | undefined =>
     column === NOW ? prices?.now?.heading : columns.find((heading) => columnKey(heading) === column);
-
-  /** Names a table for a screen reader. */
-  const labelOf = (table: TableName): string =>
-    table === "ratios" || table === "valuation" ? words.t.company.tabs[table] : words.t.statements[table];
-
-  /** Says which lines do not cover the period of their column. */
-  function noteOf({ id, name: table }: Answer): string | undefined {
-    if (table === "valuation") return words.t.company.pricedPeriods;
-    return id === "ratios quarters" ? words.t.company.ratioPeriods : undefined;
-  }
 
   function check(from: Answer, cell: Cell, shown: KeyedNumber, plot?: HTMLElement): Checked | undefined {
     const heading = headingOf(from, cell.column);
@@ -151,7 +158,7 @@
   {#key from.id}
     {#if preferences.hasCharts}
       <ChartBand
-        label={labelOf(from.name)}
+        label={tableLabel(from.name, words.t)}
         columns={timeline(content.columns, (key: string) => headingOf(from, key), words.t)}
         rows={content.rows}
         {picked}
@@ -171,9 +178,9 @@
     <div class="flex min-h-64 grow basis-0 flex-col">
       <DataTable
         bind:this={table}
-        label={labelOf(from.name)}
+        label={tableLabel(from.name, words.t)}
         overLabel={from.prices && words.t.valuation.priceDay}
-        note={noteOf(from)}
+        note={periodsNote(from.name, from.periods, words.t)}
         {...content}
         marked={panel.cellIn(from.id)}
         slotOf={preferences.hasCharts ? (row: string) => slotOf(picked, row) : undefined}

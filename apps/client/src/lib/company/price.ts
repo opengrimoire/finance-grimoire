@@ -42,3 +42,6 @@ export function daysToType(after: string | null, today: string, most: number): s
   }
   return days;
 }
+
+/** Returns the day of today, as the device has it, as an ISO date. */
+export const today = (): string => dayOf(new Date());

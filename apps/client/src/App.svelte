@@ -56,6 +56,7 @@
   let main = $state<HTMLElement>();
   let companiesPage = $state<ReturnType<typeof CompaniesPage>>();
   let companyPage = $state<ReturnType<typeof CompanyPage>>();
+  let comparePage = $state<ReturnType<typeof Compare>>();
   let menuButton = $state<HTMLElement>();
   let isMenuOpen = $state(false);
   let areKeysOpen = $state(false);
@@ -124,6 +125,9 @@
   const isSearch = ({ key, ctrlKey, altKey, shiftKey, target }: KeyboardEvent): boolean =>
     !altKey && (ctrlKey ? !shiftKey && key.toLowerCase() === "k" : key === "/" && !isWriting(target));
 
+  const isExport = ({ key, ctrlKey, altKey, shiftKey }: KeyboardEvent): boolean =>
+    ctrlKey && !altKey && !shiftKey && key.toLowerCase() === "e";
+
   function onkeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || isDialogOpen()) return;
     if (event.key === "ArrowLeft" && event.altKey && !event.ctrlKey && !event.shiftKey) {
@@ -135,6 +139,9 @@
     } else if (companyPage && !isCovered && tabOf(event) !== undefined) {
       event.preventDefault();
       companyPage.chooseTab(tabOf(event) ?? 0);
+    } else if (isExport(event) && !isCovered && (companyPage ?? comparePage)) {
+      event.preventDefault();
+      (companyPage ?? comparePage)?.openExport();
     } else if (event.key === "?" && !event.ctrlKey && !event.altKey && !isWriting(event.target)) {
       event.preventDefault();
       areKeysOpen = true;
@@ -206,6 +213,7 @@
           {/key}
         {:else if route.view.area === "compare"}
           <Compare
+            bind:this={comparePage}
             {backend}
             {companies}
             {panel}

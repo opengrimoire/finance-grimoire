@@ -1,6 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Backend, CompanyStatus, Place } from "$lib/backend";
+  import PageHeader from "$lib/export/PageHeader.svelte";
+  import { Exporter, type Offer } from "$lib/export/exporter.svelte";
+  import { allStatements } from "$lib/export/standard";
   import Tabs from "$lib/parts/Tabs.svelte";
   import type { Companies } from "$lib/data/companies.svelte";
   import type { SourcePanel } from "$lib/source/panel.svelte";
@@ -30,9 +33,14 @@
 
   const CONTENT = "company-content";
 
+  // The backend never changes while the app is open.
+  // svelte-ignore state_referenced_locally
+  const exporter = new Exporter(backend, () => (status ? nameOf(status) : ""));
+
   let content = $state<HTMLElement>();
   let tabs = $state<ReturnType<typeof Tabs>>();
   let filings = $state<ReturnType<typeof Filings>>();
+  let exports = $state<ReturnType<typeof PageHeader>>();
   /** What the user reads of a filing. It stays while another tab is open. */
   let read = $state.raw<Place>();
 
@@ -40,6 +48,20 @@
   const profile = $derived(status?.profile);
   /** The files can go away while the page is open, for example when one of them is damaged. */
   const isMissing = $derived(status?.ready === false);
+
+  /** Every tab offers the statements, because they are most of what the app knows about a company. */
+  const always = $derived.by((): Offer[] => {
+    if (status?.ready !== true) return [];
+    const { owner } = exporter;
+    return [
+      {
+        label: words.t.export.statements,
+        format: "excel",
+        title: [owner, t.tabs.statements].join(", "),
+        tables: () => allStatements(backend, company, owner, words),
+      },
+    ];
+  });
 
   $effect(() => {
     if (!isMissing) return;
@@ -53,6 +75,11 @@
     tabs?.choose(position);
   }
 
+  /** Opens the list of files to export. */
+  export function openExport(): void {
+    exports?.open();
+  }
+
   /** Goes one step back inside the page. Returns whether there was one. */
   export function back(): boolean {
     if (!filings || !read) return false;
@@ -64,7 +91,7 @@
 <!-- The table and the filing scroll in their own area. With large text in a small window, the page scrolls too. -->
 <div class="h-full overflow-y-auto">
   <div class="flex h-full flex-col gap-4 px-6 pt-4">
-    <header>
+    <PageHeader bind:this={exports} {exporter} {always}>
       <div class="flex flex-wrap items-baseline gap-x-3">
         <h1 class="text-name font-semibold">{status ? nameOf(status) : ""}</h1>
         {#if profile}<p class="text-text-2">{profile.tickers.join(", ")}</p>{/if}
@@ -74,7 +101,7 @@
           {t.yearEnds(profile.exchange, words.format.month(profile.fiscal_year_end_month))}
         </p>
       {/if}
-    </header>
+    </PageHeader>
     <Tabs
       bind:this={tabs}
       label={t.parts}
@@ -102,13 +129,13 @@
       {:else if choices.tab === "filings"}
         <Filings bind:this={filings} bind:place={read} {backend} {company} {zoom} used={status?.used ?? 0} />
       {:else if choices.tab === "ratios"}
-        <Ratios {backend} {panel} {choices} {company} used={status?.used ?? 0} />
+        <Ratios {backend} {panel} {choices} {exporter} {company} used={status?.used ?? 0} />
       {:else if choices.tab === "valuation"}
-        <Valuation {backend} {panel} {choices} {company} used={status?.used ?? 0} />
+        <Valuation {backend} {panel} {choices} {exporter} {company} used={status?.used ?? 0} />
       {:else if choices.tab === "forecast"}
-        <Forecast {backend} {panel} {company} used={status?.used ?? 0} />
+        <Forecast {backend} {panel} {exporter} {company} used={status?.used ?? 0} />
       {:else}
-        <Statements {backend} {panel} {choices} {company} used={status?.used ?? 0} />
+        <Statements {backend} {panel} {choices} {exporter} {company} used={status?.used ?? 0} />
       {/if}
     </div>
   </div>

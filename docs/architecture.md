@@ -18,6 +18,7 @@ Labels such as **Decided** and **Proposed** are explained in [AGENTS.md](../AGEN
 | `crates/fg-core` | Rust | Types, periods, standardized measures, formulas, ratios and forecast. No input or output. |
 | `crates/fg-data` | Rust | Files of a company, Parquet, filing text, local index and queries |
 | `crates/fg-updates` | Rust | Signed list, downloads and verification |
+| `crates/fg-export` | Rust | Writes the tables of a workbook as CSV and Excel files |
 | `crates/fg-publish` | Rust | Maintainer tool: clean pages, packing, cross-check and signing. It never ships. |
 | `apps/client` | Svelte and Rust | Interface and a thin Tauri command layer |
 
@@ -169,6 +170,17 @@ A filing can have 9 MB, and an engine needs seconds to lay it out. The window do
 - The two documents that were read last stay in memory.
 
 The sections of a filing come from its own table of contents (`crates/fg-data/src/sections.rs`), in the words of the company. The app does not guess sections from titles. About one filing in 15 has no table of contents with links, so it opens without a list of sections.
+
+## Export
+
+**Decided:** a table goes to CSV or Excel, and all statements of a company go to one Excel file.
+
+- The core gives the numbers, the interface arranges the sheets and their words, and `crates/fg-export` writes the bytes. The interface passes each number on as the exact text of the core.
+- A file has the values without rounding. Excel shows them with a number format. A CSV file has UTF-8 text, a point for decimals and ISO dates.
+- An Excel file has a sheet "Sources". It has one row for each number of the tables, with its form, filing date, tag, period, exact value and link to the SEC. A calculated number has its formula, and its inputs have their own rows. A CSV file only names SEC EDGAR in its last column, so use Excel to follow each number.
+- The file with all statements has three sheets for years and three for quarters. It does not repeat them for the last 12 months.
+- Text never becomes a formula. In Excel it is stored as text. In CSV an apostrophe stands before a text that starts with `=`, `+`, `-` or `@`.
+- The app writes only to the place that the user chooses in the dialog of the system.
 
 ## Licenses and hosts in the app
 

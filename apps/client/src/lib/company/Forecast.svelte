@@ -2,6 +2,8 @@
   import type { Backend, Figure, Quarter, Showable } from "$lib/backend";
   import Chart from "$lib/chart/Chart.svelte";
   import type { ChartCell } from "$lib/chart/chart";
+  import type { Exporter } from "$lib/export/exporter.svelte";
+  import { type ForecastTables, forecastExport } from "$lib/export/forecast";
   import CheckButton from "$lib/figure/CheckButton.svelte";
   import { sizeOf } from "$lib/format/format";
   import Button from "$lib/parts/Button.svelte";
@@ -19,12 +21,13 @@
   interface Props {
     backend: Backend;
     panel: SourcePanel;
+    exporter: Exporter;
     company: string;
     /** Bytes of the company on this device. New files change it. */
     used: number;
   }
 
-  const { backend, panel, company, used }: Props = $props();
+  const { backend, panel, exporter, company, used }: Props = $props();
 
   /** Name of all numbers of this page for the source panel. */
   const TABLE = "forecast";
@@ -49,6 +52,37 @@
   );
   const answer = $derived(latest.answer);
   const ready = $derived(answer?.state === "ready" ? answer : undefined);
+  $effect(() => {
+    if (!ready) return undefined;
+    const outlook = ready;
+    const { owner } = exporter;
+    const read = (): Promise<ForecastTables> => forecastExport(backend, company, owner, outlook, words);
+    const titleOf = (part: string): string => [owner, t.name, part].join(", ");
+    const { export: names } = words.t;
+    return exporter.offer([
+      {
+        label: names.next,
+        format: "csv",
+        title: titleOf(t.next),
+        tables: async () => [(await read()).next],
+      },
+      {
+        label: names.past,
+        format: "csv",
+        title: titleOf(t.past),
+        tables: async () => [(await read()).past],
+      },
+      {
+        label: names.forecast,
+        format: "excel",
+        title: [owner, t.name].join(", "),
+        tables: async () => {
+          const { next, past } = await read();
+          return [next, past];
+        },
+      },
+    ]);
+  });
   const revenue = $derived(measureLabel(FORECAST_MEASURE, words.t));
   const chart = $derived(
     ready &&

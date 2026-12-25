@@ -1,6 +1,7 @@
 <script lang="ts">
   import { type Backend, type Filing, STATEMENTS } from "$lib/backend";
   import { formName } from "$lib/filing/names";
+  import type { Exporter } from "$lib/export/exporter.svelte";
   import Segmented from "$lib/parts/Segmented.svelte";
   import Select from "$lib/parts/Select.svelte";
   import type { SourcePanel } from "$lib/source/panel.svelte";
@@ -15,12 +16,13 @@
     backend: Backend;
     panel: SourcePanel;
     choices: Choices;
+    exporter: Exporter;
     company: string;
     /** Bytes of the company on this device. */
     used: number;
   }
 
-  const { backend, panel, choices, company, used }: Props = $props();
+  const { backend, panel, choices, exporter, company, used }: Props = $props();
 
   let content = $state<HTMLElement>();
   /** The list stays on the page while another statement is prepared, so the keyboard stays on it. */
@@ -87,6 +89,7 @@
       {backend}
       {panel}
       {choices}
+      {exporter}
       {company}
       {used}
       name={choices.statement}
@@ -97,6 +100,7 @@
     <ReportedTable
       {backend}
       {panel}
+      {exporter}
       {company}
       {used}
       statement={choices.statement}

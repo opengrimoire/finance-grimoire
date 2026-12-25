@@ -1,7 +1,15 @@
 import { type Backend, pageAddress } from "./backend";
 import { CoreError } from "./errors";
 import type { Schema } from "./schema";
-import { type About, ANSWERS, type CompanyStatus, type Preferences, type Quarter, type Span } from "./types";
+import {
+  type About,
+  ANSWERS,
+  type CompanyStatus,
+  type Figure,
+  type Preferences,
+  type Quarter,
+  type Span,
+} from "./types";
 
 /** Where the choices of a test stay when the page loads again. */
 const CHOICES = "choices";
@@ -13,6 +21,10 @@ const LIST = "list";
 const COMPANIES = "companies";
 /** Where the companies stay that a test opened. */
 const RECENT = "recent";
+/** Where a test says what happens in the dialog that saves a file, `closed` or `failed`. Else the file is saved. */
+const SAVING = "saving";
+/** The event on the window that has a saved file. */
+const SAVED = "saved";
 /** Where the companies stay that have typed prices. */
 const TYPED = "typed";
 /** These must match the routes in `vite.fixtures.ts`. */
@@ -112,6 +124,16 @@ const nameOf = (span: Span): string =>
 /** The recorded forecasts use these names. */
 const nameOfQuarter = ({ year, quarter }: Quarter): string => `${String(year)}-${String(quarter)}`;
 
+/** Every question comes from a table, so one without a number is a mistake. */
+const all = <T>(asked: readonly T[], ask: (one: T) => Promise<Figure | null>): Promise<Figure[]> =>
+  Promise.all(
+    asked.map(async (one) => {
+      const figure = await ask(one);
+      if (figure === null) throw new CoreError("unreadable", `no answer for ${JSON.stringify(one)}`);
+      return figure;
+    }),
+  );
+
 /** Answers that the core gave before. They serve tests and screenshots, and are never in a release. */
 export const fixtureBackend: Backend = {
   refreshList: () => {
@@ -152,6 +174,8 @@ export const fixtureBackend: Backend = {
   },
   figureNow: async (company, measure) =>
     ANSWERS.figure_now((await findPriced(company, "valuation", "now", measure)) ?? null, measure),
+  figures: (company, keys) => all(keys, (key) => fixtureBackend.figure(company, key)),
+  figuresNow: (company, measures) => all(measures, (measure) => fixtureBackend.figureNow(company, measure)),
   worth: async (company) => ANSWERS.worth(await findPriced(company, "worth"), "worth"),
   forecast: async (company) => ANSWERS.forecast(await findIn(FORECASTS, company, "outlook"), "forecast"),
   forecastFigure: async (company, quarter, day) => {
@@ -161,6 +185,22 @@ export const fixtureBackend: Backend = {
   revenueOn: async (company, quarter, day) => {
     const found = await findIn(FORECASTS, company, "revenue", day, nameOfQuarter(quarter));
     return ANSWERS.revenue_on(found ?? null, REVENUE);
+  },
+  outlookFigures: async (company) => {
+    const outlook = await fixtureBackend.forecast(company);
+    if (outlook.state !== "ready") throw new CoreError("unreadable", "no forecast");
+    const { day, ahead, tests } = outlook;
+    const next = await all(ahead, ({ quarter }) => fixtureBackend.forecastFigure(company, quarter, day));
+    const past = await Promise.all(
+      tests.map((test) =>
+        all([test.day, test.published], (known) =>
+          known === test.day
+            ? fixtureBackend.forecastFigure(company, test.quarter, known)
+            : fixtureBackend.revenueOn(company, test.quarter, known),
+        ),
+      ),
+    );
+    return [...next, ...past.flat()];
   },
   typePrices: async (company, day, values) => {
     // There is an answer only for the prices of the test.
@@ -206,6 +246,17 @@ export const fixtureBackend: Backend = {
   showWindow: () => Promise.resolve(),
   openAddress: (address) => {
     localStorage.setItem(OPENED, address);
+    return Promise.resolve();
+  },
+  saveExport: (file) => {
+    const saving = localStorage.getItem(SAVING);
+    if (saving === "closed") return Promise.resolve(null);
+    if (saving === "failed") return Promise.reject(new CoreError("not_saved", file.name));
+    dispatchEvent(new CustomEvent(SAVED, { detail: file }));
+    return Promise.resolve(`${file.name}.${file.format === "csv" ? "csv" : "xlsx"}`);
+  },
+  openExportFolder: () => {
+    localStorage.setItem(OPENED, "folder");
     return Promise.resolve();
   },
 };

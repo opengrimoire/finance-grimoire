@@ -1,3 +1,4 @@
+import type { FileFormat, Workbook } from "$lib/export/workbook";
 import type {
   About,
   CompanyStatus,
@@ -49,6 +50,10 @@ export interface Backend {
   figure(company: string, key: FigureKey): Promise<Figure | null>;
   /** Returns a ratio with the price that counts now, with everything that it was calculated from. */
   figureNow(company: string, measure: string): Promise<Figure | null>;
+  /** Returns many numbers of a company in the order of their keys. Each one has all its inputs. */
+  figures(company: string, keys: readonly FigureKey[]): Promise<readonly Figure[]>;
+  /** Returns many ratios with the price that counts now, in the order of their names. */
+  figuresNow(company: string, measures: readonly string[]): Promise<readonly Figure[]>;
   /** Returns what a company is worth now, with the newest prices of the SEC or the ones that the user typed. */
   worth(company: string): Promise<Worth>;
   /** Returns the forecast of the revenue. The first time takes a second or two. */
@@ -57,6 +62,11 @@ export interface Backend {
   forecastFigure(company: string, quarter: Quarter, day: string): Promise<Figure | null>;
   /** Returns the revenue of a quarter as it was known on a day. */
   revenueOn(company: string, quarter: Quarter, day: string): Promise<Figure | null>;
+  /**
+   * Returns every number of the forecast: first the next quarters, then the forecast and the real number of each
+   * past forecast.
+   */
+  outlookFigures(company: string): Promise<readonly Figure[]>;
   /** Stores the prices of a day that the user typed, one for each symbol. They stay on this device. */
   typePrices(company: string, day: string, values: Readonly<Record<string, string>>): Promise<Worth>;
   /** Forgets the prices that the user typed for a company. */
@@ -87,6 +97,20 @@ export interface Backend {
   showWindow(): Promise<void>;
   /** Opens a page of the regulator in the browser of the system. */
   openAddress(address: string): Promise<void>;
+  /** Asks the user for a place and writes a file. Returns its name, or nothing if the user closed the dialog. */
+  saveExport(file: ExportFile): Promise<string | null>;
+  /** Shows the last saved file in its folder. */
+  openExportFolder(): Promise<void>;
+}
+
+/** A file to write. */
+export interface ExportFile {
+  readonly workbook: Workbook;
+  readonly format: FileFormat;
+  /** A name to start with, without the ending. The core makes it valid. */
+  readonly name: string;
+  /** Title of the dialog. */
+  readonly title: string;
 }
 
 /** The part of a page that the frame shows. */

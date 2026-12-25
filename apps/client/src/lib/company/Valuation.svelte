@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { type Backend, CoreError, type Figure, type Worth } from "$lib/backend";
   import CheckButton from "$lib/figure/CheckButton.svelte";
+  import type { Exporter } from "$lib/export/exporter.svelte";
   import Button from "$lib/parts/Button.svelte";
   import Notice from "$lib/parts/Notice.svelte";
   import Select from "$lib/parts/Select.svelte";
@@ -21,12 +22,13 @@
     backend: Backend;
     panel: SourcePanel;
     choices: Choices;
+    exporter: Exporter;
     company: string;
     /** Bytes of the company on this device. New files change it. */
     used: number;
   }
 
-  const { backend, panel, choices, company, used }: Props = $props();
+  const { backend, panel, choices, exporter, company, used }: Props = $props();
 
   /** Name of the line of prices for the source panel. */
   const TABLE = "worth";
@@ -283,6 +285,7 @@
         {backend}
         {panel}
         {choices}
+        {exporter}
         {company}
         {used}
         worth={answer}

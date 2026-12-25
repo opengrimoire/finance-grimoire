@@ -21,6 +21,7 @@
     { action: t.copy, keys: [t.names.control, "C"] },
     { action: t.escape, keys: [t.names.escape] },
     { action: t.tabs, keys: [t.names.control, t.names.oneToFive] },
+    { action: t.export, keys: [t.names.control, "E"] },
     { action: t.back, keys: [t.names.alt, t.names.left] },
     { action: t.list, keys: ["?"] },
   ]);

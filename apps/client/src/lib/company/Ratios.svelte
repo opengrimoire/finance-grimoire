@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Backend } from "$lib/backend";
+  import type { Exporter } from "$lib/export/exporter.svelte";
   import type { SourcePanel } from "$lib/source/panel.svelte";
   import type { Choices } from "./choices.svelte";
   import ChartSwitch from "./ChartSwitch.svelte";
@@ -10,12 +11,13 @@
     backend: Backend;
     panel: SourcePanel;
     choices: Choices;
+    exporter: Exporter;
     company: string;
     /** Bytes of the company on this device. */
     used: number;
   }
 
-  const { backend, panel, choices, company, used }: Props = $props();
+  const { backend, panel, choices, exporter, company, used }: Props = $props();
 
   let content = $state<HTMLElement>();
 </script>
@@ -35,6 +37,7 @@
     {backend}
     {panel}
     {choices}
+    {exporter}
     {company}
     {used}
     name="ratios"

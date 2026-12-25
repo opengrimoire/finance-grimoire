@@ -10,6 +10,7 @@ import {
   openReported,
 } from "./company";
 import { numberOf, openCompare, toggleCompanies } from "./compare";
+import { answerDialog, chooseFile, exportButton } from "./export";
 import { forecastChart, openForecast } from "./forecast";
 import { putList } from "./list";
 import { openRatios, ratioCell } from "./ratios";
@@ -356,6 +357,31 @@ export const SCREENS: readonly Screen[] = [
       await page.getByRole("option", { name: /^(Quarters|Trimestres)$/u }).click();
       await numberOf(page, "Netflix", /./u).first().waitFor();
       await charts(page).focus();
+    },
+  },
+  {
+    name: "export-menu",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page);
+      await exportButton(page).click();
+      await page.getByRole("menu").waitFor();
+    },
+  },
+  {
+    name: "exported",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page);
+      await chooseFile(page, /^(All statements|Todos los estados)/u);
+      await page.getByText(/^(Exported|Se exportó): /u).waitFor();
+    },
+  },
+  {
+    name: "export-failed",
+    open: async (page: Page): Promise<void> => {
+      await openCompare(page);
+      await answerDialog(page, "failed");
+      await chooseFile(page, /Excel$/u);
+      await page.getByText(/^(The app could not|La aplicación no pudo)/u).waitFor();
     },
   },
   {

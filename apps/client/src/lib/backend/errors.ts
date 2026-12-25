@@ -9,6 +9,8 @@ const KINDS = [
   "window",
   "address_not_allowed",
   "no_browser",
+  "not_saved",
+  "no_folder",
 ] as const;
 export type ErrorKind = (typeof KINDS)[number];
 

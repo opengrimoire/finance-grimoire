@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Backend, Figure, Filing, ReportedStatement, StatementName } from "$lib/backend";
+  import { type Exporter, tableOffers } from "$lib/export/exporter.svelte";
+  import { reportedExport } from "$lib/export/reported";
   import Button from "$lib/parts/Button.svelte";
   import Notice from "$lib/parts/Notice.svelte";
   import TableShape from "$lib/parts/TableShape.svelte";
@@ -13,6 +15,7 @@
   interface Props {
     backend: Backend;
     panel: SourcePanel;
+    exporter: Exporter;
     company: string;
     /** Bytes of the company on this device. New files change it. */
     used: number;
@@ -30,6 +33,7 @@
   let {
     backend,
     panel,
+    exporter,
     company,
     used,
     statement,
@@ -68,6 +72,17 @@
     },
   );
   const answer = $derived(latest.answer);
+
+  $effect(() => {
+    if (!answer?.content) return undefined;
+    const { content, statement: name } = answer;
+    const { owner } = exporter;
+    const { form } = content.filing;
+    const title = [owner, t[name], form, content.periods[0]?.end ?? ""].join(", ");
+    return exporter.offer(
+      tableOffers(title, () => Promise.resolve(reportedExport(content, owner, title, words))),
+    );
+  });
 
   const idOf = ({ filing }: ReportedStatement, name: StatementName): string => `${filing.accession} ${name}`;
 

@@ -29,6 +29,11 @@
   let list = $state<HTMLElement>();
   let open = $state(false);
 
+  /** Opens the list, for a key of the page. */
+  export function show(): void {
+    if (!disabled && !pending) open = true;
+  }
+
   const entries = (): HTMLElement[] => [...(list?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
 
   function onkeydown(event: KeyboardEvent): void {
