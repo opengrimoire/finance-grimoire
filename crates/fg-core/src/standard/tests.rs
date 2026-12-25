@@ -23,6 +23,7 @@ fn term(tag: &str) -> Term {
         origin: Origin::Face,
         dimensions: String::new(),
         since: None,
+        filed_before: None,
     }
 }
 
@@ -963,6 +964,19 @@ fn a_name_with_a_first_day_counts_from_the_period_that_ends_on_it() {
     rules.measures[0].tags = vec![since(date(2024, 3, 31))];
     let result = company.known_at(&rules, &[], None);
     assert!(value(&result, 2024, first, "revenue").is_some());
+}
+
+#[test]
+fn a_name_with_a_last_filing_does_not_count_from_the_filing_of_that_day() {
+    let company = plain_year(2024);
+    let mut rules = measures();
+    rules.measures[0].tags = vec![Alternative(vec![Term {
+        filed_before: Some(date(2024, 8, 1)),
+        ..term(REVENUE)
+    }])];
+    let result = company.known_at(&rules, &[], None);
+    assert!(value(&result, 2024, Span::Quarter(1), "revenue").is_some());
+    assert_eq!(value(&result, 2024, Span::Quarter(2), "revenue"), None);
 }
 
 #[test]

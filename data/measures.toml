@@ -8,7 +8,7 @@
 #   tags: ways to read it from one filing, with the best one first. A list inside the list is a sum.
 #     A number counts only when the statement itself shows it. `origin = "note"` also accepts a note, and `origin = "cover"` reads the cover.
 #     `also` lists other names of the same line. `either_sign` is for a cost that some filings show as negative by mistake.
-#     `minus` turns the sign, `optional` marks a part that may be missing, and `dimensions` names one part of the company. `since` ignores periods that end before a day.
+#     `minus` turns the sign, `optional` marks a part that may be missing, and `dimensions` names one part of the company. `since` ignores periods that end before a day. `filed_before` ignores filings from that day on.
 #   none_when_absent: a statement without the line says that there was none of it in that time.
 #   formula: how to calculate it from other measures when the filing does not have it. Inputs in `optional` may be missing. `rest` says that the result is what the other lines leave of a total, so it also takes in a line that only some of the periods have.
 # exception: another rule for one company, with its reason and a filing that shows it. `tags` go before the usual ones, `only` drops the usual ones, and `absent` says that the company has no such item. Only an exception may use a tag that the company invented. `mistaken_unit` corrects filings that tag a number in millions as if it were a number of units: numbers smaller than `below` are multiplied by `factor`. `wrong` lists quarters for which a filing gives a wrong number, which is then not used.
@@ -990,11 +990,20 @@ only = true
 tags = [
   "DebtCurrent",
   [
-    { tag = "LongTermDebtCurrent", also = ["LongTermDebtAndCapitalLeaseObligationsCurrent"], origin = "note" },
+    { tag = "LongTermDebtAndCapitalLeaseObligationsCurrent", origin = "note" },
+    { tag = "CommercialPaper", origin = "note", optional = true },
+  ],
+  [
+    { tag = "FinanceLeaseLiabilityCurrent", origin = "note", filed_before = "2025-01-01" },
+    { tag = "LongTermDebtCurrent", origin = "note", optional = true },
+    { tag = "CommercialPaper", origin = "note", optional = true },
+  ],
+  [
+    { tag = "LongTermDebtCurrent", origin = "note" },
     { tag = "CommercialPaper", origin = "note", optional = true },
   ],
 ]
-reason = "The balance sheet has no line for short-term debt since 2018. A note gives the current part of the long-term debt, and commercial paper apart from it."
+reason = "The balance sheet has no line for short-term debt since 2018. Notes give its parts. Until 2024 the line of long-term debt includes finance leases, so their current part counts too. The yearly report of 2024 takes the leases out of that line."
 filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204425000014/goog-20241231.htm"
 
 [[exception]]

@@ -15,7 +15,7 @@ This file explains how the app calculates a number that no filing states. The fo
 - **Missing input.** If an input is missing, the ratio is missing. The source panel says which input. Some inputs are optional, for example short-term investments: a company without that line does not have them, and the formula leaves them out.
 - **No meaning (n/m).** A division by zero, by a negative number or by a number close to zero has no meaning. "Close to zero" is less than 10 times the smallest step of the reported number. With fewer steps, the rounding of the filing alone can change the result by more than 5%.
 - **Does not apply (n/a).** A company without inventory has no days of inventory and no cash conversion cycle.
-- **Newest version.** A past column uses the newest version of each number, also when a later filing changed it. It does not show what an investor knew on that day.
+- **Newest version.** A past column uses the newest version of each number, also when a later filing changed it. It does not show what an investor knew on that day. A later filing can also print the same number with fewer digits, for example in millions and not in tenths of a million. The app then uses the rounded one, so the last digit of a ratio can differ from a calculation with the first filing.
 
 ## Definitions with more than one use
 
@@ -25,7 +25,7 @@ These names have no single definition in accounting standards. The app has one f
 | --- | --- | --- |
 | EBIT | Income before tax + interest expense | It starts from income before tax, so it includes other income, such as interest received. It leaves out what a company reports after tax, such as discontinued operations. It can differ from operating income. |
 | EBITDA | EBIT + depreciation and amortization | Depreciation and amortization come from the cash flow statement. The app adds nothing else back. Many companies publish an "adjusted EBITDA" that adds more. |
-| Total debt | Long-term debt + short-term debt | It includes finance leases only when they are in the debt lines of the company or have their own debt lines. It leaves out operating leases. |
+| Total debt | Long-term debt + short-term debt | It includes finance leases only when they are in the debt lines of the company or have their own debt lines. If only the long-term part is in a debt line, the part that is due within one year counts too. It leaves out operating leases. |
 | Net debt | Total debt − cash − short-term investments | It leaves out long-term investments. For a company such as Apple, which has many long-term securities, net debt looks higher than in other sources. |
 | Invested capital | Net debt + total equity + temporary equity | Book values of debt and equity, less cash. |
 | EBIT after tax | EBIT × (income before tax − income tax) ÷ income before tax | It uses the tax rate of the same 12 months. With a loss before tax there is no meaningful rate, so the result is n/m. |
@@ -87,8 +87,9 @@ A change needs a positive amount one year before, so a loss in that year gives n
 | Free cash flow yield | Free cash flow ÷ market value |
 | Dividend yield | Dividends paid to common shares ÷ market value |
 
-- **Day of the price.** A past column uses the first price on or after the day of the filing, because the numbers were not public before. The table shows that day. If no price exists in the 31 days after the filing, the column has no valuation.
+- **Day of the price.** A past column uses the first price on or after the day of the filing, because the numbers were not public before. The table shows that day. If a company has more than one listed class, it is the first day that has a price of each class, so all classes have the price of the same day. The free prices have days without a value, so the day can be some days after the filing. If no price exists in the 31 days after the filing, the column has no valuation.
 - **Last column.** It uses the newest price, or the price that the user typed, with the newest 12 months. Only this column changes when the user types a price.
+- **Shares.** The number of shares is the one on the cover of the filing, which is some weeks newer than the balance sheet. Some companies round it, for example to 10 million shares.
 - **Splits.** The price and the number of shares are always on the same side of a split. [data-sources.md](data-sources.md) explains the prices.
 - **Whole company.** The ratios use totals and not amounts per share. A price to earnings ratio with diluted earnings per share is a little higher.
 - **Dividends.** The yield uses the dividends that the company paid in the 12 months, from its cash flow statement. If no quarter of the 12 months has a line of dividends, the yield is missing and not zero, except for companies that say that they pay none. If at least one quarter has the line, the quarters without it count as none, and the source panel names them. For example, Boeing has no yield for 2024, and the 12 months until the first quarter of 2025 have a yield of zero for the common shares.
@@ -110,9 +111,10 @@ Companies do not put the same costs in the same line, so some ratios are not dir
 
 - **Disney:** depreciation has its own line and is not part of the cost of revenue. This makes the gross margin higher, and it changes the days of inventory and of payables.
 - **Alphabet:** since 2023 the cash flow statement has the depreciation of property and equipment, but no line for the amortization of intangible assets. EBITDA and the ratios that use it are a little lower than with both lines.
-- **Amazon and Alphabet:** the balance sheet does not show all debt that is due within one year. Amazon has it inside accrued expenses. Alphabet has a part of it there in some periods. The app adds the parts from the note about debt.
+- **Amazon and Alphabet:** the balance sheet does not show all debt that is due within one year. Amazon has it inside accrued expenses. Alphabet has a part of it there in some periods. The app adds the parts from the notes.
 - **McDonald's:** in some periods, the note about debt names an amount that is due within one year, but the balance sheet keeps it in long-term debt. The app uses the balance sheet, so it does not count the amount twice.
-- **Tesla:** its debt lines include finance leases. Those of Alphabet do not, in most periods. Debt ratios of the two are not directly comparable.
+- **Finance leases:** the debt lines of some companies include them, for example those of Tesla. Those of Alphabet include them in the filings before the yearly report of 2024, and not later. This report also takes them out of the end of 2023. Debt ratios with and without them are not directly comparable.
+- **Delta:** the short-term debt includes what the company owes for fuel that it bought with a card. The balance sheet has its own line for it.
 - **Alphabet:** the class B shares are not listed. Their market value uses the price of class A, and the source panel says so.
 
 ## Sources of the explanations

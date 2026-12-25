@@ -83,6 +83,8 @@ pub struct Term {
     pub dimensions: String,
     /// It only counts for periods that end on this day or later.
     pub since: Option<Date>,
+    /// It only counts in filings from before this day, for a line that later filings define in another way.
+    pub filed_before: Option<Date>,
 }
 
 /// A term as the file has it: only its tag, or a table.
@@ -111,6 +113,8 @@ struct TermTable {
     dimensions: String,
     #[serde(default)]
     since: Option<Date>,
+    #[serde(default)]
+    filed_before: Option<Date>,
 }
 
 impl Term {
@@ -134,6 +138,7 @@ impl From<TermText> for Term {
                 origin: Origin::Face,
                 dimensions: String::new(),
                 since: None,
+                filed_before: None,
             },
             TermText::Table(table) => Self {
                 tag: table.tag,
@@ -144,6 +149,7 @@ impl From<TermText> for Term {
                 origin: table.origin,
                 dimensions: table.dimensions,
                 since: table.since,
+                filed_before: table.filed_before,
             },
         }
     }
