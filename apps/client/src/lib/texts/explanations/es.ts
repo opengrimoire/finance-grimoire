@@ -4,8 +4,9 @@ import type { Texts } from "../en";
 export const explanations: Texts["explanations"] = {
   measures: {
     revenue: {
-      what: "Lo que la empresa ganó por sus bienes y servicios, antes de restar cualquier costo.",
-      beware: "Cuentan cuando la empresa entrega, así que el cliente puede pagar antes o después.",
+      what: "Lo que la empresa obtuvo por vender sus bienes y servicios, antes de restar cualquier costo.",
+      beware:
+        "Los ingresos se registran cuando la empresa entrega el bien o el servicio, así que el cliente puede pagar antes o después.",
     },
     cost_of_revenue: {
       what: "El costo directo de los bienes y servicios que la empresa vendió.",
@@ -18,7 +19,8 @@ export const explanations: Texts["explanations"] = {
     },
     research_and_development: {
       what: "Lo que la empresa gastó en buscar conocimientos nuevos y en crear o mejorar productos.",
-      beware: "Casi todo cuenta como gasto de inmediato, aunque los productos den ingresos años después.",
+      beware:
+        "La mayor parte cuenta como gasto de inmediato, aunque los productos den ingresos años después.",
     },
     selling_general_and_administrative: {
       what: "Lo que cuesta vender, como la publicidad, y dirigir la empresa, como las oficinas y los directivos.",
@@ -27,7 +29,7 @@ export const explanations: Texts["explanations"] = {
     other_operating_expenses: {
       what: "Los gastos de operación que no tienen una línea propia en esta tabla.",
       beware:
-        "Es lo que las otras líneas dejan fuera, así que puede mezclar gastos habituales con gastos únicos.",
+        "Es lo que las otras líneas dejan fuera, así que puede mezclar gastos habituales con gastos no recurrentes.",
     },
     operating_income: {
       what: "Lo que la empresa ganó con su negocio, antes de intereses e impuestos a la utilidad.",
@@ -91,7 +93,7 @@ export const explanations: Texts["explanations"] = {
     ebitda: {
       what: "Lo que la empresa ganó antes de intereses, impuestos a la utilidad, depreciación y amortización.",
       beware:
-        "No es efectivo, y muchas empresas publican un “EBITDA ajustado” que suma de vuelta más gastos.",
+        "No es efectivo, y muchas empresas publican un “EBITDA ajustado” que también excluye otros gastos.",
     },
     earnings_per_share: {
       what: "La parte de la utilidad que corresponde a una acción común.",
@@ -105,7 +107,7 @@ export const explanations: Texts["explanations"] = {
     average_shares: {
       what: "El número promedio de acciones comunes durante el periodo.",
       beware:
-        "Después de una división de acciones (split), la app convierte las anteriores, así que un número pasado puede ser distinto al de su reporte.",
+        "Después de una división de acciones (split), la aplicación convierte las anteriores, así que un número pasado puede diferir del de su reporte.",
     },
     diluted_average_shares: {
       what: "El número promedio de acciones comunes, más las que pueden sumar las opciones y otros derechos.",
@@ -150,8 +152,9 @@ export const explanations: Texts["explanations"] = {
       beware: "Unos cuentan a su precio de mercado y otros a su costo.",
     },
     goodwill: {
-      what: "Lo que la empresa pagó por otras empresas por encima del valor de sus activos identificados menos sus deudas.",
-      beware: "Solo viene de compras, así que el buen nombre que una empresa creó por sí misma no está aquí.",
+      what: "Lo que la empresa pagó por otras empresas por encima del valor de sus activos identificados menos sus pasivos.",
+      beware:
+        "Solo viene de adquisiciones, así que el prestigio que una empresa creó por sí misma no está aquí.",
     },
     intangible_assets: {
       what: "Activos sin forma física, como patentes, marcas y listas de clientes, después de la amortización.",
@@ -162,7 +165,7 @@ export const explanations: Texts["explanations"] = {
       beware: "Es lo que las otras líneas dejan fuera, así que su contenido cambia de una empresa a otra.",
     },
     assets: {
-      what: "Todo lo que la empresa tiene y que cuenta en sus libros.",
+      what: "Todo lo que la empresa tiene y está registrado en sus libros.",
       beware:
         "Muchos montos parten de un costo pasado, así que el total no es lo que se obtendría al vender los activos.",
     },
@@ -194,7 +197,7 @@ export const explanations: Texts["explanations"] = {
     liabilities: {
       what: "Todo lo que la empresa debe a otros, o que todavía tiene que entregarles.",
       beware:
-        "Un pago que solo es posible, como el de un juicio, no cuenta aquí, pero las notas pueden describirlo.",
+        "Un pago que solo es posible, como el de un juicio, no se registra aquí, pero las notas pueden describirlo.",
     },
     temporary_equity: {
       what: "Acciones que sus dueños podrían devolver a la empresa a cambio de dinero.",
@@ -226,12 +229,13 @@ export const explanations: Texts["explanations"] = {
         "No resta las inversiones a largo plazo, y es negativa si el efectivo y las inversiones a corto plazo superan la deuda.",
     },
     invested_capital: {
-      what: "El dinero de acreedores y dueños que trabaja en el negocio, sin su efectivo.",
+      what: "El dinero de acreedores y dueños que está invertido en el negocio, sin contar su efectivo.",
       beware: "Usa los montos de los libros, y otras fuentes pueden calcularlo de otra manera.",
     },
     preferred_equity: {
       what: "Acciones que reciben sus dividendos antes que las acciones comunes.",
-      beware: "Algunos balances solo muestran un pequeño valor nominal, y no lo que pagaron los dueños.",
+      beware:
+        "Algunos estados de situación financiera solo muestran un pequeño valor nominal, y no lo que pagaron los dueños.",
     },
     shares_outstanding: {
       what: "El número de acciones comunes que tienen los accionistas.",
@@ -264,7 +268,7 @@ export const explanations: Texts["explanations"] = {
       beware: "No incluye una compra que la empresa pagó con sus propias acciones.",
     },
     other_investing_cash_flow: {
-      what: "El otro efectivo que entró o salió por inversiones, como los valores que la empresa compró o vendió.",
+      what: "El resto del efectivo que entró o salió por inversiones, como los valores que la empresa compró o vendió.",
       beware: "Es lo que las otras líneas dejan fuera, y un número negativo significa que salió dinero.",
     },
     investing_cash_flow: {
@@ -290,7 +294,7 @@ export const explanations: Texts["explanations"] = {
       beware: "Un número negativo significa que pagó más de lo que pidió prestado.",
     },
     other_financing_cash_flow: {
-      what: "El otro efectivo que entró o salió con acreedores y dueños, como el dinero por acciones nuevas.",
+      what: "El resto del efectivo que entró o salió con acreedores y dueños, como el dinero por acciones nuevas.",
       beware: "Es lo que las otras líneas dejan fuera, y un número negativo significa que salió dinero.",
     },
     financing_cash_flow: {
@@ -309,10 +313,10 @@ export const explanations: Texts["explanations"] = {
     change_in_cash: {
       what: "El efectivo al final del periodo, menos el efectivo al inicio.",
       beware:
-        "Puede incluir efectivo restringido, así que puede ser distinto del cambio que muestra el balance.",
+        "Puede incluir efectivo restringido, así que puede ser distinto del cambio que muestra el estado de situación financiera.",
     },
     free_cash_flow: {
-      what: "Lo que queda del flujo de operación después de pagar edificios, máquinas y activos similares.",
+      what: "Lo que queda del flujo de efectivo de operación después de pagar edificios, máquinas y activos similares.",
       beware: "Las normas contables no lo definen, así que otras fuentes pueden dar otro número.",
     },
     market_value: {
@@ -335,21 +339,21 @@ export const explanations: Texts["explanations"] = {
       beware: "Deja fuera el efectivo que el negocio genera durante ese año.",
     },
     days_of_inventory: {
-      what: "Alrededor de cuántos días pasan los bienes en la empresa antes de venderse.",
+      what: "Cuántos días, aproximadamente, pasan los bienes en la empresa antes de venderse.",
       beware:
         "Usa el promedio de dos fechas separadas por un año, así que quizá no se note una temporada con más mercancía.",
     },
     days_of_receivables: {
-      what: "Alrededor de cuántos días pasan hasta que los clientes pagan.",
+      what: "Cuántos días, aproximadamente, pasan hasta que los clientes pagan.",
       beware: "También cuentan las ventas de contado, así que los clientes con crédito tardan más que esto.",
     },
     days_of_payables: {
-      what: "Alrededor de cuántos días tarda la empresa en pagar a sus proveedores.",
+      what: "Cuántos días, aproximadamente, tarda la empresa en pagar a sus proveedores.",
       beware:
         "Compara todas las cuentas por pagar con el costo de ventas, aunque algunas son de otros gastos.",
     },
     cash_conversion_cycle: {
-      what: "Alrededor de cuántos días pasan entre el pago a los proveedores y el pago de los clientes.",
+      what: "Cuántos días, aproximadamente, pasan entre el pago a los proveedores y el pago de los clientes.",
       beware:
         "Un número negativo significa que los clientes pagan antes de que la empresa pague a sus proveedores.",
     },
@@ -368,29 +372,29 @@ export const explanations: Texts["explanations"] = {
     },
     net_margin: {
       what: "La parte de los ingresos que queda como utilidad neta.",
-      beware: "Una ganancia única o un cambio de impuestos lo mueve, aunque el negocio sea el mismo.",
+      beware: "Una ganancia no recurrente o un cambio de impuestos lo mueve, aunque el negocio sea el mismo.",
     },
     return_on_assets: {
-      what: "La utilidad neta de 12 meses, como parte del activo promedio.",
+      what: "La utilidad neta de 12 meses, como proporción del activo promedio.",
       beware:
         "La utilidad neta ya descuenta los intereses, así que la razón también depende de cuánta deuda hay.",
     },
     return_on_equity: {
-      what: "La utilidad neta de 12 meses, como parte del capital contable promedio de los accionistas.",
+      what: "La utilidad neta de 12 meses, como proporción del capital contable promedio de los accionistas.",
       beware:
         "Las pérdidas pasadas y las recompras reducen el capital contable, y eso sube la razón sin más utilidad.",
     },
     return_on_invested_capital: {
-      what: "El EBIT de 12 meses después de impuestos, como parte del dinero promedio de acreedores y dueños en el negocio, sin efectivo.",
+      what: "El EBIT de 12 meses después de impuestos, como proporción del dinero promedio de acreedores y dueños en el negocio, sin efectivo.",
       beware: "No hay una definición única, así que otras fuentes pueden dar otro número.",
     },
     debt_to_equity: {
-      what: "Cuántas veces el dinero prestado cubre el capital contable de los dueños.",
+      what: "A cuántas veces el capital contable equivale la deuda.",
       beware:
         "Las pérdidas y las recompras reducen el capital contable, y eso sube la razón sin deuda nueva.",
     },
     debt_to_assets: {
-      what: "El tamaño de la deuda, como parte de todos los activos.",
+      what: "El tamaño de la deuda, como proporción de todos los activos.",
       beware: "No incluye otros pasivos, como los arrendamientos operativos y las cuentas por pagar.",
     },
     net_debt_to_ebitda: {
@@ -404,7 +408,7 @@ export const explanations: Texts["explanations"] = {
     },
     operating_leverage: {
       what: "Cuánto cambió el EBIT, en porcentaje, por cada 1% que cambiaron los ingresos.",
-      beware: "Compara solo dos años, así que los hechos únicos también lo cambian.",
+      beware: "Compara solo dos años, así que los hechos no recurrentes también lo cambian.",
     },
     financial_leverage: {
       what: "Cuánto cambió la utilidad neta de las acciones comunes, en porcentaje, por cada 1% que cambió el EBIT.",
@@ -425,7 +429,7 @@ export const explanations: Texts["explanations"] = {
     },
     price_to_earnings: {
       what: "Cuántas veces cabe la utilidad neta de 12 meses en el precio de todas las acciones comunes.",
-      beware: "Una ganancia o una pérdida única la cambia, y no tiene sentido con una pérdida.",
+      beware: "Una ganancia o una pérdida no recurrente la cambia, y no tiene significado con una pérdida.",
     },
     price_to_sales: {
       what: "Cuántas veces caben los ingresos de 12 meses en el precio de todas las acciones comunes.",
@@ -436,16 +440,16 @@ export const explanations: Texts["explanations"] = {
       beware: "Las marcas y los conocimientos que la propia empresa creó casi nunca están en los libros.",
     },
     enterprise_value_to_ebitda: {
-      what: "Cuántas veces cabe el EBITDA de 12 meses en el valor de la empresa.",
+      what: "Cuántas veces cabe el EBITDA de 12 meses en el valor empresa.",
       beware:
         "El EBITDA deja fuera el costo de los activos de larga duración, que en algunas industrias es mucho mayor.",
     },
     free_cash_flow_yield: {
-      what: "El flujo libre de efectivo de 12 meses, como parte del precio de todas las acciones comunes.",
+      what: "El flujo libre de efectivo de 12 meses, como proporción del precio de todas las acciones comunes.",
       beware: "Un año con muchos o pocos activos nuevos, fuera de lo normal, lo cambia mucho.",
     },
     dividend_yield: {
-      what: "Los dividendos de 12 meses, como parte del precio de todas las acciones comunes.",
+      what: "Los dividendos de 12 meses, como proporción del precio de todas las acciones comunes.",
       beware: "Usa dividendos pasados, y también sube cuando baja el precio de las acciones.",
     },
   },
@@ -529,7 +533,7 @@ export const explanations: Texts["explanations"] = {
       beware: "Los montos vienen de supuestos de la empresa, como un cambio de un punto porcentual.",
     },
     statements: {
-      what: "Los estados financieros, con notas que explican cómo cuenta la empresa.",
+      what: "Los estados financieros, con notas que explican cómo registra la empresa sus operaciones.",
       beware: "Algunas empresas ponen los estados en otra parte del reporte.",
     },
     controls: {

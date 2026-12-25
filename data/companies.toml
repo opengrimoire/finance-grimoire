@@ -84,7 +84,7 @@ name = "Walmart"
 ciks = [{ cik = 104169 }]
 exchange = "Nasdaq"
 fiscal_year_end_month = 1
-industry = { sic = 5331, en = "Variety stores", es = "Tiendas de variedades" }
+industry = { sic = 5331, en = "Variety stores", es = "Tiendas de mercancías generales" }
 shares = [{ class = "common", ticker = "WMT" }]
 
 [[company]]
@@ -132,7 +132,7 @@ name = "Johnson & Johnson"
 ciks = [{ cik = 200406 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
-industry = { sic = 2834, en = "Pharmaceutical preparations", es = "Preparaciones farmacéuticas" }
+industry = { sic = 2834, en = "Pharmaceutical preparations", es = "Productos farmacéuticos" }
 shares = [{ class = "common", ticker = "JNJ" }]
 
 [[company]]
@@ -141,7 +141,7 @@ name = "Pfizer"
 ciks = [{ cik = 78003 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
-industry = { sic = 2834, en = "Pharmaceutical preparations", es = "Preparaciones farmacéuticas" }
+industry = { sic = 2834, en = "Pharmaceutical preparations", es = "Productos farmacéuticos" }
 shares = [{ class = "common", ticker = "PFE" }]
 
 [[company]]
@@ -180,7 +180,7 @@ name = "NextEra Energy"
 ciks = [{ cik = 753308 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
-industry = { sic = 4911, en = "Electric services", es = "Servicios eléctricos" }
+industry = { sic = 4911, en = "Electric services", es = "Suministro de energía eléctrica" }
 shares = [{ class = "common", ticker = "NEE" }]
 
 [[company]]

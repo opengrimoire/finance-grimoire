@@ -120,7 +120,7 @@ describe("words", () => {
       "Millones de dólares estadounidenses, excepto datos por acción",
     );
     expect(spanish.tableUnit([calculated("1", "USD"), calculated("1", "shares")], 0)).toBe(
-      "Dólares estadounidenses y de acciones",
+      "Dólares estadounidenses y acciones",
     );
     expect(english.tableUnit([calculated("1", "percent")], 6)).toBe("");
   });

@@ -318,7 +318,7 @@
     <p id="{id}-chart" hidden>{words.t.chart.inChart}</p>
   {/if}
   {#if above !== ""}
-    <p id="{id}-above" class="max-w-prose pb-2 pl-2 text-note text-text-2">{above}</p>
+    <p id="{id}-above" class="max-w-3xl pb-2 pl-2 text-note text-pretty text-text-2">{above}</p>
   {/if}
   <!-- The layers of the table stay inside it, so that they are never above a panel. -->
   <div class="relative isolate flex min-h-0 w-fit max-w-full flex-col">

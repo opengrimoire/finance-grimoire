@@ -145,7 +145,7 @@ export const SCREENS: readonly Screen[] = [
     name: "versions",
     open: async (page: Page): Promise<void> => {
       await openCompany(page);
-      const row = page.getByRole("row", { name: /^(Basic average|Promedio de acciones b|Acciones prom)/u });
+      const row = page.getByRole("row", { name: /^(Basic average|Promedio de acciones, b)/u });
       await row
         .getByRole("gridcell", { name: /with other versions|con otras versiones/u })
         .first()

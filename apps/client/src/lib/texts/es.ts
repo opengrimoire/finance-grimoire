@@ -9,7 +9,8 @@ export const es: Texts = {
       const many =
         { 0: "", 3: "Miles de ", 6: "Millones de ", 9: "Miles de millones de ", 12: "Billones de " }[scale] ??
         "";
-      const what = currency + (has.shares ? " y de acciones" : "");
+      const shares = many === "" ? " y acciones" : " y de acciones";
+      const what = currency + (has.shares ? shares : "");
       const line = many + what + (has.perShare ? ", excepto datos por acción" : "");
       return line.charAt(0).toUpperCase() + line.slice(1);
     },
@@ -49,11 +50,11 @@ export const es: Texts = {
   },
   otherVersions: "con otras versiones",
   reasons: {
-    not_reported: "El documento no tiene un número para esta línea y este periodo.",
+    not_reported: "El reporte no tiene un número para esta partida y este periodo.",
     incomplete: "Solo algunos de los periodos que este resultado necesita tienen el número.",
     basis_changed:
-      "La empresa reexpresó sus cifras entre los documentos que necesita este resultado, así que no se pueden combinar.",
-    not_derivable: "Este número no se suma en el tiempo y ningún documento lo da para este periodo.",
+      "La empresa reexpresó sus cifras entre los reportes que necesita este resultado, así que no se pueden combinar.",
+    not_derivable: "Este número no se suma en el tiempo y ningún reporte lo da para este periodo.",
     no_price: "La aplicación no tiene un precio para esta columna.",
     negative_base: "El divisor es negativo o casi cero, así que el resultado no tiene significado.",
     small_change: "El divisor casi no cambió, así que el resultado no tiene significado.",
@@ -99,12 +100,12 @@ export const es: Texts = {
     cancel: "Cancelar",
     actionOf: (action, company) => `${action}, ${company}`,
     problems: {
-      connection: "Se perdió la conexión. Otro intento continúa desde donde se detuvo.",
+      connection: "Se perdió la conexión. Si lo intentas de nuevo, la descarga continúa donde se quedó.",
       server: "El servidor no entrega los archivos en este momento. Lo que ya llegó se conserva.",
-      signature: "Un archivo no es el que promete la lista de datos, así que la aplicación lo rechazó.",
+      signature: "Un archivo no coincide con la lista de datos, así que la aplicación lo rechazó.",
       content: "La aplicación no puede leer los archivos de esta empresa.",
       damaged:
-        "Un archivo de esta empresa se dañó en este dispositivo, así que la aplicación lo eliminó. Otro intento lo descarga de nuevo.",
+        "Un archivo de esta empresa se dañó en este dispositivo, así que la aplicación lo eliminó. Si lo intentas de nuevo, se descarga otra vez.",
     },
   },
   list: {
@@ -113,16 +114,17 @@ export const es: Texts = {
     connection: "La aplicación necesita internet una vez, para recibir la lista de empresas.",
     server: "El servidor no entrega la lista de empresas en este momento.",
     expired: (day) =>
-      `${day === undefined ? "La lista de datos del servidor está vencida." : `La lista de datos está vencida desde el ${day}.`} Pueden faltar datos nuevos. Los datos de este dispositivo funcionan.`,
+      `${day === undefined ? "La lista de datos del servidor está vencida." : `La lista de datos está vencida desde el ${day}.`} Pueden faltar datos nuevos. Los datos de este dispositivo siguen funcionando.`,
     older:
       "El servidor tiene una lista de datos más antigua que este dispositivo. La aplicación conserva la más nueva.",
     signature:
-      "La nueva lista de datos no tiene una firma válida, así que la aplicación la rechazó. Los datos de este dispositivo funcionan.",
+      "La nueva lista de datos no tiene una firma válida, así que la aplicación la rechazó. Los datos de este dispositivo siguen funcionando.",
     revoked:
       "La clave que firmó esta lista de datos fue reemplazada. La aplicación necesita una lista nueva para descargar datos.",
     newer_app:
-      "Los datos nuevos necesitan una versión más reciente de la aplicación. Los datos de este dispositivo funcionan.",
-    content: "La aplicación no puede leer la nueva lista de datos. Los datos de este dispositivo funcionan.",
+      "Los datos nuevos necesitan una versión más reciente de la aplicación. Los datos de este dispositivo siguen funcionando.",
+    content:
+      "La aplicación no puede leer la nueva lista de datos. Los datos de este dispositivo siguen funcionando.",
     disk: "La aplicación no puede guardar datos en este dispositivo.",
     space: "Este dispositivo no tiene suficiente espacio libre.",
     damaged: "Un archivo de este dispositivo se dañó, así que la aplicación lo eliminó.",
@@ -151,8 +153,8 @@ export const es: Texts = {
     ebitda: "Utilidad antes de intereses, impuestos, depreciación y amortización (EBITDA)",
     earnings_per_share: "Utilidad básica por acción",
     diluted_earnings_per_share: "Utilidad diluida por acción",
-    average_shares: "Promedio de acciones básicas",
-    diluted_average_shares: "Promedio de acciones diluidas",
+    average_shares: "Promedio de acciones, básico",
+    diluted_average_shares: "Promedio de acciones, diluido",
     dividends_per_share: "Dividendos por acción",
     cash: "Efectivo y equivalentes de efectivo",
     short_term_investments: "Inversiones a corto plazo",
@@ -186,17 +188,17 @@ export const es: Texts = {
     depreciation_and_amortization: "Depreciación y amortización",
     share_based_compensation: "Pagos basados en acciones",
     other_operating_cash_flow: "Otros flujos de operación",
-    operating_cash_flow: "Flujo de operación",
+    operating_cash_flow: "Flujo de efectivo de operación",
     capital_expenditure: "Inversión en activo fijo",
     acquisitions: "Adquisiciones",
     other_investing_cash_flow: "Otros flujos de inversión",
-    investing_cash_flow: "Flujo de inversión",
+    investing_cash_flow: "Flujo de efectivo de inversión",
     dividends_paid: "Dividendos pagados",
     preferred_dividends_paid: "De estos, a accionistas preferentes",
     share_repurchases: "Recompra de acciones",
     net_borrowing: "Financiamiento neto con deuda",
     other_financing_cash_flow: "Otros flujos de financiamiento",
-    financing_cash_flow: "Flujo de financiamiento",
+    financing_cash_flow: "Flujo de efectivo de financiamiento",
     exchange_effect: "Efecto del tipo de cambio",
     other_change_in_cash: "Otros cambios en el efectivo",
     change_in_cash: "Cambio en el efectivo",
@@ -225,11 +227,11 @@ export const es: Texts = {
     operating_leverage: "Grado de apalancamiento operativo (GAO)",
     financial_leverage: "Grado de apalancamiento financiero (GAF)",
     total_leverage: "Grado de apalancamiento total (GAT)",
-    enterprise_value: "Valor de la empresa",
+    enterprise_value: "Valor empresa (EV)",
     price_to_earnings: "Precio a utilidad",
     price_to_sales: "Precio a ventas",
     price_to_book: "Precio a valor en libros",
-    enterprise_value_to_ebitda: "Valor de la empresa a EBITDA",
+    enterprise_value_to_ebitda: "Valor empresa a EBITDA",
     free_cash_flow_yield: "Rendimiento del flujo libre de efectivo",
     dividend_yield: "Rendimiento por dividendo",
   },
@@ -253,8 +255,8 @@ export const es: Texts = {
     debt: { asks: "¿Cuánto depende de la deuda?", name: "Endeudamiento" },
     leverage: { asks: "¿Cuánto cambia la utilidad cuando cambian las ventas?", name: "Apalancamiento" },
     value: { asks: "¿Cuánto cuesta toda la empresa?", name: "Valor" },
-    multiples: { asks: "¿Cuántas veces sus resultados cuesta?", name: "Múltiplos" },
-    yields: { asks: "¿Cuánto efectivo hay por su precio?", name: "Rendimientos" },
+    multiples: { asks: "¿A cuántas veces sus resultados cotiza?", name: "Múltiplos" },
+    yields: { asks: "¿Cuánto efectivo da en relación con su precio?", name: "Rendimientos" },
   },
   quarters: {
     name: (quarter, year) => `${String(quarter)}T ${String(year)}`,
@@ -263,12 +265,12 @@ export const es: Texts = {
     parts: "Partes de la empresa",
     tabs: {
       statements: "Estados financieros",
-      ratios: "Razones",
+      ratios: "Razones financieras",
       valuation: "Valuación",
       forecast: "Pronóstico",
       filings: "Reportes",
     },
-    yearEnds: (exchange, month) => `${exchange}, su año termina en ${month}`,
+    yearEnds: (exchange, month) => `${exchange}, su año fiscal termina en ${month}`,
     periodsLabel: "Periodos",
     periods: { quarters: "Trimestres", years: "Años", last_twelve_months: "Últimos 12 meses" },
     lengthLabel: "Número de años",
@@ -319,7 +321,7 @@ export const es: Texts = {
     companies: (count, most) => `Empresas (${String(count)} de ${String(most)})`,
     full: (most) => `Puedes comparar ${String(most)} empresas. Quita una para agregar otra.`,
     table: "Tabla",
-    measure: "Línea",
+    measure: "Concepto",
     numbers: "Cifras",
     values: "Valores",
     index: "Primer periodo = 100",
@@ -333,21 +335,21 @@ export const es: Texts = {
     noBase:
       "Estas empresas no tienen un periodo en el que todas tengan una cifra, así que la tabla muestra los valores.",
     remarks: {
-      no_such_item: (names) => `No tienen este concepto: ${names.join(", ")}.`,
-      no_number: (names) => `Sin cifra para esta línea: ${names.join(", ")}.`,
+      no_such_item: (names) => `Sin este concepto: ${names.join(", ")}.`,
+      no_number: (names) => `Sin cifra para este concepto: ${names.join(", ")}.`,
       no_period: (names) => `Sin cifras en estos periodos: ${names.join(", ")}.`,
       no_index: (names) =>
-        `Sin primer periodo = 100, porque la primera cifra no es mayor que cero: ${names.join(", ")}.`,
+        `No se puede usar “primer periodo = 100”, porque la primera cifra no es mayor que cero: ${names.join(", ")}.`,
     },
     broken: (names) => `La aplicación no pudo leer las cifras de estas empresas: ${names.join(", ")}.`,
     choose: "Elige al menos una empresa.",
     noCompanies: "Primero descarga una empresa.",
-    noPeriods: "Los reportes en este dispositivo no tienen periodos así para estas empresas.",
+    noPeriods: "Los reportes en este dispositivo no tienen estos periodos para estas empresas.",
   },
   forecast: {
     name: "Pronóstico de ingresos",
     chart: "Ingresos por trimestre",
-    history: "Historia",
+    history: "Datos históricos",
     lengths: { short: "5 años", all: "Todo" },
     next: "Próximos trimestres",
     quarter: "Trimestre",
@@ -358,7 +360,7 @@ export const es: Texts = {
     methods: "Métodos en pruebas pasadas",
     method: "Método",
     average: "Error promedio",
-    difference: "Contra el año anterior",
+    difference: "Contra “igual que el año anterior”",
     points: (value) => `${value} puntos`,
     process: "Método elegido cada vez",
     inUse: "en uso",
@@ -379,7 +381,7 @@ export const es: Texts = {
       `En ${String(tests)} pruebas pasadas, el método elegido cada vez tuvo un error promedio de ${process}, e “igual que el año anterior” tuvo uno de ${lastYear}.`,
     worse: "En esta empresa, elegir un método no redujo el error.",
     ranges: (count) =>
-      `El rango abarca al menos el 80% de los errores pasados más recientes, con ${count} errores por cada trimestre de distancia.`,
+      `El rango abarca al menos el 80% de los errores pasados más recientes, con ${count} errores por cada trimestre de anticipación.`,
     between: (least, most) => `${String(least)} a ${String(most)}`,
     noRanges: "Hay muy pocos errores pasados para dar un rango.",
     seePast: "Los pronósticos pasados de abajo muestran cada error.",
@@ -387,7 +389,7 @@ export const es: Texts = {
     tooFew: (found, needed) =>
       `Un pronóstico necesita ${String(needed)} trimestres de ingresos mayores que cero y sin huecos, y los reportes más recientes tienen ${String(found)}.`,
     past: "Pronósticos pasados",
-    ahead: "Trimestres de distancia",
+    ahead: "Trimestres de anticipación",
     all: "Todos",
     made: "Hecho el",
     actual: "Primera cifra reportada",
@@ -401,7 +403,7 @@ export const es: Texts = {
       holt_winters:
         "El método sigue el nivel de los ingresos, su tendencia y su estacionalidad, desde el primer trimestre hasta el último. Los pesos indican qué tan rápido se ajusta cada uno a una cifra nueva. Son los que dan el menor error en los trimestres conocidos.",
       theta:
-        "El método quita la estacionalidad de cada trimestre y suaviza el resto, así que los trimestres más recientes pesan más. Después suma la misma cantidad por cada trimestre de distancia y devuelve la estacionalidad.",
+        "El método quita la estacionalidad de cada trimestre y suaviza el resto, así que los trimestres más recientes pesan más. Después suma la misma cantidad por cada trimestre de anticipación y vuelve a aplicar la estacionalidad.",
     },
     found: "Lo que encontró el método",
     parameters: {
@@ -443,7 +445,7 @@ export const es: Texts = {
     },
     all: "Todos los reportes",
     dates: (period, filed) => `Periodo al ${period}, presentado el ${filed}`,
-    openOf: (form, period) => `Abrir en la SEC, ${form}, ${period}`,
+    openOf: (form, period) => `Abrir en el sitio de la SEC, ${form}, ${period}`,
     document: "Documento",
     main: "Documento principal",
     exhibit: (number) => `Anexo ${number}`,
@@ -454,8 +456,8 @@ export const es: Texts = {
     label: "Fuente",
     close: "Cerrar",
     back: "Volver a la tabla",
-    resize: "Ancho de la fuente",
-    open: "Abrir en la SEC",
+    resize: "Ancho del panel de la fuente",
+    open: "Abrir en el sitio de la SEC",
     filed: (form, date) => `${form}, presentado el ${date}`,
     filedOn: (date) => `, presentado el ${date}`,
     written: (digits, scale) =>
@@ -482,16 +484,16 @@ export const es: Texts = {
     classOf: (name) => `Acciones clase ${name}`,
     priceWhy: {
       fails: (reported) =>
-        `Es el precio de cierre del día, como era entonces. Viene del archivo de la SEC sobre acciones que no se entregaron. Cada fila del archivo tiene el precio del día de operación anterior, y esta es del ${reported}.`,
+        `Es el precio de cierre del día, sin ajustes posteriores. Viene del archivo de la SEC sobre acciones que no se entregaron. Cada fila del archivo tiene el precio del día de operación anterior, y esta es del ${reported}.`,
       holdings: (reports, reported) =>
-        `Es el precio de cierre del día, como era entonces. Viene ${reports === 1 ? "del reporte de un fondo" : `de los reportes de ${String(reports)} fondos`} a la SEC sobre las acciones que tenían el ${reported}. El precio es el valor de las acciones entre su número${reports === 1 ? "" : ", y la aplicación toma el de en medio"}.`,
+        `Es el precio de cierre del día, sin ajustes posteriores. Viene ${reports === 1 ? "del reporte de un fondo" : `de los reportes de ${String(reports)} fondos`} a la SEC sobre las acciones que tenían el ${reported}. El precio es el valor de las acciones entre su número${reports === 1 ? "" : ", y la aplicación toma el de en medio"}.`,
       typed: "Tú escribiste este precio. Solo está en este dispositivo.",
     },
     versions: "Otros reportes dan otro número:",
     calculatedFrom: "Calculado con otros reportes",
     notes: {
       unproven:
-        "Las partes vienen de dos reportes, y ningún número muestra que ambos usan la misma base. El resultado puede ser incorrecto si la empresa cambió su forma de contar.",
+        "Las partes vienen de dos reportes, y ningún número muestra que ambos usan la misma base. El resultado puede ser incorrecto si la empresa cambió sus criterios contables.",
       without_line: (periods) =>
         `El estado financiero no tiene esta línea en algunos periodos, así que ahí cuenta como cero: ${periods}.`,
       left_out: (measures) =>
@@ -524,7 +526,7 @@ export const es: Texts = {
       no_folder: "La carpeta no se abrió.",
     },
     from: (day) =>
-      `Los números vienen de SEC EDGAR, el archivo público de la comisión de valores de Estados Unidos (SEC). Finance Grimoire escribió este archivo el ${day}.`,
+      `Los números vienen de SEC EDGAR, la base de datos pública de la Comisión de Bolsa y Valores de Estados Unidos (SEC). Finance Grimoire generó este archivo el ${day}.`,
     list: "La hoja “Fuentes” dice de dónde viene cada número.",
     typed: "Algunos números usan un precio que el usuario escribió. Ese precio no viene de la SEC.",
     forecasts: "Finance Grimoire calculó los pronósticos con los números de los reportes.",
@@ -537,7 +539,7 @@ export const es: Texts = {
     company: "Empresa",
     line: "Partida",
     unit: "Unidad",
-    partOfOne: "parte de 1",
+    partOfOne: "proporción (1 = 100%)",
     priceOf: (day) => `precio del ${day}`,
     low: "Extremo inferior del rango (80%)",
     high: "Extremo superior del rango (80%)",
@@ -550,7 +552,7 @@ export const es: Texts = {
       ratios: "Razones",
       valuation: "Valuación",
       reported: "Como se reportó",
-      compare: "Comparar",
+      compare: "Comparación",
       next: "Próximos trimestres",
       past: "Pronósticos pasados",
       sources: "Fuentes",
@@ -562,7 +564,7 @@ export const es: Texts = {
         number: "Núm.",
         sheet: "Hoja",
         cell: "Celda",
-        words: "Palabras de la empresa",
+        words: "Nombre que usa la empresa",
         start: "Primer día",
         end: "Último día",
         value: "Valor exacto",
@@ -596,7 +598,7 @@ export const es: Texts = {
     total: "Total",
     removeOf: (company) => `Eliminar los datos de ${company}`,
     notRemoved: (company) =>
-      `La aplicación no pudo eliminar todos los datos de ${company}. Quizá otro programa los usa.`,
+      `La aplicación no pudo eliminar todos los datos de ${company}. Quizá otro programa los está usando.`,
     notKept: "Tus preferencias no se pueden guardar. Funcionan hasta que cierres la aplicación.",
     source: "Origen de los datos",
     noSource: "Esta versión no tiene un origen de datos, así que no puede descargar empresas.",
@@ -606,8 +608,9 @@ export const es: Texts = {
     version: (version) => `Finance Grimoire ${version}`,
     advice: "Finance Grimoire ofrece datos y explicaciones, no asesoría de inversión.",
     credit:
-      "Los números vienen de los documentos que las empresas entregan a la Comisión de Bolsa y Valores de Estados Unidos (SEC). La SEC no participa en esta aplicación.",
-    license: "La aplicación es software libre con la Licencia Pública General Affero de GNU, versión 3.",
+      "Los números vienen de los reportes que las empresas entregan a la Comisión de Bolsa y Valores de Estados Unidos (SEC). La SEC no participa en esta aplicación.",
+    license:
+      "La aplicación es software libre bajo la Licencia Pública General Affero de GNU, versión\u00a03.",
     licenses: "Licencias",
     noLicenses: "No se pueden leer las licencias.",
   },
@@ -619,7 +622,7 @@ export const es: Texts = {
     pick: "Poner una línea de la tabla en la gráfica, o quitarla",
     choose: "Elegir varias celdas",
     copy: "Copiar las celdas elegidas",
-    escape: "Cerrar el menú o el panel del documento",
+    escape: "Cerrar el menú o el panel de la fuente",
     tabs: "Elegir una parte de una empresa",
     search: "Buscar una empresa",
     export: "Exportar",
