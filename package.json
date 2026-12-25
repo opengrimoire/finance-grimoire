@@ -31,7 +31,8 @@
     "validate": "pnpm run check:format && pnpm run check:rules && pnpm run check:lint && pnpm run check:types && pnpm run test && pnpm run build && pnpm run check:root && pnpm run check:licenses && pnpm run check:audit",
     "test:browser": "pnpm --dir apps/client test:browser",
     "shots": "pnpm --dir apps/client shots",
-    "shots:app": "pnpm --dir apps/client shots:app"
+    "shots:app": "pnpm --dir apps/client shots:app",
+    "test:app": "node apps/client/tests/app/run.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

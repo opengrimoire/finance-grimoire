@@ -125,6 +125,7 @@ You need Node, Rust, `uv`, `cargo-audit` and the [system libraries of Tauri](htt
 | `pnpm run check:data` | Runs the tests that need the original filings or the published files. It downloads missing filings. It is not part of `validate`. |
 | `pnpm run shots` | Saves screenshots of the interface with fixture data, by screen, width, theme and language, in `~/.cache/finance-grimoire/shots` |
 | `pnpm run shots:app` | Saves one screenshot of the real app on a virtual display |
+| `pnpm run test:app` | Uses a built app as a new user does, from an empty profile to work without a connection. See "Packages" in [docs/architecture.md](docs/architecture.md). |
 | `pnpm run check:rules` | Finds colors outside the token file, native controls, texts outside the catalogs and wrong commit messages |
 | `pnpm run check:root` | Checks that a release build stops without a trusted root and with a root for tests |
 

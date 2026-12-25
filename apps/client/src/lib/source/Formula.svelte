@@ -40,28 +40,31 @@
     {const from = $derived(`input-${String(index)}`)}
     <li class="flex min-h-row items-baseline-last gap-2">
       {#if index > 0}{@render signed(sign)}{:else}<span class="w-4"></span>{/if}
-      <span class="min-w-0 flex-1 py-1">
-        {name}
-        {#if !isSamePeriod(input.period, figure.period)}
-          <span class="block text-note text-text-2">{words.format.period(input.period)}</span>
-        {/if}
-      </span>
-      {#if onenter}
-        <CheckButton
-          label={name}
-          figure={input}
-          style={words.format.exactStyle(input)}
-          marked={false}
-          data-step={from}
-          oncheck={() => {
-            onenter(input, from);
-          }}
-        />
-      {:else}
-        <span class="px-2 whitespace-nowrap">
-          <Amount figure={input} style={words.format.exactStyle(input)} />
+      <!-- A number that has no room beside its name goes below it. -->
+      <div class="flex min-w-0 flex-1 flex-wrap items-baseline-last justify-end gap-x-2">
+        <span class="flex-1 py-1">
+          {name}
+          {#if !isSamePeriod(input.period, figure.period)}
+            <span class="block text-note text-text-2">{words.format.period(input.period)}</span>
+          {/if}
         </span>
-      {/if}
+        {#if onenter}
+          <CheckButton
+            label={name}
+            figure={input}
+            style={words.format.exactStyle(input)}
+            marked={false}
+            data-step={from}
+            oncheck={() => {
+              onenter(input, from);
+            }}
+          />
+        {:else}
+          <span class="px-2 whitespace-nowrap">
+            <Amount figure={input} style={words.format.exactStyle(input)} />
+          </span>
+        {/if}
+      </div>
     </li>
   {/each}
   {#if figure.formula === "change"}

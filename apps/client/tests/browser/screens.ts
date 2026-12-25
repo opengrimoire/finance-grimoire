@@ -349,6 +349,15 @@ export const SCREENS: readonly Screen[] = [
     },
   },
   {
+    name: "large-text-formula",
+    open: async (page: Page): Promise<void> => {
+      await enlargeText(page);
+      await openRatios(page, "Boeing");
+      await ratioCell(page, "gross_margin").click();
+      await page.locator('[data-step="input-1"]').waitFor();
+    },
+  },
+  {
     name: "large-text-ratios",
     open: async (page: Page): Promise<void> => {
       await enlargeText(page);

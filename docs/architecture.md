@@ -191,6 +191,30 @@ The settings show the version, the address of the data source, every host that t
 - A few crates have no license file. The app shows the name of their license and their address.
 - The hosts come from `data/source.toml` (`Source::hosts`). The app follows a redirect only to one of them or to a host below one of them, so the sentence cannot differ from what the app does. If GitHub sends downloads to a host with another name, the app needs a new release.
 
+## Packages
+
+**Decided:** an AppImage and a `.deb` for Linux, and an installer for Windows. There is no public release yet.
+
+CI builds the three packages for every pull request and keeps them as files of the workflow for 30 days. They are development builds with the name "Finance Grimoire test". They trust only a small data set that CI signs with keys that exist for one moment, so they cannot read real data, and nobody can use them as a release.
+
+CI then installs the `.deb` and the Windows package, and uses the app as a new user does. The AppImage does only the first steps. `apps/client/tests/app` has this test:
+
+- It controls the real app through the driver of the web view: `WebKitWebDriver` on Linux and `msedgedriver` on Windows. The driver knows the names that a screen reader reads, so a control without a name fails the test.
+- It starts with an empty profile, searches, downloads, checks a reported and a calculated number in the filing, exports, sees a forecast, compares companies, and changes the theme and the language. Then the server stops, and the app opens again without a connection.
+- It does everything three times: with the pointer, with the keyboard alone, and with text at 200%. It saves pictures of the main screens.
+
+To run it on Linux, install the package `webkit2gtk-driver` and name a new folder for the data:
+
+```sh
+cargo run -p fg-publish --example fixture_site -- /tmp/site apps/client/fixtures/companies/{aapl,ba} apps/client/fixtures/histories/nflx
+FG_TRUSTED_ROOT=/tmp/site/root.json pnpm --dir apps/client tauri build --debug --no-bundle
+pnpm run test:app --app target/debug/finance-grimoire --site /tmp/site --pictures /tmp/pictures
+```
+
+`--run pointer`, `--run keyboard` or `--run large-text` does one of the three. A development build saves an exported file in the folder `FG_EXPORT_FOLDER` without a question, because no driver can use the save window of the system.
+
+The bundler of Tauri downloads its own tools for the packages (`linuxdeploy`, the start program of the AppImage, and NSIS) without a lock file. For this reason, packages are built in CI and not on a maintainer machine. **Open:** how to pin these tools before the first public release.
+
 ## Data between devices
 
 **Decided:**

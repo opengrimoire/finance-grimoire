@@ -15,6 +15,10 @@ use crate::commands::CommandError;
 /// Characters that a file name cannot have on Windows. The slash is a folder on every system.
 const NOT_IN_A_NAME: [char; 9] = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
 
+/// Name of the variable that lets a development build save in a folder without a dialog, for automatic tests.
+#[cfg(debug_assertions)]
+const FOLDER_VARIABLE: &str = "FG_EXPORT_FOLDER";
+
 /// A kind of file that the app can write.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -113,13 +117,18 @@ async fn ask_for_path(
     name: &str,
     title: String,
 ) -> Result<Option<PathBuf>, CommandError> {
+    let extension = format.extension();
+    let name = format!("{}.{extension}", file_name(name));
+    #[cfg(debug_assertions)]
+    if let Some(folder) = std::env::var_os(FOLDER_VARIABLE).filter(|folder| !folder.is_empty()) {
+        return Ok(Some(PathBuf::from(folder).join(name)));
+    }
     let (sender, mut answer) = tauri::async_runtime::channel(1);
     let dialog = window.dialog().file();
-    let extension = format.extension();
     dialog
         .set_parent(window)
         .set_title(title)
-        .set_file_name(format!("{}.{extension}", file_name(name)))
+        .set_file_name(name)
         .add_filter(format.name(), &[extension])
         .save_file(move |path| {
             // The command is gone when nobody takes the answer, and then there is nothing to do.

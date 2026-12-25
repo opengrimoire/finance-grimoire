@@ -89,6 +89,6 @@
 
 <style>
   .filings {
-    grid-template-columns: minmax(0, 1fr) auto auto minmax(auto, 10rem);
+    grid-template-columns: minmax(min(9rem, 30%), 1fr) auto auto fit-content(14rem);
   }
 </style>
