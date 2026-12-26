@@ -77,6 +77,23 @@ Good data does not replace judgment. The app helps users build and test their ow
 - **Missing data:** show it as missing. Never fill it silently.
 - **Money:** store exact decimals with an explicit currency and unit. Floating point is only for statistics.
 
+## Scriptorium
+
+[Scriptorium](https://github.com/opengrimoire/scriptorium) is a separate public repository (Apache 2.0) that collects public data for all Open Grimoire projects. Its `AGENTS.md` has its direction and its rules for sources.
+
+**Decided:**
+
+- The collection of data from official sources moves there, starting with Mexico. Do not add new collection work to this repository.
+- The maintainer controls each collection by hand and sees what is saved, missing or expected next. An agent never sends a request to a source unless the maintainer asks for it, and never deletes a downloaded original without confirmation.
+- Users of this app choose only the regions they want.
+
+**Proposed:**
+
+- Scriptorium gives checked data. This app gives it meaning: standardized measures, ratios, valuation, forecasts and explanations.
+- `pipeline/` stays here for the United States until the design of Scriptorium works with Mexico. Then it moves.
+
+Scriptorium has no code yet. Until it does, `pipeline/` and [docs/data-pipeline.md](docs/data-pipeline.md) describe how the data is made. This repository is AGPL and Scriptorium is Apache, so the maintainer approves each part of the code that moves.
+
 ## Docs
 
 | File | Content |
