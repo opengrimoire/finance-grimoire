@@ -485,10 +485,34 @@ impl<'s, 'a> View<'s, 'a> {
             return direct;
         }
         if slot.last == 4 {
-            // An annual report can also give the fourth quarter, but only for some lines.
-            return self.difference(statement, slot).or(direct);
+            // An annual report of the SEC can also give the fourth quarter, but only for some lines. A report
+            // that gives it for every line is read like the other quarters.
+            let whole = direct.filter(|plan| match plan {
+                Plan::Direct(filing, _) => self.has_whole_quarter(statement, slot, *filing),
+                Plan::Difference(..) => false,
+            });
+            return whole
+                .or_else(|| self.difference(statement, slot))
+                .or(direct);
         }
         direct.or_else(|| self.difference(statement, slot))
+    }
+
+    /// Tells whether a filing gives the last quarter of a year for every line that it gives for the year.
+    fn has_whole_quarter(&self, statement: Statement, slot: Slot, filing: usize) -> bool {
+        let [year, _] = to_date(slot);
+        let mut lines = 0;
+        for (measure, entry) in self.source.measures.iter().enumerate() {
+            if entry.measure.statement != statement || self.reading(measure, year, filing).is_none()
+            {
+                continue;
+            }
+            if self.reading(measure, slot, filing).is_none() {
+                return false;
+            }
+            lines += 1;
+        }
+        lines > 0
     }
 
     /// Chooses the two filings of a difference. The best pair has the fewest measures
