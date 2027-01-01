@@ -123,6 +123,13 @@ impl Company {
             Source::Cnbv => self.cnbv.as_deref(),
         }
     }
+
+    /// Tells whether a second reading of the numbers of the company exists, to compare with. Only the SEC
+    /// publishes the numbers that it read from each filing.
+    #[must_use]
+    pub fn has_second_reading(&self) -> bool {
+        !self.ciks.is_empty()
+    }
 }
 
 /// What a company does. The name comes from the code of the SEC, if the company has one.
@@ -355,6 +362,21 @@ mod tests {
         for split in &splits {
             assert!(known.contains(split.company.as_str()), "{}", split.company);
         }
+    }
+
+    #[test]
+    fn only_a_company_of_the_sec_has_a_second_reading() {
+        let companies = read_companies(&rules("companies.toml")).expect("valid companies");
+        let has = |id: &str| {
+            companies
+                .companies
+                .iter()
+                .find(|company| company.id == id)
+                .expect("a company")
+                .has_second_reading()
+        };
+        assert!(has("aapl"));
+        assert!(!has("walmex"));
     }
 
     #[test]
