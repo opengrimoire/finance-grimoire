@@ -82,6 +82,22 @@ export class Session {
     return (await this.#send("POST", "/execute/sync", { script, args: values })) as Answer;
   }
 
+  /**
+   * Runs a function in the page and waits for what its promise gives. It is sent as text, so it can use nothing
+   * from outside.
+   */
+  async wait<Arguments extends readonly unknown[], Answer>(
+    work: (...values: Arguments) => Promise<Answer>,
+    ...values: Sent<Arguments>
+  ): Promise<Answer> {
+    // The driver adds one last value, the function that ends the script.
+    const script = `const values = Array.from(arguments); const end = values.pop(); (${work.toString()})(...values).then((answer) => end({ answer }), (error) => end({ failure: String(error) }));`;
+    const result = await this.#send("POST", "/execute/async", { script, args: values });
+    if (!isRecord(result)) throw new Error("The page gave no answer.");
+    if ("failure" in result) throw new Error(`The page failed: ${String(result["failure"])}`);
+    return result["answer"] as Answer;
+  }
+
   /** Finds an element with a function that runs in the page. */
   async element<Arguments extends readonly unknown[]>(
     work: (...values: Arguments) => unknown,
@@ -159,6 +175,7 @@ export async function command(
   throw new Error(`${method} ${path}: ${message}`);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** Tells whether a value of unknown shape has names and values. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }

@@ -3,8 +3,8 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 
 import type { Hand } from "./hand.ts";
-import { type Wanted, enlarge, find, readMark, readText } from "./page.ts";
-import { until } from "./webdriver.ts";
+import { type Wanted, enlarge, find, readMark, readText, storedChoices } from "./page.ts";
+import { isRecord, until } from "./webdriver.ts";
 
 /** What the steps need to know. */
 export interface Place {
@@ -50,6 +50,11 @@ async function openCompany(hand: Hand, name: string): Promise<void> {
 async function start({ hand, isLarge }: Place): Promise<void> {
   await hand.see({ role: "searchbox" });
   if (isLarge) await hand.session.run(enlarge);
+}
+
+/** Tells whether the core stored these choices. */
+function hasStored(answer: unknown, wanted: Readonly<Record<string, string>>): boolean {
+  return isRecord(answer) && Object.entries(wanted).every(([name, value]) => answer[name] === value);
 }
 
 /** The first steps: they need the list, a download, the index and the page of a filing. */
@@ -176,6 +181,10 @@ export const ONLINE: readonly Step[] = [
       await hand.use({ role: "radio", name: "Dark" });
       await hand.use({ role: "radio", name: "Español" });
       await hand.see({ role: "heading", name: "Configuración" });
+      // The next start reads the choices from the core, and the page shows them before the core has them.
+      await until("the choices in the core", async () =>
+        hasStored(await hand.session.wait(storedChoices), { theme: "dark", language: "es" }),
+      );
       await place.picture("settings");
     },
   },
