@@ -1,7 +1,8 @@
 """Cuts published companies into the small companies of the interface tests.
 
 Each one shows cases that others do not have: Boeing has losses, a negative equity and restated numbers,
-and Netflix has no inventories and a share split. The files keep the layout of the published ones, but
+Netflix has no inventories and a share split, and Cemex reports under IFRS to the CNBV, first in pesos and
+then in dollars, with no pages and no prices. The files keep the layout of the published ones, but
 only with the filings of some years, the facts that the statements can use, and the parts of the pages
 that show them. The result goes to ``apps/client/fixtures/companies``.
 
@@ -9,7 +10,8 @@ The forecast needs many years, so ``apps/client/fixtures/histories`` has the inc
 of one company. Its archive of pages is empty, and it has no prices.
 
 The published files must be on this device. Start it with ``uv run --frozen python -I cut_companies.py``
-in this folder, and then record the answers again.
+in this folder, and then record the answers again. With names of companies after the file, it cuts only those.
+``FG_DATA_DIR`` chooses the data folder, as in the pipeline.
 """
 
 import io
@@ -43,6 +45,7 @@ MEASURES = REPOSITORY / "data/measures.toml"
 FILED = {
     "ba": (date(2020, 10, 1), date(2022, 10, 31)),
     "nflx": (date(2024, 1, 1), date(2026, 12, 31)),
+    "cemex": (date(2018, 7, 1), date(2020, 3, 1)),
 }
 """First and last filing date of each company."""
 
@@ -208,6 +211,26 @@ def cut_history(published: Path, company: str) -> None:
     install(target, batch, names, batch["filings"])
 
 
+def columns_of(path: Path, usual: pa.Schema) -> pa.Schema:
+    """Return the columns of a published file.
+
+    Parameters
+    ----------
+    path : Path
+        The published file.
+    usual : pyarrow.Schema
+        Columns that the pipeline of this repository writes.
+
+    Returns
+    -------
+    pyarrow.Schema
+        The usual columns when the file has them, and else the columns of the file. A file of another source
+        names its source and has no number of the SEC.
+    """
+    own = pq.read_schema(path)
+    return usual if own.names == usual.names else own
+
+
 def cut(published: Path, company: str, first: date, last: date) -> None:
     """Write one small company.
 
@@ -234,15 +257,17 @@ def cut(published: Path, company: str, first: date, last: date) -> None:
     filings = [one for one in batch["filings"] if first <= date.fromisoformat(one["filed"]) <= last]
     kept = {filing["accession"] for filing in filings}
 
+    line_columns = columns_of(newest["lines"], LINE_SCHEMA)
+    fact_columns = columns_of(newest["facts"], FACT_SCHEMA)
     lines = [
         row
-        for row in pq.read_table(newest["lines"], schema=LINE_SCHEMA).to_pylist()
+        for row in pq.read_table(newest["lines"], schema=line_columns).to_pylist()
         if row["accession"] in kept and row["statement"]
     ]
     ruled = set(named_tags(tomllib.loads(MEASURES.read_text()))) - {row["tag"] for row in lines}
     facts = [
         row
-        for row in pq.read_table(newest["facts"], schema=FACT_SCHEMA).to_pylist()
+        for row in pq.read_table(newest["facts"], schema=fact_columns).to_pylist()
         if row["accession"] in kept
         and row["value"] is not None
         and (row["statement"] or (row["tag"] in ruled and not row["dimensions"]))
@@ -257,16 +282,22 @@ def cut(published: Path, company: str, first: date, last: date) -> None:
     target = TARGET / company
     target.mkdir(parents=True, exist_ok=True)
     names = {kind: f"{company}-{BATCH}-{path.name.split('-', 2)[2]}" for kind, path in newest.items()}
-    prices = pq.read_table(newest["prices"], schema=PRICE_SCHEMA).to_pylist()
-    write_rows(target / names["prices"], PRICE_SCHEMA, [row for row in prices if first <= row["day"] <= last])
-    write_rows(target / names["facts"], FACT_SCHEMA, facts)
-    write_rows(target / names["lines"], LINE_SCHEMA, lines)
-    write_pages(newest["pages"], target / names["pages"], facts)
+    if "prices" in newest:
+        prices = pq.read_table(newest["prices"], schema=PRICE_SCHEMA).to_pylist()
+        kept_prices = [row for row in prices if first <= row["day"] <= last]
+        write_rows(target / names["prices"], PRICE_SCHEMA, kept_prices)
+    write_rows(target / names["facts"], fact_columns, facts)
+    write_rows(target / names["lines"], line_columns, lines)
+    if "pages" in newest:
+        write_pages(newest["pages"], target / names["pages"], facts)
     install(target, batch, names, filings)
     print(f"{company}: {len(filings)} filings, {len(facts)} facts, {len(lines)} lines")
 
 
 if __name__ == "__main__":
-    for company, (first, last) in FILED.items():
+    wanted = sys.argv[1:] or list(FILED)
+    for company in wanted:
+        first, last = FILED[company]
         cut(load_config().data_dir / "published", company, first, last)
-    cut_history(load_config().data_dir / "published", HISTORY)
+    if HISTORY in wanted:
+        cut_history(load_config().data_dir / "published", HISTORY)

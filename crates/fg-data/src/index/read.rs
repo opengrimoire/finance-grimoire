@@ -63,6 +63,9 @@ pub struct StandardStatement {
 pub struct Summary {
     /// The newest quarter.
     pub last: Heading,
+    /// Accounting standard of the newest filing, for example `ifrs`. Numbers of two standards are not
+    /// directly comparable.
+    pub standard: String,
     /// Revenue of the newest 12 months.
     pub revenue: Figure,
     /// Its change since the 12 months of a year before, if the company has them.

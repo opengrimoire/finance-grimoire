@@ -64,7 +64,7 @@ pub struct Filing {
     #[serde(default)]
     pub source: Source,
     /// Identifier of the filer at the SEC. A filing of another source has none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub cik: Option<i64>,
     /// Identifier of the filing.
     pub accession: String,
@@ -269,19 +269,23 @@ impl Company {
     ///
     /// # Errors
     ///
-    /// Fails if the company has no such document.
+    /// Fails if the company has no such document, or if the source of the filing gives no pages.
     pub fn page_file(&self, accession: &str, document: &str) -> Result<PathBuf, PageError> {
-        let pages = self
+        let (batch, filing) = self
             .batches
             .iter()
-            .find(|batch| {
-                batch.filings.iter().any(|filing| {
+            .find_map(|batch| {
+                let filing = batch.filings.iter().find(|filing| {
                     filing.accession == accession
                         && filing.documents.iter().any(|one| one.name == document)
-                })
+                })?;
+                Some((batch, filing))
             })
-            .and_then(|batch| batch.file(FileKind::Pages))
             .ok_or(PageError::Missing)?;
+        if !filing.source.has_pages() {
+            return Err(PageError::NoPages);
+        }
+        let pages = batch.file(FileKind::Pages).ok_or(PageError::Missing)?;
         Ok(self.path(pages))
     }
 }

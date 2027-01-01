@@ -49,6 +49,8 @@ pub const REVENUE: &str = "revenue";
 pub struct Content {
     /// What they are made from.
     pub origin: String,
+    /// Accounting standard of the newest filing, for example `ifrs`. A company without filings has none.
+    pub standard: Option<String>,
     pub measures: Vec<String>,
     pub columns: Vec<Column>,
     /// What a table shows of the ratios in each column.
@@ -143,6 +145,11 @@ impl Content {
             .iter()
             .map(|measure| measure.id.clone())
             .collect();
+        let standard = facts
+            .iter()
+            .filter(|fact| day.is_none_or(|day| fact.filing.filed <= day))
+            .max_by_key(|fact| fact.filing.filed)
+            .map(|fact| fact.standard.clone());
         let market = Market::new(&rules.splits, id, &company.shares, &facts, &prices);
         let statements = Statements {
             measures: &measures,
@@ -156,6 +163,7 @@ impl Content {
         });
         Ok(Self {
             origin,
+            standard,
             ratios: ratios.collect(),
             measures,
             columns,
@@ -192,6 +200,7 @@ impl Content {
         let revenue = year.figures[place].clone();
         Some(Summary {
             last: Heading::of(of(Periods::Quarters)?),
+            standard: self.standard.clone()?,
             change: before.map(|before| change(revenue.clone(), before.figures[place].clone())),
             revenue,
         })
