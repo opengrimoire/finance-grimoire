@@ -85,7 +85,7 @@ impl SourceFolder {
         self.0.join("lines.parquet")
     }
 
-    /// Returns the file with the closing prices. A company without a source of prices has no such file.
+    /// Returns the file with the prices. A company without a source of prices has no such file.
     #[must_use]
     pub fn prices(&self) -> PathBuf {
         self.0.join("prices.parquet")
@@ -111,7 +111,14 @@ impl SourceFolder {
         self.0.join("second-reading.parquet")
     }
 
-    /// Reads the closing prices. A company without the file has none.
+    /// Returns the file with what funds told the SEC about the shares of the company. Scriptorium writes it
+    /// for a company whose shares funds report, and it is never published: the prices come from it.
+    #[must_use]
+    pub fn fund_holdings(&self) -> PathBuf {
+        self.0.join("fund-holdings.parquet")
+    }
+
+    /// Reads the prices. A company without the file has none.
     ///
     /// # Errors
     ///

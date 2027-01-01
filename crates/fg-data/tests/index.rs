@@ -628,6 +628,7 @@ async fn a_typed_price_changes_the_last_column() {
         ticker: "NFLX".to_owned(),
         day: last,
         value: Decimal::ONE,
+        currency: "USD".to_owned(),
         origin: PriceOrigin::Typed,
     }]);
     let now = ask(old).await.now.expect("a column");
@@ -656,7 +657,7 @@ async fn netflix(index: &Index, rules: &Arc<Rules>) -> Forecast {
 #[tokio::test]
 async fn other_forecasts_need_another_version_of_the_index() {
     const FORECAST: (u32, &str) = (
-        11,
+        12,
         "5a58a06656e69df06bb2b84003d39e376b6a3041aa91dd416a3cddfc81b7f37f",
     );
     let device = Device::from("histories", "version", "nflx");

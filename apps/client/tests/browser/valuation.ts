@@ -9,8 +9,8 @@ const NO_PRICE =
   /^(The app has no price of this company\.|La aplicación no tiene un precio de esta empresa\.)$/u;
 
 /**
- * Opens the valuation of a company on a fixed day, because the days of the form depend on it. A company without
- * prices has no form.
+ * Opens the valuation of a company on a fixed day, because the days of the form depend on it. A company whose
+ * classes take no prices has no form.
  */
 export async function openValuation(page: Page, name: string): Promise<void> {
   await page.clock.setFixedTime(new Date(2026, 11, 24, 12));
@@ -22,7 +22,11 @@ export async function openValuation(page: Page, name: string): Promise<void> {
 /** Uses the price that the core of the tests accepts. */
 export async function typePrice(page: Page): Promise<void> {
   await page.getByRole("combobox", { name: /^(Day|Día)( |$)/u }).click();
-  await page.getByRole("option", { name: TYPED_PRICE.day.slice(0, 2) }).click();
+  // The newest days come first, and a company without prices has the same day of earlier months below.
+  await page
+    .getByRole("option", { name: TYPED_PRICE.day.slice(0, 2) })
+    .first()
+    .click();
   await page.getByRole("textbox").fill(TYPED_PRICE.value);
   await page.getByRole("textbox").press("Enter");
   await page.getByRole("columnheader", { name: /(Typed price|Precio escrito)$/u }).waitFor();

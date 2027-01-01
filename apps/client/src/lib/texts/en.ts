@@ -16,6 +16,9 @@ export const en = {
       return many + what + (has.perShare ? ", except per share" : "");
     },
     perShare: (currency: string): string => `${currency} per share`,
+    /** A unit of trade has several shares that are only traded together. */
+    perUnit: (currency: string): string => `${currency} per unit`,
+    units: "units",
     shares: "shares",
     days: "days",
     times: "times",
@@ -323,6 +326,8 @@ export const en = {
   valuation: {
     /** Under the price, with its day. */
     closing: (day: string): string => `Closing price of ${day}, from the SEC`,
+    /** A price that funds reported is not a closing price. */
+    funds: (day: string): string => `Price that funds reported to the SEC for ${day}`,
     typed: (day: string): string => `Price that you typed for ${day}`,
     none: "The app has no price of this company.",
     another: "Type a newer price",
@@ -546,15 +551,20 @@ export const en = {
       split: "New shares for each old share",
       mistaken_unit: "Correction of the unit",
       days: "Days in the period",
+      shares_per_unit: "Shares in one unit",
     },
     givenWhy: {
       split:
         "The company split its shares after the filing with the other number. This step makes that number count the new shares.",
       mistaken_unit: "The filing gives this number in another unit than it says, and this corrects it.",
       days: "The app counts the days of the period, with the first and the last one.",
+      shares_per_unit:
+        "These shares are only traded as a unit of several shares, and a price is for one unit. The annual report of the company says how many shares a unit has.",
     },
     priceOf: (ticker: string): string => `Price of ${ticker}`,
     coverShares: "Shares on the cover of the filing",
+    /** Names the shares of a company counted as units of trade. */
+    units: "Units",
     /** Names the value of one class of shares. */
     classOf: (name: string): string => `Class ${name} shares`,
     priceWhy: {
@@ -562,6 +572,8 @@ export const en = {
         `This is the closing price of the day, as it was then. It comes from the file of the SEC about shares that were not delivered. Each row of the file has the price of the trading day before, and this one is of ${reported}.`,
       holdings: (reports: number, reported: string): string =>
         `This is the closing price of the day, as it was then. It comes from ${reports === 1 ? "the report of one fund" : `the reports of ${String(reports)} funds`} to the SEC about the shares that they owned on ${reported}. The price is the value of the shares divided by their number${reports === 1 ? "" : ", and the app takes the middle one"}.`,
+      funds: (agreeing: number, funds: number, reported: string): string =>
+        `Funds tell the SEC what they held on the last day of each month. This price is the value of the holding of one fund divided by its number of shares or units. A value in US dollars uses the exchange rate of the same report. ${String(agreeing)} of ${String(funds)} funds have this price or one very close to it, and this fund is the one in the middle. The SEC got its report on ${reported}. It is not a closing price of an exchange.`,
       typed: "You typed this price. It is only on this device.",
     },
     versions: "Other filings give another number:",

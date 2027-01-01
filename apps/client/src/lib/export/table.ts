@@ -1,5 +1,5 @@
 import type { Figure } from "$lib/backend";
-import { type Measure, measureOf } from "$lib/format/format";
+import { isPerUnit, type Measure, measureOf } from "$lib/format/format";
 import type { Words } from "$lib/texts/index.svelte";
 import { type NumberStyle, type RowKind, type SheetCell, textCell } from "./workbook";
 
@@ -84,7 +84,9 @@ export function exactUnit(unit: string, { format, t }: Language): string {
   const measure = measureOf(unit);
   if (measure === "percent") return t.export.partOfOne;
   if (measure === "money") return unit;
-  return measure === "per_share" ? t.units.perShare(unit.split("/", 1)[0] ?? unit) : format.unit(unit);
+  if (measure !== "per_share") return format.unit(unit);
+  const code = unit.split("/", 1)[0] ?? unit;
+  return isPerUnit(unit) ? t.units.perUnit(code) : t.units.perShare(code);
 }
 
 /** Makes the cell with the unit of some figures. Figures without a number have none. */

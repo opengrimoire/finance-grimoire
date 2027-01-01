@@ -15,6 +15,8 @@ export const es: Texts = {
       return line.charAt(0).toUpperCase() + line.slice(1);
     },
     perShare: (currency) => `${currency} por acción`,
+    perUnit: (currency) => `${currency} por unidad`,
+    units: "unidades",
     shares: "acciones",
     days: "días",
     times: "veces",
@@ -303,6 +305,7 @@ export const es: Texts = {
   },
   valuation: {
     closing: (day) => `Precio de cierre del ${day}, de la SEC`,
+    funds: (day) => `Precio que reportaron fondos a la SEC para el ${day}`,
     typed: (day) => `Precio que escribiste para el ${day}`,
     none: "La aplicación no tiene un precio de esta empresa.",
     another: "Escribir un precio más reciente",
@@ -502,21 +505,27 @@ export const es: Texts = {
       split: "Acciones nuevas por cada acción anterior",
       mistaken_unit: "Corrección de la unidad",
       days: "Días del periodo",
+      shares_per_unit: "Acciones por unidad",
     },
     givenWhy: {
       split:
         "La empresa dividió sus acciones después del reporte con el otro número. Este paso hace que ese número cuente las acciones nuevas.",
       mistaken_unit: "El reporte da este número en una unidad distinta de la que dice, y esto lo corrige.",
       days: "La aplicación cuenta los días del periodo, con el primero y el último.",
+      shares_per_unit:
+        "Estas acciones solo se negocian en unidades de varias acciones, y un precio es de una unidad. El reporte anual de la empresa dice cuántas acciones tiene una unidad.",
     },
     priceOf: (ticker) => `Precio de ${ticker}`,
     coverShares: "Acciones en la portada del reporte",
+    units: "Unidades",
     classOf: (name) => `Acciones clase ${name}`,
     priceWhy: {
       fails: (reported) =>
         `Es el precio de cierre del día, sin ajustes posteriores. Viene del archivo de la SEC sobre acciones que no se entregaron. Cada fila del archivo tiene el precio del día de operación anterior, y esta es del ${reported}.`,
       holdings: (reports, reported) =>
         `Es el precio de cierre del día, sin ajustes posteriores. Viene ${reports === 1 ? "del reporte de un fondo" : `de los reportes de ${String(reports)} fondos`} a la SEC sobre las acciones que tenían el ${reported}. El precio es el valor de las acciones entre su número${reports === 1 ? "" : ", y la aplicación toma el de en medio"}.`,
+      funds: (agreeing, funds, reported) =>
+        `Los fondos informan a la SEC lo que tenían el último día de cada mes. Este precio es el valor de la posición de un fondo entre su número de acciones o de unidades. Un valor en dólares usa el tipo de cambio del mismo reporte. ${String(agreeing)} de ${String(funds)} fondos tienen este precio o uno muy cercano, y este fondo es el de en medio. La SEC recibió su reporte el ${reported}. No es un precio de cierre de una bolsa.`,
       typed: "Tú escribiste este precio. Solo está en este dispositivo.",
     },
     versions: "Otros reportes dan otro número:",

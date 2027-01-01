@@ -3,7 +3,7 @@ import findProblems from "./axe";
 import { charts, openCompany } from "./company";
 import { numberOf, openCompareFirst } from "./compare";
 import { explanation } from "./explain";
-import { openValuation } from "./valuation";
+import { openValuation, typePrice } from "./valuation";
 
 /** The company of the fixtures that files with the CNBV. It reports in pesos first and in dollars later. */
 const COMPANY = "Cemex";
@@ -51,12 +51,22 @@ test("the reports have the names of the CNBV and no page to open", async ({ page
   expect(await findProblems(page)).toEqual([]);
 });
 
-test("the valuation has no price and takes none", async ({ page }) => {
+test("the valuation takes a price for one unit of shares, in the currency of the statements", async ({
+  page,
+}) => {
   await openValuation(page, COMPANY);
   await expect(page.getByText("The app has no price of this company.")).toBeVisible();
-  await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Use this price" })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: /^Day/u })).toHaveCount(0);
+  await typePrice(page);
+  const price = page.getByRole("button", { name: "Price of CEMEX 123.45" });
+  // A CPO of Cemex has three shares, so the price is not for one share.
+  await expect(price.locator("xpath=..")).toContainText("US dollars per unit");
+  await price.click();
+  await expect(panel(page)).toContainText("You typed this price.");
+  await page.getByRole("button", { name: /^Market value/u }).click();
+  await panel(page)
+    .getByRole("button", { name: /^Units/u })
+    .click();
+  await expect(panel(page)).toContainText("Shares in one unit");
   expect(await findProblems(page)).toEqual([]);
 });
 

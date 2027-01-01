@@ -34,10 +34,7 @@ pub fn copy_rows(path: &Path, keep: &[bool]) -> Result<Vec<u8>> {
     {
         return Err(ParquetError::General("nested columns".to_owned()));
     }
-    let properties = WriterProperties::builder()
-        .set_created_by(CREATED_BY.to_owned())
-        .set_compression(Compression::ZSTD(ZstdLevel::try_new(COMPRESSION)?))
-        .build();
+    let properties = properties()?;
     let mut writer =
         SerializedFileWriter::new(Vec::new(), schema.root_schema_ptr(), Arc::new(properties))?;
     let mut rest = keep;
@@ -123,4 +120,16 @@ fn copy<T: DataType>(
     to.typed::<T>()
         .write_batch(&kept, optional.then_some(&*kept_levels), None)?;
     Ok(())
+}
+
+/// Returns how every file of rows is written, so that the same rows give the same bytes.
+///
+/// # Errors
+///
+/// Fails if the library refuses the level of compression.
+pub(crate) fn properties() -> Result<WriterProperties> {
+    Ok(WriterProperties::builder()
+        .set_created_by(CREATED_BY.to_owned())
+        .set_compression(Compression::ZSTD(ZstdLevel::try_new(COMPRESSION)?))
+        .build())
 }

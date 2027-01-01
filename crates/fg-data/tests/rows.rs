@@ -82,7 +82,8 @@ fn price_row(price: &Price) -> Value {
             reported,
             reports,
         } => ("holdings", address, reported, Some(reports)),
-        PriceOrigin::Typed => panic!("nobody typed {price:?}"),
+        // The maintainer tool writes the prices of funds, and its tests read them.
+        PriceOrigin::Funds { .. } | PriceOrigin::Typed => panic!("not in this file: {price:?}"),
     };
     json!({
         "ticker": price.ticker,

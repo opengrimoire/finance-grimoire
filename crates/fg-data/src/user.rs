@@ -241,17 +241,18 @@ impl UserData {
     ///
     /// Fails if the database cannot be read.
     pub async fn typed_quote(&self, company: &str) -> Result<Option<Quote>, UserDataError> {
-        let rows: Vec<(String, String, String)> = sqlx::query_as(
-            "SELECT ticker, day, value FROM typed_prices WHERE company = ?1 ORDER BY ticker",
+        let rows: Vec<(String, String, String, String)> = sqlx::query_as(
+            "SELECT ticker, day, value, currency FROM typed_prices WHERE company = ?1 ORDER BY ticker",
         )
         .bind(company)
         .fetch_all(&self.pool)
         .await?;
-        let read = |(ticker, day, value): (String, String, String)| {
+        let read = |(ticker, day, value, currency): (String, String, String, String)| {
             Some(Price {
                 ticker,
                 day: day.parse::<Date>().ok()?,
                 value: Decimal::from_str_exact(&value).ok()?,
+                currency,
                 origin: PriceOrigin::Typed,
             })
         };
@@ -279,12 +280,14 @@ impl UserData {
             .await?;
         for price in quote.map(Quote::prices).unwrap_or_default() {
             sqlx::query(
-                "INSERT INTO typed_prices (company, ticker, day, value) VALUES (?1, ?2, ?3, ?4)",
+                "INSERT INTO typed_prices (company, ticker, day, value, currency) \
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
             )
             .bind(company)
             .bind(&price.ticker)
             .bind(price.day.to_string())
             .bind(price.value.to_string())
+            .bind(&price.currency)
             .execute(&mut *transaction)
             .await?;
         }
@@ -377,18 +380,20 @@ mod tests {
 
     #[tokio::test]
     async fn typed_prices_are_exact_and_belong_to_one_company() {
-        let quote = |prices: &[(&str, &str)]| {
+        let quote = |currency: &str, prices: &[(&str, &str)]| {
             let prices = prices.iter().map(|(ticker, value)| Price {
                 ticker: (*ticker).to_owned(),
                 day: date(2026, 12, 23),
                 value: value.parse().expect("a number"),
+                currency: currency.to_owned(),
                 origin: PriceOrigin::Typed,
             });
             Quote::new(prices.collect()).expect("prices of one day")
         };
         let data = UserData::temporary().await.expect("a database");
-        let two = quote(&[("GOOG", "312.10000001"), ("GOOGL", "311.5")]);
-        let one = quote(&[("GOOG", "313")]);
+        let two = quote("USD", &[("GOOG", "312.10000001"), ("GOOGL", "311.5")]);
+        // A price keeps its currency.
+        let one = quote("MXN", &[("GOOG", "313")]);
         for (company, quote) in [("googl", &two), ("aapl", &one)] {
             data.save_quote(company, Some(quote)).await.expect("saved");
         }

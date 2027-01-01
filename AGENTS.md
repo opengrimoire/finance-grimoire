@@ -34,7 +34,7 @@ Good data does not replace judgment. The app helps users build and test their ow
 
 **Decided first version, built:** 20 US companies with statements, ratios, one forecast, charts, comparison and export. The ratios include valuation ratios, which need share prices.
 
-**Proposed, built and not published:** the app also reads the data that Scriptorium extracts for 10 Mexican companies. They have statements, a forecast and the ratios that need no share price. They follow IFRS, and the app says so. Mexican share prices are **open**, so valuation ratios are missing for these companies.
+**Proposed, built and not published:** the app also reads the data that Scriptorium extracts for 10 Mexican companies. They have statements, a forecast and the ratios that need no share price. They follow IFRS, and the app says so. The app can calculate month-end prices of their shares from the holdings that funds report to the SEC, and it takes a typed price. No report of funds is downloaded yet, so valuation ratios need a typed price for now.
 
 **Intended capabilities.** The first version has the statements, a revenue forecast, and all the ratios of the third point. The other points do not exist yet:
 

@@ -1,10 +1,10 @@
-//! Reads the Parquet files that the pipeline writes.
+//! Reads the Parquet files that the pipeline, the maintainer tool and Scriptorium write.
 
 use std::fs::File;
 use std::path::Path;
 
 use fg_core::fact::{Fact, FilingKey, Line, Place, PlaceKind, Source, Statement};
-use fg_core::market::{Price, PriceOrigin};
+use fg_core::market::{DOLLARS, Price, PriceOrigin, is_currency_code};
 use jiff::Span;
 use jiff::civil::Date;
 use parquet::file::reader::{FileReader, SerializedFileReader};
@@ -90,6 +90,21 @@ const SECOND_READING: [&str; 10] = [
 pub const SECOND_READING_STANDARD: &str = "second-reading";
 const PRICE: [&str; 7] = [
     "ticker", "day", "value", "source", "address", "reported", "reports",
+];
+/// Columns that the prices of funds have. The other prices are in dollars and have no number of funds.
+const PRICE_IF_THERE: [&str; 2] = ["currency", "funds"];
+const FUND_HOLDING: [&str; 11] = [
+    "accession",
+    "filed",
+    "reported",
+    "holding",
+    "balance",
+    "unit",
+    "currency",
+    "value",
+    "exchange_rate",
+    "series",
+    "registrant_cik",
 ];
 
 /// Reads the facts of a company, in the order of the file.
@@ -188,13 +203,17 @@ pub fn read_lines(path: &Path) -> Result<Vec<Line>, RowError> {
     })
 }
 
-/// Reads the closing prices of a company, in the order of the file.
+/// Reads the prices of a company, in the order of the file. A price without a currency is in dollars.
 ///
 /// # Errors
 ///
 /// Fails if the file is not a complete file of prices. It never skips a row.
 pub fn read_prices(path: &Path) -> Result<Vec<Price>, RowError> {
-    read(path, &PRICE, &[], |row| {
+    read(path, &PRICE, &PRICE_IF_THERE, |row| {
+        let count = |field: &Field| as_int(field).and_then(|count| u32::try_from(count).ok());
+        let currency = row.if_there("currency", |field| {
+            as_text(field).filter(|code| is_currency_code(code))
+        })?;
         let address = row.text("address")?;
         let origin = match row.text("source")?.as_str() {
             "fails" => PriceOrigin::Fails {
@@ -204,9 +223,15 @@ pub fn read_prices(path: &Path) -> Result<Vec<Price>, RowError> {
             "holdings" => PriceOrigin::Holdings {
                 address,
                 reported: row.date("reported")?,
-                reports: row.required("reports", |field| {
-                    as_int(field).and_then(|count| count.try_into().ok())
-                })?,
+                reports: row.required("reports", count)?,
+            },
+            "funds" => PriceOrigin::Funds {
+                address,
+                reported: row.date("reported")?,
+                agreeing: row.required("reports", count)?,
+                funds: row
+                    .if_there("funds", count)?
+                    .ok_or(RowError::MissingColumn("funds"))?,
             },
             other => {
                 return Err(RowError::Value {
@@ -215,11 +240,71 @@ pub fn read_prices(path: &Path) -> Result<Vec<Price>, RowError> {
                 });
             }
         };
+        let currency = match (currency, &origin) {
+            (Some(currency), _) => currency,
+            // Funds report values that the maintainer tool changes to another currency, so it always says which.
+            (None, PriceOrigin::Funds { .. }) => return Err(RowError::MissingColumn("currency")),
+            (None, _) => DOLLARS.to_owned(),
+        };
         Ok(Price {
             ticker: row.text("ticker")?,
             day: row.date("day")?,
             value: row.required("value", as_decimal)?,
+            currency,
             origin,
+        })
+    })
+}
+
+/// One holding of a share that a fund reported to the SEC (Form N-PORT), as Scriptorium keeps it.
+///
+/// The numbers stay as texts, because funds write them with any number of digits. Nothing is chosen: the same
+/// holding can be there twice, and a corrected report stays beside its correction.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FundHolding {
+    /// The report.
+    pub accession: String,
+    /// Day on which the SEC got the report.
+    pub filed: Date,
+    /// Day of the holdings.
+    pub reported: Date,
+    /// Number of the holding in the data set of the SEC.
+    pub holding: String,
+    /// How much the fund holds.
+    pub balance: Option<String>,
+    /// Unit of the balance, for example `NS` for a number of shares.
+    pub unit: Option<String>,
+    /// Currency of the holding.
+    pub currency: Option<String>,
+    /// Value of the holding in US dollars.
+    pub value: Option<String>,
+    /// Exchange rate between the currency of the holding and the US dollar. Funds write it in both directions.
+    pub exchange_rate: Option<String>,
+    /// Number of the fund at the SEC, if the data set has it.
+    pub series: Option<String>,
+    /// Number at the SEC of the company that sent the report, if the data set has it.
+    pub registrant_cik: Option<String>,
+}
+
+/// Reads what funds reported about the shares of a company, as Scriptorium writes it, in the order of the file.
+///
+/// # Errors
+///
+/// Fails if the file is not a complete file of such holdings. It never skips a row.
+pub fn read_fund_holdings(path: &Path) -> Result<Vec<FundHolding>, RowError> {
+    read(path, &FUND_HOLDING, &[], |row| {
+        Ok(FundHolding {
+            accession: row.text("accession")?,
+            filed: row.date("filed")?,
+            reported: row.date("reported")?,
+            holding: row.text("holding")?,
+            balance: row.optional_text("balance")?,
+            unit: row.optional_text("unit")?,
+            currency: row.optional_text("currency")?,
+            value: row.optional_text("value")?,
+            exchange_rate: row.optional_text("exchange_rate")?,
+            series: row.optional_text("series")?,
+            registrant_cik: row.optional_text("registrant_cik")?,
         })
     })
 }

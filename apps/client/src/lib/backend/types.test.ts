@@ -284,6 +284,13 @@ describe("answers of the core", () => {
         },
         price({ name: "fails", address: "https://www.sec.gov/a.zip", reported: "2026-09-26" }),
         price({ name: "holdings", address: "https://www.sec.gov/b.zip", reported: "2026-09-26", reports: 3 }),
+        price({
+          name: "funds",
+          address: "https://www.sec.gov/c-index.htm",
+          reported: "2026-09-26",
+          agreeing: 6,
+          funds: 7,
+        }),
         price({ name: "typed" }),
       ],
       notes: [

@@ -51,7 +51,7 @@ This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.h
 
 The first version has the public prices and the typed price.
 
-**Open for Mexico:** the SEC has no prices of Mexican shares. A Mexican price is in pesos, and many companies trade in units of several shares. Until a source and these rules are decided, the app has no price for a Mexican company and takes no typed one. `prices = false` in `data/companies.toml` marks such a share class.
+A price is for one share, or for one unit of trade if the shares trade only as units. It is in US dollars for a share of the United States. [Mexican prices](#mexican-prices) has the rules for Mexico.
 
 Two SEC data sets contain real closing prices of US companies. Tested in December 2026 with the current S&P 500 members:
 
@@ -70,3 +70,25 @@ Private providers, with terms and plans read in December 2026:
 - **Why not Yahoo:** packages such as `quantmod` and `yfinance` can download its prices, but its terms forbid automated collection without permission. Yahoo has no official API, and it changes or blocks the access without notice.
 
 Do not calculate a valuation ratio from a price that is adjusted for dividends. Use the real closing price, with share counts or earnings per share on the same split basis.
+
+### Mexican prices
+
+**Proposed:** this whole part. No such price exists yet, because no report of funds is downloaded. Until then, a Mexican company has only the price that the user types.
+
+The fails-to-deliver files and Form 13F have no shares that trade in Mexico. Funds that are registered in the United States hold such shares, and each month they tell the SEC the value and the number of each holding ([Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets)). Scriptorium collects the rows about the most traded share of each company and chooses nothing. `fg-publish import` calculates the prices from them:
+
+1. Only a holding that is counted in shares gives a price: its value divided by its number.
+2. A fund gives the value in US dollars and the exchange rate that it used. If the statements of the company are in US dollars on that day, the price is in US dollars. If not, the price is in the currency of the holding, with the rate of the same report. A holding in a third currency or without a rate gives no price.
+3. A rate has no fixed direction in the reports. The app reads a rate below 1 as dollars for one unit of the currency, and another rate as units of the currency for one dollar. This is right only for a currency that is worth less than one dollar, so the tool accepts only the Mexican peso and refuses every other one.
+4. Each fund counts once for a day, with its newest report and its largest holding. A month has one day: the one with the most funds.
+5. The funds agree when their prices are within 0.5% of the lowest of the group. A month has a price only if at least five funds agree and they are more than half of the funds of that day.
+6. The price is the one of the fund in the middle of that group. It is a number that a real report gives, and the source panel opens that report at the SEC.
+
+**Limits:**
+
+- It is the price of the last day of a month, as funds valued it. It is not a closing price of an exchange, and two funds can use prices of different hours or exchanges.
+- The data sets start at the end of 2019, and a report becomes public 2 to 5 months after its month.
+- A valuation uses the first price in the 31 days after a filing, so the price can be up to a month newer than the report.
+- FEMSA, Coca-Cola FEMSA and Cemex trade only as units of several shares (5, 8 and 3). `shares_per_unit` in `data/companies.toml` has the number, from the annual report of each company. The price is for one unit, and the market value counts units. The rules have one number for the whole history, and the first prices are from after the last change of a unit (Coca-Cola FEMSA, April 2019).
+- The market value takes the price of the most traded series for all shares. This is exact only when all series are worth the same. It is an estimate for a company with series that have other rights or no market, for example FEMSA, Kimberly-Clark de México, ASUR, and América Móvil before 2023.
+

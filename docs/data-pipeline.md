@@ -105,7 +105,7 @@ cargo run --release -p fg-publish -- compare data $data aapl
 
 **Proposed:** this whole section.
 
-Scriptorium collects and checks the reports of the CNBV. It writes one folder for each company, under the key of the company at the source, with the files `facts.parquet`, `lines.parquet` and `filings.json`. Some companies also send annual reports to the SEC. For them, Scriptorium also writes `second-reading.parquet` with the numbers that the SEC read from those reports. This repository sends no request for these companies.
+Scriptorium collects and checks the reports of the CNBV. It writes one folder for each company, under the key of the company at the source, with the files `facts.parquet`, `lines.parquet` and `filings.json`. Some companies also send annual reports to the SEC. For them, Scriptorium also writes `second-reading.parquet` with the numbers that the SEC read from those reports. This repository sends no request for these companies. From the data sets of Form N-PORT, it writes `fund-holdings.parquet` with the holdings of the most traded share of a company that funds report to the SEC.
 
 ```sh
 cargo run --release -p fg-publish -- import data <extracted data of Scriptorium> <folder of all companies> [company]...
@@ -113,7 +113,9 @@ cargo run --release -p fg-publish -- import data <extracted data of Scriptorium>
 
 The command reads the files of a company with the rules of this app. It copies them only if every row fits, every filing has the form of its source, and every row names a listed filing. For a company with `annual_reading` in the rules, it also reads and copies `second-reading.parquet`, if Scriptorium wrote one. A company whose files do not fit keeps the files that it had. Without names, the command brings every company that has a key at a source of Scriptorium.
 
-After the import, `fg-publish table`, `gaps` and `pack` work as for a company of the SEC. A Mexican company has no pages and no prices, so its batch has only `facts` and `lines`.
+For a company with `fund-holdings.parquet` and exactly one listed share class that takes prices, the command also calculates the prices of the ends of months and writes `prices.parquet`. It prints the number of months with a price, each month without one with its reason, and the holdings that gave no price with their reason. Read these lines before a pack: a month is refused when fewer than five funds agree, when they are not more than half, or when the currency is not one that the tool accepts. [data-sources.md](data-sources.md#mexican-prices) has the method.
+
+After the import, `fg-publish table`, `gaps` and `pack` work as for a company of the SEC. A Mexican company has no pages, so its batch has `facts`, `lines` and, with prices, `prices`.
 
 `compare` checks our numbers against the ones that the SEC read. The SEC reads only the reports that a company sends to it. So the command has three levels, and the report names the level under each Mexican company. Without names, `compare` takes the companies that have files on this device and names the other ones.
 
