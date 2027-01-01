@@ -217,7 +217,7 @@ impl Published {
                 FileKind::Lines => copy_rows(&source.lines(), &keep_lines)?,
                 FileKind::Pages => join_pages(&pages).map_err(PackError::Tar)?,
                 FileKind::Prices => {
-                    let all = vec![true; read_prices(&source.prices())?.len()];
+                    let all = vec![true; source.read_prices()?.len()];
                     copy_rows(&source.prices(), &all)?
                 }
             };
@@ -244,13 +244,13 @@ impl Published {
         source: &SourceFolder,
         published: &[Batch],
     ) -> Result<bool, PackError> {
-        let now = read_prices(&source.prices())?;
+        let now = source.read_prices()?;
         let newest = published
             .iter()
             .rev()
             .find_map(|batch| Some((batch.number, batch.file(FileKind::Prices)?)));
         let Some((number, file)) = newest else {
-            return Ok(true);
+            return Ok(!now.is_empty());
         };
         Ok(read_prices(&self.file(number, &file.name))? != now)
     }

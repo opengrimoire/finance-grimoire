@@ -13,7 +13,7 @@ use crate::company::{Filing, is_file_name};
 use crate::hash::sha256_of;
 
 /// Form of the files of a batch. An app does not read files with a higher number.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 const HASH_LENGTH: usize = 64;
 

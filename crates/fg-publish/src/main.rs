@@ -12,6 +12,7 @@ use fg_data::rows::read_facts;
 use fg_data::rules::{RulesError, read_companies, read_rules};
 use fg_publish::compare::compare;
 use fg_publish::explain::{Explanations, report};
+use fg_publish::import::import;
 use fg_publish::pack::Published;
 use fg_publish::signing::keys::{SecretKey, read_public};
 use fg_publish::signing::root::{is_test, newest_root, read_root, sign_root};
@@ -27,6 +28,7 @@ const USAGE: &str = "Usage:
   fg-publish trace <folder of the rules> <folder of all companies> <company> <measure or ratio> <fiscal year>
   fg-publish gaps <folder of the rules> <folder of all companies> [company]...
   fg-publish compare <folder of the rules> <folder of all companies> [company]...
+  fg-publish import <folder of the rules> <folder of the extracted data of Scriptorium> <folder of all companies> [company]...
   fg-publish pack [--renew] <folder of the rules> <folder of all companies> <published folder> [company]...
 
   fg-publish new-key <new key file>
@@ -81,6 +83,28 @@ fn run(words: &[&str]) -> Result<String, Box<dyn Error>> {
                 text.push_str(&format!("{company}\n{}\n", table.gaps()));
             }
             Ok(text)
+        }
+        ["import", rules, extracted, companies, wanted @ ..] => {
+            let done = import(
+                Path::new(rules),
+                Path::new(extracted),
+                Path::new(companies),
+                wanted,
+            )?;
+            let lines: Vec<String> = done
+                .iter()
+                .map(|one| {
+                    format!(
+                        "{}: {} filings of {}, {} numbers and texts, {} lines",
+                        one.company,
+                        one.filings,
+                        one.source.name(),
+                        one.facts,
+                        one.lines
+                    )
+                })
+                .collect();
+            Ok(lines.join("\n"))
         }
         ["compare", rules, companies, wanted @ ..] => {
             let rules = Path::new(rules);

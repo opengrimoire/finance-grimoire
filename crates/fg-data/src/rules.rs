@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+use fg_core::fact::Source;
 use fg_core::market::ShareClass;
 use fg_core::measures::Measures;
 use fg_core::split::Split;
@@ -110,6 +111,18 @@ pub struct Filer {
     pub from: Option<Date>,
     /// Last day.
     pub until: Option<Date>,
+}
+
+impl Company {
+    /// Returns the name of the folder that Scriptorium gives to the company for a source. The filings of the
+    /// SEC come from the pipeline of this repository, so they have no such folder.
+    #[must_use]
+    pub fn key_at(&self, source: Source) -> Option<&str> {
+        match source {
+            Source::Sec => None,
+            Source::Cnbv => self.cnbv.as_deref(),
+        }
+    }
 }
 
 /// What a company does. The name comes from the code of the SEC, if the company has one.

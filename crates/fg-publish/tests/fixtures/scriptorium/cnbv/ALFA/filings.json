@@ -1,0 +1,33 @@
+[
+  {
+    "source": "cnbv",
+    "accession": "1",
+    "form": "1",
+    "filed": "2026-04-20",
+    "period": "2026-03-31",
+    "standard": "ifrs",
+    "documents": [
+      {
+        "name": "a.xbrl",
+        "type": "XBRL",
+        "url": "https://example.invalid/1",
+        "sha256": "4ddb664c1e2f3aa51aa871db0669c0f538c3487339b86d668dd009b9f823507b",
+        "size": 2355
+      }
+    ],
+    "original": {
+      "path": "cnbv/ALFA/2026-Q1/1.zip",
+      "sha256": "2fc81a5621657f89baf59606c6609c04f8e2f7e5289babafa880b61da07e40f4",
+      "size": 844
+    },
+    "schema": "http://example.invalid/taxonomy/mx-ifrs-2019-01-01/a.xsd",
+    "lines_of": "mx-ifrs-2019-01-01",
+    "borrowed_lines": false,
+    "check": {
+      "result": "done",
+      "passed": 3,
+      "failed": 0,
+      "changed": 0
+    }
+  }
+]

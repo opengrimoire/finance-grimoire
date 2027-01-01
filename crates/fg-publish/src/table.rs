@@ -107,7 +107,7 @@ impl Table {
             for (_, figures) in &columns {
                 let figure = &figures[position];
                 let quantity = match figure.number() {
-                    Some((_, "USD")) => Quantity::Money,
+                    Some((_, unit)) if Quantity::Money.has_unit(unit) => Quantity::Money,
                     _ => Quantity::PerShare,
                 };
                 let _ = write!(text, "{:>11}", cell(figure, quantity));
