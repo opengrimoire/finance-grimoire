@@ -184,6 +184,7 @@ mod tests {
                 Missing::NotReported,
                 Missing::Incomplete,
                 Missing::BasisChanged,
+                Missing::CurrencyChanged,
                 Missing::NotDerivable,
                 Missing::NoPrice,
             ]

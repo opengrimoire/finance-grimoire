@@ -117,10 +117,16 @@ function lineOf({ company, statement, days }: Content, { measure, periods }: Wan
 
 const hasValue = (found: Found | undefined): boolean => found !== undefined && "value" in found.figure;
 
-/** Turns a number into an index. Without a number above zero at the start, an index has no meaning. */
+/**
+ * Turns a number into an index. Without a number above zero at the start, an index has no meaning. A number in
+ * another currency than the start has no index, because the app does not convert money.
+ */
 function indexed(figure: Compared, base: Compared): Compared {
   if (!("value" in figure) || !("value" in base)) return figure;
   const { company, period, key } = figure;
+  if (figure.unit !== base.unit) {
+    return { state: "missing", reason: "currency_changed", company, period, key, base: base.key };
+  }
   if (!canStart(base)) {
     return { state: "meaningless", reason: "negative_base", company, period, key, base: base.key };
   }
@@ -141,6 +147,9 @@ const canStart = (figure: Compared | Figure): boolean =>
  */
 export function indexFigure(figure: Figure, base: Figure, { period }: Compared): Figure {
   const common = { period, formula: "quotient", measure: null, inputs: [figure, base] } as const;
+  if ("value" in figure && "value" in base && figure.unit !== base.unit) {
+    return { ...common, state: "no_result", cause: { state: "missing", reason: "currency_changed" } };
+  }
   if (!("value" in figure) || !canStart(base) || !("value" in base)) {
     return { ...common, state: "no_result", cause: { state: "meaningless", reason: "negative_base" } };
   }

@@ -482,7 +482,14 @@ fn amounts_in_two_currencies_make_no_ratio() {
         other => other,
     };
     let company = Company::new().with_figure("revenue", euros);
-    assert!(company.ratio("net_margin").number().is_none());
+    let margin = company.ratio("net_margin");
+    assert!(margin.number().is_none());
+    assert_eq!(
+        margin.cause(),
+        Some(Cause::Missing {
+            reason: Missing::CurrencyChanged
+        })
+    );
 }
 
 #[test]

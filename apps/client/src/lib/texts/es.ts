@@ -54,6 +54,8 @@ export const es: Texts = {
     incomplete: "Solo algunos de los periodos que este resultado necesita tienen el número.",
     basis_changed:
       "La empresa reexpresó sus cifras entre los reportes que necesita este resultado, así que no se pueden combinar.",
+    currency_changed:
+      "Los números que necesita este resultado están en monedas distintas, y la aplicación no convierte dinero.",
     not_derivable: "Este número no se suma en el tiempo y ningún reporte lo da para este periodo.",
     no_price: "La aplicación no tiene un precio para esta columna.",
     negative_base: "El divisor es negativo o casi cero, así que el resultado no tiene significado.",

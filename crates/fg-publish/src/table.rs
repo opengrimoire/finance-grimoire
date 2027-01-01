@@ -272,6 +272,7 @@ fn state(figure: &Figure) -> Option<&'static str> {
             Missing::NotReported => "",
             Missing::Incomplete => "(part)",
             Missing::BasisChanged => "(basis)",
+            Missing::CurrencyChanged => "(currency)",
             Missing::NotDerivable => "(average)",
             Missing::NoPrice => "(price)",
         },

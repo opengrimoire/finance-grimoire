@@ -40,6 +40,8 @@ pub enum Missing {
     BasisChanged,
     /// The number does not add up over time, for example earnings per share, and no filing gives it.
     NotDerivable,
+    /// The numbers that the result needs are in different currencies, and the app converts no money.
+    CurrencyChanged,
     /// No price is known from the month after the report became public.
     NoPrice,
 }

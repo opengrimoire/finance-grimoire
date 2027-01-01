@@ -59,6 +59,8 @@ export const en = {
     incomplete: "Only some of the periods that this result needs have the number.",
     basis_changed:
       "The company restated its numbers between the filings that this result needs, so they do not belong together.",
+    currency_changed:
+      "The numbers that this result needs are in different currencies, and the app does not convert money.",
     not_derivable: "This number does not add up over time, and no filing gives it for this period.",
     no_price: "The app has no price for this column.",
     negative_base: "The number to divide by is negative or almost zero, so the result has no meaning.",

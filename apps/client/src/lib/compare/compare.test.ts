@@ -142,6 +142,17 @@ describe("compare", () => {
     expect(table.rows[1]?.figures[1]).toMatchObject({ value: "125", restated: true });
   });
 
+  it("gives no index to a number in another currency than the start", () => {
+    const [first, ...others] = late.statement.rows[0]?.cells ?? [];
+    if (first?.state !== "reported") throw new Error("The example starts with a reported number");
+    const rows = [{ measure: "revenue", cells: [{ ...first, unit: "MXN" }, ...others] }];
+    const changed = { ...late, statement: { ...late.statement, rows } };
+    const table = compare([early, changed], wanted({ isIndexed: true }), en, format);
+    expect(valuesOf(table)[1]).toEqual(["100", "missing"]);
+    expect(table.rows[1]?.figures[1]).toMatchObject({ reason: "currency_changed", base: { year: 2023 } });
+    expect(table.remarks).toEqual([]);
+  });
+
   it("gives no index to a company that starts at zero or below", () => {
     for (const start of ["-5", "0.00"]) {
       const loss = company("Loss", { "2023-12-31": start, "2024-12-31": "10" });
@@ -196,6 +207,15 @@ describe("indexFigure", () => {
       formula: "quotient",
       inputs: [figure, base],
       period: shown.period,
+    });
+  });
+
+  it("has no result when the two numbers have different currencies", () => {
+    const [figure, base] = [reportedExample("125"), reportedExample("80", "MXN")];
+    expect(indexFigure(figure, base, shown)).toMatchObject({
+      state: "no_result",
+      cause: { state: "missing", reason: "currency_changed" },
+      inputs: [figure, base],
     });
   });
 

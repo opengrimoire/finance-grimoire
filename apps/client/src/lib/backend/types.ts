@@ -155,7 +155,14 @@ export interface NoResult {
 
 const missing = {
   state: oneOf("missing"),
-  reason: oneOf("not_reported", "incomplete", "basis_changed", "not_derivable", "no_price"),
+  reason: oneOf(
+    "not_reported",
+    "incomplete",
+    "basis_changed",
+    "currency_changed",
+    "not_derivable",
+    "no_price",
+  ),
 };
 const meaningless = { state: oneOf("meaningless"), reason: oneOf("negative_base", "small_change") };
 const notApplicable = { state: oneOf("not_applicable"), reason: oneOf("no_such_item") };
