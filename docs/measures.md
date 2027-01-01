@@ -96,6 +96,32 @@ A change needs a positive amount one year before, so a loss in that year gives n
 - **Small divisors.** A small positive amount gives a very large ratio. Boeing had common equity of only 237 million dollars in the first quarter of 2026, so its price to book was 769. The number is correct, but it says more about the small divisor than about the price.
 - **Versions.** A past column divides the price of that day by the newest version of each reported number.
 
+## IFRS
+
+**Proposed:** every choice in this section.
+
+Mexican companies report with IFRS, in the form of the CNBV. [data/measures.toml](../data/measures.toml) has a list of tags for IFRS beside the list for US GAAP. Most lines have one clear tag. These are the choices that are not obvious:
+
+| Measure | Choice for IFRS | Why |
+| --- | --- | --- |
+| Interest expense | Interest charged plus other finance costs, from the note of the Mexican form. Without the note, the line "finance costs" of the statement. | The line of the statement also has losses from exchange rates and from fair values, which are not interest. |
+| Receivables and payables | Trade receivables and payables to suppliers, from the notes. Without the notes, the lines of the balance sheet, which include other receivables and payables. | The days of receivables and of payables are about customers and suppliers. |
+| Short-term and long-term debt | Loans from banks, loans from the market and other loans with a cost, from the note of the Mexican form, plus lease liabilities. | IFRS has one kind of lease since 2019 (IFRS 16), so all leases count as debt. The debt of a company with many leases, such as Walmart de México, rises in that year. |
+| Capital expenditure | Purchases of property, plant and equipment, plus purchases of intangible assets. | A company with a concession, for example of airports, buys its works as intangible assets. |
+| Net borrowing | Loans received − loans repaid − payments of leases. | It follows the choice for debt. |
+| Dividends paid | Dividends in financing activities, plus dividends in operating activities when a company puts them there. | IFRS allows both places. |
+| Shares outstanding | The number of shares in circulation from the Mexican form. | IFRS has no cover page with a share count. |
+
+These measures have no tag for IFRS yet, so they are missing for a company that reports with it: research and development, short-term and long-term investments, temporary and preferred equity, preferred dividends, net income to common shareholders, dividends per share, and the average number of shares. A measure that uses one of them only as an optional part still has a result.
+
+US GAAP and IFRS are not directly comparable. The main differences for the numbers of the app are the leases (above), the place of interest and dividends in the cash flow statement, and the lines that a company can choose for its costs. The comparison says when the chosen companies follow different standards.
+
+**Known limits:**
+
+- A company that changes the currency of its reports has no result for a period that needs numbers in both currencies. Cemex reports in US dollars since 2019, and Gruma since 2022.
+- When a later report states an older number again in another currency, the two values cannot be compared, and the app treats them as a restatement.
+- Valuation ratios are missing, because the app has no Mexican prices.
+
 ## Comparing companies
 
 Fiscal periods end in different months, so the comparison puts each period in the column of its closest calendar period, and shows the real end of the period below each number.
@@ -103,7 +129,8 @@ Fiscal periods end in different months, so the comparison puts each period in th
 - **Quarters and last 12 months.** The column is the calendar quarter that contains the day 45 days before the end of the period. For example, a quarter that ends on 26 April or on 3 April stands around March.
 - **Years.** The column is the calendar year that contains the day 165 days before the end of the fiscal year. The year that Nvidia ends in January 2026 stands in 2025, and the year that Microsoft ends in June 2026 stands in 2026. This can be another year than the fiscal year in the name of the period.
 - **First period = 100.** Number ÷ number of the first period × 100. The first period is the first column in which every company has a number. A company without any number for the line does not count for this choice. If the first number of a company is zero or negative, the company has no result. If there is no common period, the table shows the values.
-- **Currency.** The comparison does not convert money. All current companies report in US dollars.
+- **Currency.** The comparison does not convert money. Each number says its currency when the chosen companies report in more than one, and the chart has one part for each currency. "First period = 100" has no unit, so it compares companies with different currencies. A number in another currency than the first period of its company has no index.
+- **Accounting standard.** One sentence names the companies of each standard when the chosen ones follow different standards.
 
 ## Differences between companies
 

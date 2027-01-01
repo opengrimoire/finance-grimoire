@@ -34,6 +34,8 @@ Good data does not replace judgment. The app helps users build and test their ow
 
 **Decided first version, built:** 20 US companies with statements, ratios, one forecast, charts, comparison and export. The ratios include valuation ratios, which need share prices.
 
+**Proposed, built and not published:** the app also reads the data that Scriptorium extracts for 10 Mexican companies. They have statements, a forecast and the ratios that need no share price. They follow IFRS, and the app says so. Mexican share prices are **open**, so valuation ratios are missing for these companies.
+
 **Intended capabilities.** The first version has the statements, a revenue forecast, and all the ratios of the third point. The other points do not exist yet:
 
 - **Statements:** income statement, balance sheet and cash flow across periods and companies, with charts, tables and export.
@@ -92,14 +94,14 @@ Good data does not replace judgment. The app helps users build and test their ow
 - Scriptorium gives checked data. This app gives it meaning: standardized measures, ratios, valuation, forecasts and explanations.
 - `pipeline/` stays here for the United States until the design of Scriptorium works with Mexico. Then it moves.
 
-Scriptorium has no code yet. Until it does, `pipeline/` and [docs/data-pipeline.md](docs/data-pipeline.md) describe how the data is made. This repository is AGPL and Scriptorium is Apache, so the maintainer approves each part of the code that moves.
+Scriptorium collects the reports of the CNBV and writes files that this app reads. [docs/data-pipeline.md](docs/data-pipeline.md) describes how the maintainer brings them in, and how `pipeline/` makes the data of the United States. **Open:** where the Mexican files are published and which project signs them. This repository is AGPL and Scriptorium is Apache, so the maintainer approves each part of the code that moves.
 
 ## Docs
 
 | File | Content |
 | --- | --- |
 | [docs/data-sources.md](docs/data-sources.md) | Sources, legal basis, Mexican filings and share prices |
-| [docs/architecture.md](docs/architecture.md) | Parts, languages, storage, data distribution, signing and devices |
+| [docs/architecture.md](docs/architecture.md) | Parts, languages, sources and accounting standards, storage, data distribution, signing and devices |
 | [docs/data-pipeline.md](docs/data-pipeline.md) | How a maintainer builds, checks and renews the shared data |
 | [docs/publishing.md](docs/publishing.md) | How the maintainer makes the keys, signs and uploads the data, and undoes a mistake |
 | [docs/measures.md](docs/measures.md) | How the app calculates each measure and ratio, and the source of each definition |

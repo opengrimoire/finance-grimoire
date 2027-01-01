@@ -7,7 +7,7 @@ Data that is public to read is not always free to redistribute. Read the current
 | Source | Content | Access | Redistribution |
 | --- | --- | --- | --- |
 | SEC EDGAR | US filings and XBRL facts | Free API and nightly bulk files, no key, at most 10 requests per second, declared user agent | Allowed. The [SEC site policy](https://www.sec.gov/about/privacy-information) says that information on sec.gov is public and can be copied and distributed without permission. Cite the SEC. |
-| CNBV | Mexican filings in XBRL | The [public query portal](https://stivconsultasexternas.cnbv.gob.mx/) lists filings and serves XBRL files without a login. No documented API. Tested with one filing in December 2026, so the depth of its history is unknown. | See [Mexican filings](#mexican-filings) |
+| CNBV | Mexican filings in XBRL | The [public query portal](https://stivconsultasexternas.cnbv.gob.mx/) lists filings and serves XBRL files without a login. No documented API. Scriptorium collects from it, with its own limits. The quarterly reports of 10 companies from 2016 are collected. | See [Mexican filings](#mexican-filings) |
 | BMV | Mexican filings and prices | Do not use. CNBV has the filings. | Its legal notice forbids copying, parsing and reproduction without written permission |
 | BIVA | Mexican filings | Not checked | **Open** |
 | Banco de México | Rates, inflation, exchange rates | Free API with a user token | Allowed if the source and its web address are cited |
@@ -34,6 +34,8 @@ Rules:
 - Show the filing inside the app and highlight the number there. The CNBV page of a filing opens from a plain link, but it only offers a zip file with raw XBRL.
 - Store the CNBV link and the hash of the original file, so that anyone can compare the shared copy with the original.
 
+**Built for now, proposed:** the app reads the numbers that Scriptorium extracted from these reports. A report has no page yet, so a number shows its tag, the name of the XBRL file and the identifier of the fact, without a link. The address of a report at the CNBV and the text of the reports are not in the app.
+
 This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.htm) in force in December 2026, not legal advice:
 
 - **In favor:** the protection of a database does not extend to its data (Ley Federal del Derecho de Autor, article 107). The securities registry is public, and issuers must publish their reports (Ley del Mercado de Valores, articles 70 and 104).
@@ -48,6 +50,8 @@ This is a reading of the [laws](https://www.diputados.gob.mx/LeyesBiblio/index.h
 3. **The user's own source,** as a file, a typed price or a plugin.
 
 The first version has the public prices and the typed price.
+
+**Open for Mexico:** the SEC has no prices of Mexican shares. A Mexican price is in pesos, and many companies trade in units of several shares. Until a source and these rules are decided, the app has no price for a Mexican company and takes no typed one. `prices = false` in `data/companies.toml` marks such a share class.
 
 Two SEC data sets contain real closing prices of US companies. Tested in December 2026 with the current S&P 500 members:
 

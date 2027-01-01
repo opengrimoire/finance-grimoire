@@ -84,11 +84,12 @@ One family, Source Sans 3, included in the app. Weight and space make the hierar
 ## Numbers
 
 - Every number on screen is a `Figure`: a reported value with its source, a calculated value with its formula, or a reason why there is no value. A component cannot show a plain number.
-- A price always shows its day and its source. The app never fills the days between two prices. When the user typed the price, the page says so.
+- A price always shows its day and its source. The app never fills the days between two prices. When the user typed the price, the page says so. A company without prices in the app has one sentence in place of the price field.
 - Digits have equal width and align right.
 - A table shows whole periods only. All its columns have the same width, and a faint edge tells that there is more.
 - A total is bold and has a thin line above it. The filing says which lines are totals.
-- A table states its unit once, above it. Cells have no currency or unit.
+- A table states its unit once, above it, and names every currency of its numbers. Cells have no currency or unit. The exception is a table whose numbers have more than one currency: each column then says its currency under its name, and a cell says its own when its column has more than one. The list of companies does the same for the revenue.
+- The app never converts money. A result that needs numbers in two currencies is missing, and it says so.
 - Negative numbers use the real minus sign (U+2212), not brackets and not red. An export uses the plain hyphen.
 - Percentages have one decimal and ratios have two. A per-share value has as many as the company reports, and at least two.
 - An amount that is too small for the unit of the table gets decimals until its first digit shows.
@@ -112,6 +113,7 @@ One family, Source Sans 3, included in the app. Weight and space make the hierar
 4. When the exact place is not known, a plain sentence says what is shown and why.
 5. The arrow keys move the mark, and the panel follows after 120 ms.
 6. Escape or a second click closes the panel, and the focus returns to the number.
+7. A number of a source without pages, such as the CNBV, shows its tag, the name of the data file and the identifier of the fact. It has no link and no page.
 
 The page of a filing is white in both themes, because it is a document and not part of the app.
 
@@ -129,9 +131,9 @@ A filing appears in parts, because a whole one would stop the window for seconds
 - A forecast has a dashed line and hollow dots. Its range has a pattern of thin lines, so it does not depend on color.
 - The pointer shows one note with all series of the closest period, from the largest value. A click checks the number.
 - The chart is one stop of the Tab key. The left and right arrows change the period, up and down change the series, and Enter checks the number. A hidden table has the same numbers for a screen reader, except when the visible table stands below.
-- A table of statements, ratios or valuation has its chart above it. A click or Space on the name of a line adds the line to the chart or removes it. A line with another unit gets its own chart, never a second axis. Money of one line over quarters or years has bars, and everything else has lines.
+- A table of statements, ratios or valuation has its chart above it. A click or Space on the name of a line adds the line to the chart or removes it. A line with another unit gets its own chart, never a second axis. A line that changes its currency is drawn once for each currency, and two charts with the same lines say their unit in their name. Money of one line over quarters or years has bars, and everything else has lines.
 - The user can hide these charts. The app remembers it for all tables.
-- The comparison has one measure, up to five companies, one chart and one table. It places each point at its real date, and each cell shows the end of its period, because fiscal years end in different months. [measures.md](measures.md) explains the columns and "first period = 100". One sentence names the companies without a number and says why.
+- The comparison has one measure, up to five companies, one chart and one table. It places each point at its real date, and each cell shows the end of its period, because fiscal years end in different months. [measures.md](measures.md) explains the columns and "first period = 100". One sentence names the companies without a number and says why. Another one names the companies of each accounting standard when the chosen ones follow different standards.
 
 ## Explaining a term
 
@@ -140,6 +142,7 @@ A term with an explanation has a dotted underline. It opens a small surface that
 - The pointer opens it after 400 ms, and the keyboard focus does the same. A click opens it at once if the click has no other use there. In a table with a chart, a click on a line changes the chart.
 - A calculated line shows its formula with the newest numbers of the company. A reported line has no formula.
 - A press, Escape or a scroll of the term closes it. The pointer can go from the term to the text.
+- The accounting standard of a company stands under its name as one word with an explanation.
 - A new measure, ratio, method or form needs an explanation in both languages. A test finds a missing one, and words that judge a value.
 
 ## Behavior
