@@ -94,7 +94,7 @@ Good data does not replace judgment. The app helps users build and test their ow
 - Scriptorium gives checked data. This app gives it meaning: standardized measures, ratios, valuation, forecasts and explanations.
 - `pipeline/` stays here for the United States until the design of Scriptorium works with Mexico. Then it moves.
 
-Scriptorium collects the reports of the CNBV and writes files that this app reads. [docs/data-pipeline.md](docs/data-pipeline.md) describes how the maintainer brings them in, and how `pipeline/` makes the data of the United States. **Open:** where the Mexican files are published and which project signs them. This repository is AGPL and Scriptorium is Apache, so the maintainer approves each part of the code that moves.
+Scriptorium collects the reports of the CNBV and writes files that this app reads. [docs/data-pipeline.md](docs/data-pipeline.md) describes how the maintainer brings them in, and how `pipeline/` makes the data of the United States. **Proposed:** this project signs the Mexican files with its own publishing key and list, and publishes them beside the data of the United States. Scriptorium publishes its own files apart. This repository is AGPL and Scriptorium is Apache, so the maintainer approves each part of the code that moves.
 
 ## Docs
 
