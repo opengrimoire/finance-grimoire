@@ -785,26 +785,31 @@ fn quarters(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use fg_core::calendar::Calendar;
     use fg_core::fact::{FilingKey, Line, Place, PlaceKind};
     use fg_core::market::Market;
-    use fg_core::measures::{Alternative, Measure, Measures, Origin, Term};
+    use fg_core::measures::{AccountingStandard, Alternative, Measure, Measures, Origin, Term};
     use jiff::civil::date;
 
     use super::*;
 
+    /// The accounting standard of the made-up filing.
+    const STANDARD: &str = "us-gaap";
     const ASSETS: &str = "Assets";
     const TOTAL: &str = "LiabilitiesAndStockholdersEquity";
 
     fn fact(tag: &str, value: i64, unit: &str, dimensions: &str) -> Fact {
         Fact {
             filing: FilingKey {
-                cik: 1,
+                source: fg_core::fact::Source::Sec,
+                cik: Some(1),
                 accession: "one".to_owned(),
                 form: "10-K".to_owned(),
                 filed: date(2021, 2, 1),
             },
-            standard: "us-gaap".to_owned(),
+            standard: STANDARD.to_owned(),
             namespace: "http://fasb.org/us-gaap/2020".to_owned(),
             tag: tag.to_owned(),
             dimensions: dimensions.to_owned(),
@@ -841,17 +846,20 @@ mod tests {
             also_in: None,
             kind: Kind::Balance,
             quantity: Quantity::Money,
-            tags: vec![Alternative(vec![Term {
-                tag: tag.to_owned(),
-                also: Vec::new(),
-                minus: false,
-                either_sign: false,
-                optional: false,
-                origin: Origin::Face,
-                dimensions: String::new(),
-                since: None,
-                filed_before: None,
-            }])],
+            tags: BTreeMap::from([(
+                STANDARD.to_owned(),
+                vec![Alternative(vec![Term {
+                    tag: tag.to_owned(),
+                    also: Vec::new(),
+                    minus: false,
+                    either_sign: false,
+                    optional: false,
+                    origin: Origin::Face,
+                    dimensions: String::new(),
+                    since: None,
+                    filed_before: None,
+                }])],
+            )]),
             none_when_absent: false,
             formula: None,
         };
@@ -877,6 +885,10 @@ mod tests {
             company: "acme".to_owned(),
             measures: Measures {
                 version: 1,
+                standards: vec![AccountingStandard {
+                    id: STANDARD.to_owned(),
+                    namespaces: vec!["/us-gaap/".to_owned()],
+                }],
                 measures: vec![
                     measure("assets", ASSETS),
                     measure("liabilities_and_equity", TOTAL),

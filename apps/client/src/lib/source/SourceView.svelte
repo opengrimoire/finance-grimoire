@@ -7,6 +7,8 @@
   import { preferences, USUAL_PANEL_SHARE } from "$lib/app/preferences.svelte";
   import type { Backend, Figure } from "$lib/backend";
   import FilingPage from "$lib/filing/FilingPage.svelte";
+  import { shortFormName } from "$lib/filing/names";
+  import { TRAITS } from "$lib/filing/sources";
   import Button from "$lib/parts/Button.svelte";
   import IconButton from "$lib/parts/IconButton.svelte";
   import { openLayer } from "$lib/parts/layers";
@@ -201,9 +203,11 @@
             {#if checked.owner !== undefined}<span>{checked.owner}</span>{/if}
             <span>{words.format.period(figure ? whenOf(figure) : checked.period)}</span>
             {#if source}<span>
-                {const topic = $derived(formTopic(source.filing.form, words.t))}
-                {#if topic}<Term label={source.filing.form} {topic} />{:else}{source.filing
-                    .form}{/if}{t.filedOn(words.format.date(source.filing.filed))}
+                {const topic = $derived(formTopic(source.filing, words.t))}
+                {const form = $derived(shortFormName(source.filing, words.t))}
+                {#if topic}<Term label={form} {topic} />{:else}{form}{/if}{t.filedOn(
+                  words.format.date(source.filing.filed),
+                )}
               </span>{/if}
           </p>
           {#if placeKind !== undefined}
@@ -252,7 +256,24 @@
           <About {figure} {label} onenter={enter} />
         </div>
       {/if}
-      {#if place}
+      {#if place && source && !TRAITS[source.filing.source].hasPages}
+        <!-- The report is a data file, so these values are the place of the number. -->
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-4 pb-3 text-note select-text">
+          <dt class="text-text-2">
+            <Term label={t.file.tag} topic={{ text: words.t.explanations.words.data_file }} />
+          </dt>
+          <dd class="break-all">
+            {source.tag}
+            <span class="block text-text-2">{source.namespace}</span>
+          </dd>
+          <dt class="text-text-2">{t.file.name}</dt>
+          <dd class="break-all">{place.document}</dd>
+          {#if place.anchor !== null}
+            <dt class="text-text-2">{t.file.fact}</dt>
+            <dd class="break-all">{place.anchor}</dd>
+          {/if}
+        </dl>
+      {:else if place}
         <div class={["min-h-0 flex-1 px-4", dragged !== undefined && "pointer-events-none"]}>
           <FilingPage
             {backend}

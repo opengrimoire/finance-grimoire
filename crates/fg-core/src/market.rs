@@ -40,10 +40,19 @@ pub struct ShareClass {
     pub class: String,
     /// Symbol at the exchange, if the class is listed.
     pub ticker: Option<String>,
+    /// Whether the app reads prices of this class. A price is in US dollars for one share, so a class with
+    /// another currency or another unit of trade has none.
+    #[serde(default = "with_prices")]
+    pub prices: bool,
     /// Listed class whose price it uses.
     pub price_of: Option<String>,
     /// Name of the class in the first page of filings. A company with one class has none.
     pub member: Option<String>,
+}
+
+/// A class has prices unless the rules say that it has none.
+const fn with_prices() -> bool {
+    true
 }
 
 impl ShareClass {
@@ -242,10 +251,11 @@ impl Market {
         }
     }
 
-    /// Names the listed classes with their symbols, in the order of the rules.
+    /// Names the listed classes that have prices with their symbols, in the order of the rules.
     pub fn listed(&self) -> impl Iterator<Item = (&str, &str)> {
         self.classes
             .iter()
+            .filter(|one| one.prices)
             .filter_map(|one| Some((one.class.as_str(), one.ticker.as_deref()?)))
     }
 
@@ -401,10 +411,11 @@ impl Market {
     }
 }
 
-/// Returns the symbols of the listed classes.
+/// Returns the symbols of the listed classes that have prices.
 fn tickers(classes: &[ShareClass]) -> BTreeSet<&str> {
     classes
         .iter()
+        .filter(|class| class.prices)
         .filter_map(|class| class.ticker.as_deref())
         .collect()
 }

@@ -70,6 +70,8 @@ pub enum Step {
 pub struct CompanyProfile {
     /// Name that people know.
     pub name: String,
+    /// Country of its exchange, with the two letters of ISO 3166.
+    pub country: String,
     /// Symbols of its shares at the exchange.
     pub tickers: Vec<String>,
     /// Stock exchange.
@@ -96,6 +98,7 @@ impl CompanyProfile {
         let known = rules.companies.companies.iter().find(|one| one.id == id)?;
         Some(Self {
             name: known.name.clone(),
+            country: known.country.clone(),
             tickers: known
                 .shares
                 .iter()

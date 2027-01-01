@@ -90,11 +90,41 @@ cargo run --release -p fg-publish -- compare data $data aapl
 
 `table` prints a statement by `year`, `quarter` or `last_twelve_months`. `trace` shows the filings and tags behind one measure. `gaps` lists the numbers that are missing.
 
+## Data of Scriptorium
+
+**Proposed:** this whole section.
+
+Scriptorium collects and checks the reports of the CNBV. It writes one folder for each company, under the key of the company at the source, with the files `facts.parquet`, `lines.parquet` and `filings.json`. This repository sends no request for these companies.
+
+```sh
+cargo run --release -p fg-publish -- import data <extracted data of Scriptorium> <folder of all companies> [company]...
+```
+
+The command reads the files of a company with the rules of this app. It copies them only if every row fits, every filing has the form of its source, and every row names a listed filing. A company whose files do not fit keeps the files that it had. Without names, the command brings every company that has a key at a source of Scriptorium.
+
+After the import, `fg-publish table`, `gaps` and `pack` work as for a company of the SEC. A Mexican company has no pages and no prices, so its batch has only `facts` and `lines`.
+
+`compare` checks our numbers against the ones that the SEC read. Only the SEC publishes such a second reading, so a Mexican company has no comparison. Scriptorium makes its own checks of these reports. Without names, `compare` takes the companies of the SEC and names the other ones. With the name of a Mexican company, it stops.
+
+Without names, `pack` takes the companies that have files on this device and names the other ones. So `pnpm run data:build` still works on a device that has only the companies of the United States.
+
+`sign` refuses a new company that has no comparison. It takes one only with the keys for tests, and it names each one before it signs. So a rehearsal shows the Mexican companies in the app, and no real list can have them yet.
+
+To see them in the app, use the folder for trials as the data folder:
+
+```sh
+FG_DATA_DIR=<folder for trials> pnpm run data:rehearse --app
+```
+
+`crates/fg-publish/tests/fixtures/scriptorium` has a small invented example of the files of Scriptorium. The tests of the import read it, so a change of form in Scriptorium must also change this copy.
+
+**Not decided:** where the files of Mexico are published and which project signs them. Until then, pack them only into a folder for trials, and sign them only with the keys for tests.
+
 ## Rules
 
 | File | Content |
 | --- | --- |
-| `data/companies.toml` | Companies, their identifiers at the SEC and their classes of shares |
+| `data/companies.toml` | Companies, their country, their identifiers at the SEC or their key at the CNBV, and their classes of shares |
 | `data/measures.toml` | Lines of the statements, their tags and formulas, and the exceptions of single companies |
 | `data/splits.toml` | Share splits |
 | `data/market.toml` | Identifiers of the shares in the price files, and the days on which the exchanges were closed outside their usual holidays |

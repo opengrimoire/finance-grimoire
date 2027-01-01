@@ -3,7 +3,7 @@
 use std::fs::File;
 use std::path::Path;
 
-use fg_core::fact::{Fact, FilingKey, Line, Place, PlaceKind, Statement};
+use fg_core::fact::{Fact, FilingKey, Line, Place, PlaceKind, Source, Statement};
 use fg_core::market::{Price, PriceOrigin};
 use jiff::Span;
 use jiff::civil::Date;
@@ -34,12 +34,13 @@ pub enum RowError {
     },
 }
 
-const FILING: [&str; 4] = ["cik", "accession", "form", "filed"];
-const FACT: [&str; 20] = [
+const FILING: [&str; 3] = ["accession", "form", "filed"];
+/// Columns that only some files have. A file without `source` has only filings of the SEC.
+const FILING_IF_THERE: [&str; 2] = ["source", "cik"];
+const FACT: [&str; 19] = [
     FILING[0],
     FILING[1],
     FILING[2],
-    FILING[3],
     "standard",
     "namespace",
     "tag",
@@ -57,11 +58,10 @@ const FACT: [&str; 20] = [
     "place_document",
     "place_anchor",
 ];
-const LINE: [&str; 15] = [
+const LINE: [&str; 14] = [
     FILING[0],
     FILING[1],
     FILING[2],
-    FILING[3],
     "role",
     "title",
     "statement",
@@ -84,7 +84,7 @@ const PRICE: [&str; 7] = [
 ///
 /// Fails if the file is not a complete file of facts. It never skips a row.
 pub fn read_facts(path: &Path) -> Result<Vec<Fact>, RowError> {
-    read(path, &FACT, |row| {
+    read(path, &FACT, &FILING_IF_THERE, |row| {
         Ok(Fact {
             filing: row.filing()?,
             standard: row.text("standard")?,
@@ -115,7 +115,7 @@ pub fn read_facts(path: &Path) -> Result<Vec<Fact>, RowError> {
 ///
 /// Fails if the file is not a complete file of lines. It never skips a row.
 pub fn read_lines(path: &Path) -> Result<Vec<Line>, RowError> {
-    read(path, &LINE, |row| {
+    read(path, &LINE, &FILING_IF_THERE, |row| {
         Ok(Line {
             filing: row.filing()?,
             role: row.text("role")?,
@@ -139,7 +139,7 @@ pub fn read_lines(path: &Path) -> Result<Vec<Line>, RowError> {
 ///
 /// Fails if the file is not a complete file of prices. It never skips a row.
 pub fn read_prices(path: &Path) -> Result<Vec<Price>, RowError> {
-    read(path, &PRICE, |row| {
+    read(path, &PRICE, &[], |row| {
         let address = row.text("address")?;
         let origin = match row.text("source")?.as_str() {
             "fails" => PriceOrigin::Fails {
@@ -172,6 +172,7 @@ pub fn read_prices(path: &Path) -> Result<Vec<Price>, RowError> {
 fn read<T>(
     path: &Path,
     names: &[&'static str],
+    if_there: &[&'static str],
     convert: impl Fn(&NamedRow<'_>) -> Result<T, RowError>,
 ) -> Result<Vec<T>, RowError> {
     let reader = SerializedFileReader::new(File::open(path)?)?;
@@ -183,6 +184,13 @@ fn read<T>(
             .iter()
             .position(|column| column.name() == *name);
         columns.push((*name, position.ok_or(RowError::MissingColumn(name))?));
+    }
+    for name in if_there {
+        let position = schema
+            .columns()
+            .iter()
+            .position(|column| column.name() == *name);
+        columns.extend(position.map(|position| (*name, position)));
     }
     reader
         .get_row_iter(None)?
@@ -295,15 +303,41 @@ impl NamedRow<'_> {
     }
 
     fn filing(&self) -> Result<FilingKey, RowError> {
+        let source = self
+            .if_there("source", |field| {
+                as_text(field).and_then(|name| Source::from_name(&name))
+            })?
+            .unwrap_or_default();
+        let cik = self.if_there("cik", |field| match field {
+            Field::Long(value) => Some(*value),
+            _ => None,
+        })?;
+        if source == Source::Sec && cik.is_none() {
+            return Err(RowError::Value {
+                column: "cik",
+                value: "null".to_owned(),
+            });
+        }
         Ok(FilingKey {
-            cik: self.required("cik", |field| match field {
-                Field::Long(value) => Some(*value),
-                _ => None,
-            })?,
+            source,
+            cik,
             accession: self.text("accession")?,
             form: self.text("form")?,
             filed: self.date("filed")?,
         })
+    }
+
+    /// Reads a column that only some files have. A file without it gives nothing, like an empty field.
+    fn if_there<T>(
+        &self,
+        column: &'static str,
+        convert: impl Fn(&Field) -> Option<T>,
+    ) -> Result<Option<T>, RowError> {
+        if self.columns.iter().any(|(name, _)| *name == column) {
+            self.optional(column, convert)
+        } else {
+            Ok(None)
+        }
     }
 }
 

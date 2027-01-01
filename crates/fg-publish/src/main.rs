@@ -12,6 +12,7 @@ use fg_data::rows::read_facts;
 use fg_data::rules::{RulesError, read_companies, read_rules};
 use fg_publish::compare::compare;
 use fg_publish::explain::{Explanations, report};
+use fg_publish::import::import;
 use fg_publish::pack::Published;
 use fg_publish::signing::keys::{SecretKey, read_public};
 use fg_publish::signing::root::{is_test, newest_root, read_root, sign_root};
@@ -22,11 +23,16 @@ use fg_publish::table::Table;
 use fg_publish::verify::Public;
 use jiff::Timestamp;
 
+/// Why a company of another source than the SEC has no comparison.
+const NO_SECOND_READING: &str =
+    "only the SEC publishes a second reading of the numbers to compare with";
+
 const USAGE: &str = "Usage:
   fg-publish table <folder of the rules> <folder of all companies> <company> <income|balance|cash_flow|ratios|valuation> <year|quarter|last_twelve_months>
   fg-publish trace <folder of the rules> <folder of all companies> <company> <measure or ratio> <fiscal year>
   fg-publish gaps <folder of the rules> <folder of all companies> [company]...
   fg-publish compare <folder of the rules> <folder of all companies> [company]...
+  fg-publish import <folder of the rules> <folder of the extracted data of Scriptorium> <folder of all companies> [company]...
   fg-publish pack [--renew] <folder of the rules> <folder of all companies> <published folder> [company]...
 
   fg-publish new-key <new key file>
@@ -82,9 +88,44 @@ fn run(words: &[&str]) -> Result<String, Box<dyn Error>> {
             }
             Ok(text)
         }
+        ["import", rules, extracted, companies, wanted @ ..] => {
+            let done = import(
+                Path::new(rules),
+                Path::new(extracted),
+                Path::new(companies),
+                wanted,
+            )?;
+            let lines: Vec<String> = done
+                .iter()
+                .map(|one| {
+                    format!(
+                        "{}: {} filings of {}, {} numbers and texts, {} lines",
+                        one.company,
+                        one.filings,
+                        one.source.name(),
+                        one.facts,
+                        one.lines
+                    )
+                })
+                .collect();
+            Ok(lines.join("\n"))
+        }
         ["compare", rules, companies, wanted @ ..] => {
             let rules = Path::new(rules);
-            compare_all(rules, Path::new(companies), &chosen(rules, wanted)?)
+            let selection = by_second_reading(rules, chosen(rules, wanted)?)?;
+            if !wanted.is_empty() && !selection.left_out.is_empty() {
+                return Err(
+                    format!("{}: {NO_SECOND_READING}", selection.left_out.join(", ")).into(),
+                );
+            }
+            let mut text = compare_all(rules, Path::new(companies), &selection.taken)?;
+            if !selection.left_out.is_empty() {
+                text.push_str(&format!(
+                    "Not compared ({NO_SECOND_READING}): {}",
+                    selection.left_out.join(", ")
+                ));
+            }
+            Ok(text)
         }
         ["pack", rest @ ..] => {
             let (renew, rest) = match rest {
@@ -193,8 +234,10 @@ fn compare_all(
     let mut text = String::new();
     let mut problems = 0;
     for company in wanted {
-        let source = Source::read(rules, companies, company)?;
-        let reference = read_facts(&companies.join(company).join("reference.parquet"))?;
+        let source =
+            Source::read(rules, companies, company).map_err(|error| of_company(company, error))?;
+        let reference = read_facts(&companies.join(company).join("reference.parquet"))
+            .map_err(|error| of_company(company, error))?;
         let one = report(company, &compare(&source, &reference), &explanations);
         text.push_str(&one.text);
         problems += one.problems;
@@ -253,16 +296,31 @@ fn sign(
             .into());
         }
     }
-    compare_all(rules, companies, &review.unchecked)?;
+    let selection = by_second_reading(rules, review.unchecked.clone())?;
+    if !review.test && !selection.left_out.is_empty() {
+        return Err(format!(
+            "{}: {NO_SECOND_READING}. Only a list for tests takes these companies, because nobody decided yet who signs their data.",
+            selection.left_out.join(", ")
+        )
+        .into());
+    }
+    compare_all(rules, companies, &selection.taken)?;
     println!("{review}");
-    match review.unchecked.len() {
-        0 => {
+    match selection.taken.len() {
+        0 if selection.left_out.is_empty() => {
             println!("Comparison with the SEC: not needed, because all numbers were signed before")
         }
+        0 => {}
         count => println!(
             "Comparison with the SEC: every difference has a reason, in {count} of {} companies",
             catalog.companies.len()
         ),
+    }
+    if !selection.left_out.is_empty() {
+        println!(
+            "Not compared ({NO_SECOND_READING}): {}",
+            selection.left_out.join(", ")
+        );
     }
     if !review.withdrawn.is_empty() && !withdraw {
         return Err(SigningError::Withdrawn(review.withdrawn.len()).into());
@@ -287,6 +345,29 @@ fn wait<T>(job: impl Future<Output = T>) -> std::io::Result<T> {
         .enable_all()
         .build()?
         .block_on(job))
+}
+
+/// Says which company an error is about.
+fn of_company(company: &str, error: impl Error) -> String {
+    format!("{company}: {error}")
+}
+
+/// Companies that a step works on, and the ones that it leaves out.
+#[derive(Debug, PartialEq, Eq)]
+struct Selection {
+    taken: Vec<String>,
+    left_out: Vec<String>,
+}
+
+/// Takes the companies that have a second reading of their numbers, and leaves out the other ones.
+fn by_second_reading(rules: &Path, companies: Vec<String>) -> Result<Selection, RulesError> {
+    let list = read_companies(&rules.join("companies.toml"))?;
+    let (taken, left_out) = companies.into_iter().partition(|id| {
+        list.companies
+            .iter()
+            .any(|one| one.id == *id && one.has_second_reading())
+    });
+    Ok(Selection { taken, left_out })
 }
 
 /// Returns the wanted companies, or all of them.
@@ -314,19 +395,29 @@ fn pack(
 ) -> Result<String, Box<dyn Error>> {
     let mut catalog = published.catalog()?;
     let number = catalog.next_number();
+    let mut absent = Vec::new();
     for company in chosen(rules, wanted)? {
+        if wanted.is_empty() && !companies.join(&company).is_dir() {
+            absent.push(company);
+            continue;
+        }
         let known = match catalog.companies.get(&company) {
             Some(batches) if !renew => batches.as_slice(),
             _ => &[],
         };
-        let outdated = published.outdated(companies, &company, known)?;
+        let outdated = published
+            .outdated(companies, &company, known)
+            .map_err(|error| of_company(&company, error))?;
         if !outdated.is_empty() {
             println!(
                 "{company}: {} published filings have other rows now. Use --renew.",
                 outdated.len()
             );
         }
-        match published.add(companies, &company, known, number)? {
+        let added = published
+            .add(companies, &company, known, number)
+            .map_err(|error| of_company(&company, error))?;
+        match added {
             Some(batch) => {
                 let files: Vec<String> = batch
                     .files
@@ -351,7 +442,32 @@ fn pack(
             None => println!("{company}: nothing new"),
         }
     }
+    if !absent.is_empty() {
+        println!("No files on this device: {}", absent.join(", "));
+    }
     published.write_list(&catalog, rules)?;
     let size: u64 = catalog.companies.values().flatten().map(Batch::size).sum();
     Ok(format!("{} in total", megabytes(size)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{Selection, by_second_reading};
+
+    #[test]
+    fn only_companies_of_the_sec_are_compared() {
+        let rules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let names = ["aapl", "walmex", "msft", "unknown"]
+            .map(str::to_owned)
+            .to_vec();
+        assert_eq!(
+            by_second_reading(&rules, names).expect("valid rules"),
+            Selection {
+                taken: vec!["aapl".to_owned(), "msft".to_owned()],
+                left_out: vec!["walmex".to_owned(), "unknown".to_owned()],
+            }
+        );
+    }
 }

@@ -181,6 +181,7 @@ Go back to its catalog. Then sign, and accept that filings disappear:
 The summary names each withdrawn filing and each batch that every device removes. Upload the list as in step 5 of [Publish a batch](#publish-a-batch). Each app removes the bad batch after it reads the new list. If the company then has no batch left, and the list still has the company, the app downloads the good batch again.
 
 - `sign` compares only numbers that no list had before, so an undo works also while the pipeline gives other numbers. If you changed the rules in `data/` after the last list, it compares every company. Then correct the cause and run `pnpm run data:build` first.
+- **Proposed:** `sign` stops when a new company has no comparison, as the Mexican companies have none. Only the keys for tests sign such a company, because nobody decided yet who signs that data. See "Data of Scriptorium" in the [data pipeline](data-pipeline.md).
 - The release of the bad batch can stay, because no list names it. Its number is never used again.
 - An undo changes only the catalog. The rules for companies, measures and splits stay the newest ones. To go back with a rule, correct the file in `data/` and build again.
 - After you correct the cause, run `pnpm run data:build`. The withdrawn filings go into a new batch.

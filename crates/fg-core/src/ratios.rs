@@ -5,7 +5,7 @@
 
 use rust_decimal::Decimal;
 
-use crate::calculate::{PERCENT, QUOTIENT_DECIMALS, apply, product_unit};
+use crate::calculate::{PERCENT, QUOTIENT_DECIMALS, apply, product_unit, reason_of_units};
 use crate::figure::{Cause, Figure, Formula, Given, Meaningless, Missing, Note};
 use crate::market::{MARKET_VALUE, Market, Quote};
 use crate::period::Period;
@@ -787,7 +787,11 @@ fn calculated(formula: Formula, inputs: &[Figure]) -> Result<(Decimal, String), 
         Formula::Product => product_unit(unit, others),
         Formula::Quotient if others.iter().any(|(_, other)| *other == DAYS) => unit,
         // Two currencies never make a ratio.
-        _ if others.iter().any(|(_, other)| other != unit) => return Err(refused),
+        _ if others.iter().any(|(_, other)| other != unit) => {
+            return Err(Cause::Missing {
+                reason: reason_of_units(unit, others),
+            });
+        }
         Formula::Quotient => RATIO,
         Formula::Change => PERCENT,
         Formula::Sum | Formula::Difference | Formula::Average => unit,

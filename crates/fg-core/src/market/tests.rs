@@ -23,6 +23,7 @@ fn class(name: &str, ticker: Option<&str>, price_of: Option<&str>, member: &str)
     ShareClass {
         class: name.to_owned(),
         ticker: ticker.map(str::to_owned),
+        prices: true,
         price_of: price_of.map(str::to_owned),
         member: (!member.is_empty()).then(|| member.to_owned()),
     }
@@ -33,7 +34,8 @@ fn count(filed: Date, day: Date, member: &str, shares: &str) -> Fact {
     let accession = filed.to_string();
     Fact {
         filing: FilingKey {
-            cik: 1,
+            source: crate::fact::Source::Sec,
+            cik: Some(1),
             accession: accession.clone(),
             form: "10-Q".to_owned(),
             filed,
@@ -480,4 +482,31 @@ fn a_typed_price_is_checked() {
         market.typed(today, &BTreeMap::new(), today),
         Err(TypedPriceError::Shares)
     );
+}
+
+#[test]
+fn a_class_without_prices_takes_no_price() {
+    let mut company = Simple::new(
+        &[(date(2020, 2, 1), date(2020, 1, 20), "100")],
+        &[(date(2020, 4, 30), "10")],
+        Vec::new(),
+    );
+    company.classes[0].prices = false;
+    let market = company.market();
+    let today = date(2020, 5, 20);
+    let values = BTreeMap::from([("ACME".to_owned(), number("12.50"))]);
+    assert_eq!(
+        market.typed(today, &values, today),
+        Err(TypedPriceError::Shares)
+    );
+    assert_eq!(
+        market.typed(today, &BTreeMap::new(), today),
+        Err(TypedPriceError::Shares)
+    );
+    let typed = Quote::new(vec![price("ACME", today, "12.50")]);
+    let worth = market.worth(typed);
+    assert!(worth.tickers.is_empty());
+    assert!(worth.prices.is_empty());
+    assert_eq!(worth.sec_day, None);
+    assert_eq!(worth.value, None);
 }

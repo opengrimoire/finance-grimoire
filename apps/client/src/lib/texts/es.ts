@@ -3,14 +3,14 @@ import { explanations } from "./explanations/es";
 
 /** Every text of the interface in Spanish, for a reader in Mexico. */
 export const es: Texts = {
-  currencies: { USD: "dólares estadounidenses" },
+  currencies: { USD: "dólares estadounidenses", MXN: "pesos mexicanos" },
   units: {
-    table: (scale, currency, has) => {
+    table: (scale, currencies, has) => {
       const many =
         { 0: "", 3: "Miles de ", 6: "Millones de ", 9: "Miles de millones de ", 12: "Billones de " }[scale] ??
         "";
-      const shares = many === "" ? " y acciones" : " y de acciones";
-      const what = currency + (has.shares ? shares : "");
+      const shares = many === "" ? "acciones" : "de acciones";
+      const what = new Intl.ListFormat("es").format([...currencies, ...(has.shares ? [shares] : [])]);
       const line = many + what + (has.perShare ? ", excepto datos por acción" : "");
       return line.charAt(0).toUpperCase() + line.slice(1);
     },
@@ -54,6 +54,8 @@ export const es: Texts = {
     incomplete: "Solo algunos de los periodos que este resultado necesita tienen el número.",
     basis_changed:
       "La empresa reexpresó sus cifras entre los reportes que necesita este resultado, así que no se pueden combinar.",
+    currency_changed:
+      "Los números que necesita este resultado están en monedas distintas, y la aplicación no convierte dinero.",
     not_derivable: "Este número no se suma en el tiempo y ningún reporte lo da para este periodo.",
     no_price: "La aplicación no tiene un precio para esta columna.",
     negative_base: "El divisor es negativo o casi cero, así que el resultado no tiene significado.",
@@ -280,6 +282,7 @@ export const es: Texts = {
       filings: "Reportes",
     },
     yearEnds: (exchange, month) => `${exchange}, su año fiscal termina en ${month}`,
+    standards: { ifrs: "NIIF", "us-gaap": "US GAAP" },
     periodsLabel: "Periodos",
     periods: { quarters: "Trimestres", years: "Años", last_twelve_months: "Últimos 12 meses" },
     lengthLabel: "Número de años",
@@ -317,6 +320,7 @@ export const es: Texts = {
     range: (low, high) => `${low} a ${high}`,
     empty: "No hay cifras.",
     of: (table, rows) => `Gráfica de ${table}: ${rows}`,
+    ofUnit: (table, rows, unit) => `Gráfica de ${table} en ${unit}: ${rows}`,
     show: "Mostrar gráfica",
     hide: "Ocultar gráfica",
     choose: "Haz clic en el nombre de una línea de la tabla para verla en la gráfica.",
@@ -343,6 +347,8 @@ export const es: Texts = {
       `100 es la cifra de cada empresa en la primera columna, ${over.toLowerCase()} ${name}`,
     noBase:
       "Estas empresas no tienen un periodo en el que todas tengan una cifra, así que la tabla muestra los valores.",
+    standards: (groups) =>
+      `Las normas contables son distintas, así que las cifras no se comparan directamente. ${groups.map(({ standard, names }) => `${standard}: ${names.join(", ")}.`).join(" ")}`,
     remarks: {
       no_such_item: (names) => `Sin este concepto: ${names.join(", ")}.`,
       no_number: (names) => `Sin cifra para este concepto: ${names.join(", ")}.`,
@@ -447,10 +453,19 @@ export const es: Texts = {
     period: "Periodo al",
     filed: "Presentado",
     forms: {
-      "10-K": "Reporte anual",
-      "10-K/A": "Reporte anual, modificado",
-      "10-Q": "Reporte trimestral",
-      "10-Q/A": "Reporte trimestral, modificado",
+      sec: {
+        "10-K": "Reporte anual",
+        "10-K/A": "Reporte anual, modificado",
+        "10-Q": "Reporte trimestral",
+        "10-Q/A": "Reporte trimestral, modificado",
+      },
+      cnbv: {
+        "1": "Reporte del primer trimestre",
+        "2": "Reporte del segundo trimestre",
+        "3": "Reporte del tercer trimestre",
+        "4": "Reporte del cuarto trimestre",
+        "4D": "Reporte del cuarto trimestre, dictaminado",
+      },
     },
     all: "Todos los reportes",
     dates: (period, filed) => `Periodo al ${period}, presentado el ${filed}`,
@@ -467,6 +482,7 @@ export const es: Texts = {
     back: "Volver a la tabla",
     resize: "Ancho del panel de la fuente",
     open: "Abrir en el sitio de la SEC",
+    file: { tag: "Etiqueta", name: "Archivo", fact: "Hecho" },
     filed: (form, date) => `${form}, presentado el ${date}`,
     filedOn: (date) => `, presentado el ${date}`,
     written: (digits, scale) =>
@@ -536,20 +552,40 @@ export const es: Texts = {
         "La aplicación no pudo escribir el archivo. Quizá otro programa lo tiene abierto o la carpeta no lo permite.",
       no_folder: "La carpeta no se abrió.",
     },
-    from: (day) =>
-      `Los números vienen de SEC EDGAR, la base de datos pública de la Comisión de Bolsa y Valores de Estados Unidos (SEC). Finance Grimoire generó este archivo el ${day}.`,
+    archives: {
+      sec: {
+        name: "SEC EDGAR",
+        about:
+          "SEC EDGAR, la base de datos pública de la Comisión de Bolsa y Valores de Estados Unidos (SEC)",
+      },
+      cnbv: {
+        name: "CNBV",
+        about: "los reportes que las empresas presentan ante la CNBV, el regulador de valores de México",
+      },
+    },
+    from: (archives, day) => {
+      const wrote = `Finance Grimoire generó este archivo el ${day}.`;
+      return archives.length === 0 ? wrote : `Los números vienen de ${archives.join(", y de ")}. ${wrote}`;
+    },
     list: "La hoja “Fuentes” dice de dónde viene cada número.",
     typed: "Algunos números usan un precio que el usuario escribió. Ese precio no viene de la SEC.",
     forecasts: "Finance Grimoire calculó los pronósticos con los números de los reportes.",
     origin: "Fuente",
     origins: {
-      regulator: "SEC EDGAR",
-      typed: "SEC EDGAR, con un precio que el usuario escribió",
-      forecast: "Finance Grimoire, con datos de SEC EDGAR",
+      regulator: (archives) => new Intl.ListFormat("es").format(archives),
+      typed: (archives) =>
+        archives.length === 0
+          ? "Un precio que el usuario escribió"
+          : `${new Intl.ListFormat("es").format(archives)}, con un precio que el usuario escribió`,
+      forecast: (archives) =>
+        archives.length === 0
+          ? "Finance Grimoire"
+          : `Finance Grimoire, con datos de ${new Intl.ListFormat("es").format(archives)}`,
     },
     company: "Empresa",
     line: "Partida",
     unit: "Unidad",
+    currency: "Moneda",
     partOfOne: "proporción (1 = 100%)",
     priceOf: (day) => `precio del ${day}`,
     low: "Extremo inferior del rango (80%)",
@@ -583,9 +619,10 @@ export const es: Texts = {
         form: "Formulario",
         filed: "Presentado",
         tag: "Etiqueta",
-        page: "Página de la SEC",
+        page: "Página o archivo de datos",
         remarks: "Notas",
       },
+      fileOf: (file, fact) => (fact === null ? file : `${file}, hecho ${fact}`),
       kinds: {
         reported: "En un reporte",
         calculated: "Calculado",
@@ -619,7 +656,7 @@ export const es: Texts = {
     version: (version) => `Finance Grimoire ${version}`,
     advice: "Finance Grimoire ofrece datos y explicaciones, no asesoría de inversión.",
     credit:
-      "Los números vienen de los reportes que las empresas entregan a la Comisión de Bolsa y Valores de Estados Unidos (SEC). La SEC no participa en esta aplicación.",
+      "Los números vienen de los reportes que las empresas entregan a los reguladores de sus países: la SEC en Estados Unidos y la CNBV en México. Los reguladores no participan en esta aplicación.",
     license:
       "La aplicación es software libre bajo la Licencia Pública General Affero de GNU, versión\u00a03.",
     licenses: "Licencias",

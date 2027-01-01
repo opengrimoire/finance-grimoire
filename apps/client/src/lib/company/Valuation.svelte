@@ -236,7 +236,7 @@
     {#if problem !== undefined}
       <Notice>{problem}</Notice>
     {/if}
-    {#if day !== undefined}
+    {#if day !== undefined && answer.tickers.length > 0}
       <div role="group" aria-label={t.another} class="flex flex-wrap items-start gap-x-3 gap-y-2">
         <Select
           label={t.day}

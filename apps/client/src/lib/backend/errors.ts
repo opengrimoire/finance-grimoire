@@ -1,6 +1,7 @@
 /** Kinds of errors that the core has. They match `CommandError` in `src-tauri/src/commands.rs`. */
 const KINDS = [
   "unknown_company",
+  "no_page",
   "unreadable",
   "damaged",
   "not_removed",

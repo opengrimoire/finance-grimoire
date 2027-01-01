@@ -25,7 +25,18 @@ export type StatementName = (typeof STATEMENTS)[number];
 
 const period = object({ end: date, start: nullable(date) });
 
-const filingKey = object({ cik: integer, accession: string, form: string, filed: date });
+/** Where filings are published: the regulator of the United States and the one of Mexico. */
+export const SOURCES = ["sec", "cnbv"] as const;
+export type SourceName = (typeof SOURCES)[number];
+
+const filingKey = object({
+  source: oneOf(...SOURCES),
+  /** Number of the filer at the SEC. A filing of another source has none. */
+  cik: nullable(integer),
+  accession: string,
+  form: string,
+  filed: date,
+});
 
 const place = object({
   kind: oneOf("inline", "matched", "later", "statement"),
@@ -144,7 +155,14 @@ export interface NoResult {
 
 const missing = {
   state: oneOf("missing"),
-  reason: oneOf("not_reported", "incomplete", "basis_changed", "not_derivable", "no_price"),
+  reason: oneOf(
+    "not_reported",
+    "incomplete",
+    "basis_changed",
+    "currency_changed",
+    "not_derivable",
+    "no_price",
+  ),
 };
 const meaningless = { state: oneOf("meaningless"), reason: oneOf("negative_base", "small_change") };
 const notApplicable = { state: oneOf("not_applicable"), reason: oneOf("no_such_item") };
@@ -320,6 +338,8 @@ const standardStatement = object({
 const summary = object({
   /** The newest quarter. */
   last: heading,
+  /** Accounting standard of the newest filing, for example `ifrs`. */
+  standard: string,
   /** Revenue of the newest twelve months. */
   revenue: figure,
   /** The part by which it changed in a year. */
@@ -427,7 +447,9 @@ const reportedStatement = object({
 });
 
 const filing = object({
-  cik: integer,
+  source: oneOf(...SOURCES),
+  /** Number of the filer at the SEC. A filing of another source has none. */
+  cik: nullable(integer),
   accession: string,
   form: string,
   filed: date,
@@ -478,6 +500,8 @@ const step = variant("name", {
 /** Names and facts that the rules of the app have for a company. */
 const profile = object({
   name: string,
+  /** Country of its exchange, with the two letters of ISO 3166. */
+  country: string,
   tickers: array(string),
   exchange: string,
   /** Month in which its fiscal year ends, from 1 to 12. */

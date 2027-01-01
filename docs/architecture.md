@@ -71,6 +71,26 @@ Never highlight a guess.
 
 The data and the page can disagree about a sign. A few companies give a cost without a sign in their data and print it in parentheses. "As reported" keeps the sign of the data, and `pnpm run check:data` counts these numbers.
 
+## Sources and accounting standards
+
+**Proposed:** everything in this section. The maintainer has not judged it yet.
+
+A filing comes from one source: `sec` for the United States, or `cnbv` for Mexico. Every fact names the source of its filing, the identifier that the source gives to the filing, and its accounting standard.
+
+- **One list of sources.** `Source` in `crates/fg-core/src/fact.rs` has them. Each source has its own rule for a valid identifier. Only a filing of the SEC has the number of its filer.
+- **Traits of a source.** `apps/client/src/lib/filing/sources.ts` says for each source whether it has pages, whether its filings open at the source, and how its forms are named. The interface asks this table and never asks for the name of a source.
+- **A source without pages.** A report of the CNBV is an XBRL file, not a page. The place of each number is the name of that file and the identifier of the fact in it. The source panel shows the tag, the file and the fact. It has no link, because the address of a report at the CNBV is **open**.
+- **Rules of a company.** `data/companies.toml` gives each company its country, and its identifiers at the SEC or its key at the CNBV. Scriptorium names the folder of a company with that key.
+- **Tags by standard.** `data/measures.toml` lists the standards (`us-gaap`, `ifrs`) with the taxonomies of each. A measure has one list of tags for each standard. A measure without a list for a standard is missing in the filings of that standard. [measures.md](measures.md) has the choices for IFRS.
+- **Names of the lines.** A Mexican statement "as reported" has the Spanish names of the form of the CNBV, in both languages of the app. The standardized statements have the names of the app.
+- **The standard of a company** is the standard of its newest filing. The company page shows it, and the comparison says when the chosen companies follow different ones. **Known limit:** a company that changed its standard shows only the new one.
+- **Currencies.** A number keeps the currency of its filing, and the app never converts money. A sum, a difference, an average, a change or a ratio across two currencies is missing with the reason "different currencies". This happens when a company changes the currency of its reports, as Cemex and Gruma did. The forecast starts its series again at such a change.
+- **Prices.** A price in the app is in US dollars for one share. A share class with `prices = false` in `data/companies.toml` is listed, but the app reads no price for it and takes no typed price. All Mexican companies have it, so their valuation ratios are missing. Mexican prices are **open**: they need their own currency and the number of shares in one traded unit.
+
+Scriptorium makes the files of a Mexican company, and `fg-publish import` brings them in. [data-pipeline.md](data-pipeline.md#data-of-scriptorium) has the steps.
+
+The forms of the files changed with the second source. The rows of facts can have the columns `source` and `cik`, and rows without them are of the SEC, so older files still open. The batch schema is 2, the rules are version 2, and the local index is version 10. The app builds the index again when its version changes.
+
 ## Storage
 
 **Decided:**
@@ -79,7 +99,7 @@ The data and the page can disagree about a sign. A few companies give a cost wit
 - **Filing text** is in separate compressed files. Images are a separate, optional set.
 - **Published files never change.** They are split by company, so that a user can get one without the rest, and by filing date, never by period. A new batch adds new files.
 - **A batch of a company** has the files `facts` and `lines` (Parquet), and `pages` (a `tar` with one compressed HTML file per document). A batch also has `prices` (Parquet) when there are new prices. That file has all prices of the company, so only the newest one counts. The numbers are small and the pages are large, so the app can get the numbers without the pages.
-- **The catalog** lists each file with its size, hash and schema version, and each filing with its SEC link. A new filing adds a batch to the catalog. When the pipeline improves, the maintainer can renew a company: the catalog then lists one new batch with all its filings, and the old files stay where they are.
+- **The catalog** lists each file with its size, hash and schema version, and each filing with its source and, for the SEC, its link. A new filing adds a batch to the catalog. When the pipeline improves, the maintainer can renew a company: the catalog then lists one new batch with all its filings, and the old files stay where they are.
 - **The same input gives the same bytes.** The files have no date of creation, so anyone can repeat the build and compare the hashes.
 - **The local index** is a SQLite database with standardized measures. It stores each number as an integer plus a scale, and next to it the inputs of the number. It can always be rebuilt from the files, and it never syncs.
 - **User data** is in its own SQLite database with migrations, because it will sync later. Never mix the two databases.

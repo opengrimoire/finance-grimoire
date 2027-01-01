@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+use fg_core::fact::Source;
 use fg_core::market::ShareClass;
 use fg_core::measures::Measures;
 use fg_core::split::Split;
@@ -14,7 +15,7 @@ use thiserror::Error;
 use crate::hash::sha256;
 
 /// Form of the files that the app reads. An app refuses a file with a higher number.
-pub const RULES_VERSION: u32 = 1;
+pub const RULES_VERSION: u32 = 2;
 /// Names of the files that the app needs beside the numbers.
 pub const RULES: [&str; 3] = ["companies.toml", "measures.toml", "splits.toml"];
 /// The same files as they were when this app was built.
@@ -82,8 +83,14 @@ pub struct Company {
     pub id: String,
     /// Name that people know.
     pub name: String,
-    /// Identifiers at the SEC, with the oldest first.
+    /// Country of its stock exchange, with the two letters of ISO 3166.
+    pub country: String,
+    /// Identifiers at the SEC, with the oldest first. A company that does not file there has none.
+    #[serde(default)]
     pub ciks: Vec<Filer>,
+    /// Key of the company at the CNBV of Mexico, if it files there.
+    #[serde(default)]
+    pub cnbv: Option<String>,
     /// Stock exchange.
     pub exchange: String,
     /// Month near whose end the fiscal year ends, from 1 to 12.
@@ -106,12 +113,32 @@ pub struct Filer {
     pub until: Option<Date>,
 }
 
-/// The industry that the SEC gives to a company.
+impl Company {
+    /// Returns the name of the folder that Scriptorium gives to the company for a source. The filings of the
+    /// SEC come from the pipeline of this repository, so they have no such folder.
+    #[must_use]
+    pub fn key_at(&self, source: Source) -> Option<&str> {
+        match source {
+            Source::Sec => None,
+            Source::Cnbv => self.cnbv.as_deref(),
+        }
+    }
+
+    /// Tells whether a second reading of the numbers of the company exists, to compare with. Only the SEC
+    /// publishes the numbers that it read from each filing.
+    #[must_use]
+    pub fn has_second_reading(&self) -> bool {
+        !self.ciks.is_empty()
+    }
+}
+
+/// What a company does. The name comes from the code of the SEC, if the company has one.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Industry {
-    /// Code of the industry.
-    pub sic: u16,
+    /// Code of the industry at the SEC (SIC).
+    #[serde(default)]
+    pub sic: Option<u16>,
     /// Name in English.
     pub en: String,
     /// Name in Spanish.
@@ -267,7 +294,9 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use super::{BUILT_IN, Rules, RulesError, read_companies, read_measures, read_splits};
+    use super::{
+        BUILT_IN, RULES_VERSION, Rules, RulesError, read_companies, read_measures, read_splits,
+    };
 
     fn rules(name: &str) -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -336,6 +365,21 @@ mod tests {
     }
 
     #[test]
+    fn only_a_company_of_the_sec_has_a_second_reading() {
+        let companies = read_companies(&rules("companies.toml")).expect("valid companies");
+        let has = |id: &str| {
+            companies
+                .companies
+                .iter()
+                .find(|company| company.id == id)
+                .expect("a company")
+                .has_second_reading()
+        };
+        assert!(has("aapl"));
+        assert!(!has("walmex"));
+    }
+
+    #[test]
     fn the_rules_of_the_build_are_valid() {
         let rules = Rules::built_in().expect("valid rules");
         assert_eq!(rules.hash.len(), 64);
@@ -354,27 +398,34 @@ mod tests {
 
     #[test]
     fn newer_rules_are_recognized_even_if_their_form_changed() {
-        let text = "version = 2
+        let newer = RULES_VERSION + 1;
+        let text = &format!(
+            "version = {newer}
 [new]
 key = 1
-";
+"
+        );
         let results = [
             with_file("newer-a", text, |path| read_companies(path).err()),
             with_file("newer-b", text, |path| read_measures(path).err()),
             with_file("newer-c", text, |path| read_splits(path).err()),
         ];
         for result in results {
-            assert!(matches!(result, Some(RulesError::Newer { version: 2, .. })));
+            assert!(matches!(result, Some(RulesError::Newer { version, .. }) if version == newer));
         }
     }
 
     #[test]
     fn rules_that_contradict_each_other_are_an_error() {
         let text = "version = 1
+[[standard]]
+id = \"us-gaap\"
+namespaces = [\"/us-gaap/\"]
 [[measure]]
 id = \"assets\"
 statement = \"balance\"
 kind = \"balance\"
+tags.ifrs = [\"Assets\"]
 formula = { plus = [\"debt\"] }
 [[exception]]
 company = \"acme\"
@@ -384,9 +435,9 @@ filing = \"https://www.sec.gov/\"
 ";
         let Err(RulesError::Mistakes { mistakes, .. }) = with_file("mistakes", text, read_measures)
         else {
-            panic!("the file has two mistakes");
+            panic!("the file has three mistakes");
         };
-        assert_eq!(mistakes.len(), 2, "{mistakes:?}");
+        assert_eq!(mistakes.len(), 3, "{mistakes:?}");
     }
 
     #[test]

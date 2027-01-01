@@ -4,7 +4,7 @@ import type { Calculated, Period, Reported, Source } from "./types";
 export const YEAR: Period = { start: "2025-09-28", end: "2026-09-26" };
 
 const SOURCE: Source = {
-  filing: { cik: 1, accession: "a", form: "10-K", filed: "2026-10-30" },
+  filing: { source: "sec", cik: 1, accession: "a", form: "10-K", filed: "2026-10-30" },
   namespace: "us-gaap",
   tag: "Revenues",
   place: { kind: "inline", accession: "a", document: "a.htm", anchor: "f-1" },

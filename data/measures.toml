@@ -2,10 +2,12 @@
 #
 # version: the form of this file. An app refuses a higher number.
 #
+# standard: an accounting standard, with the name that the numbers of a filing give. `namespaces` are parts of the names of the lists of tags that all its companies share. Every version of a list has its own name.
+#
 # measure
 #   also_in: another statement that shows the line too.
 #   kind: `flow` adds up over time, `balance` is measured at one moment, and `average` belongs to a period but does not add up.
-#   tags: ways to read it from one filing, with the best one first. A list inside the list is a sum.
+#   tags: ways to read it from one filing, with the best one first. Each accounting standard has its own list, for example `tags.us-gaap` and `tags.ifrs`. A measure without a list for a standard is missing in the filings of that standard, unless a formula gives it. A list inside the list is a sum.
 #     A number counts only when the statement itself shows it. `origin = "note"` also accepts a note, and `origin = "cover"` reads the cover.
 #     `also` lists other names of the same line. `either_sign` is for a cost that some filings show as negative by mistake.
 #     `minus` turns the sign, `optional` marks a part that may be missing, and `dimensions` names one part of the company. `since` ignores periods that end before a day. `filed_before` ignores filings from that day on.
@@ -14,7 +16,16 @@
 # exception: another rule for one company, with its reason and a filing that shows it. `tags` go before the usual ones, `only` drops the usual ones, and `absent` says that the company has no such item. Only an exception may use a tag that the company invented. `mistaken_unit` corrects filings that tag a number in millions as if it were a number of units: numbers smaller than `below` are multiplied by `factor`. `wrong` lists quarters for which a filing gives a wrong number, which is then not used.
 #
 # All costs and payments are positive.
-version = 1
+version = 2
+
+[[standard]]
+id = "us-gaap"
+namespaces = ["/us-gaap/"]
+
+# The second list is the one that the Mexican exchanges add to IFRS. All Mexican companies share it.
+[[standard]]
+id = "ifrs"
+namespaces = ["/ifrs-full", "/ifrs_mx-cor_"]
 
 # Income statement
 
@@ -22,36 +33,39 @@ version = 1
 id = "revenue"
 statement = "income"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "Revenues",
   "RevenueFromContractWithCustomerExcludingAssessedTax",
   "SalesRevenueNet",
   "SalesRevenueGoodsNet",
   "RegulatedAndUnregulatedOperatingRevenue",
 ]
+tags.ifrs = ["Revenue"]
 
 [[measure]]
 id = "cost_of_revenue"
 statement = "income"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "CostOfRevenue",
   "CostOfGoodsAndServicesSold",
   "CostOfGoodsSold",
 ]
+tags.ifrs = ["CostOfSales"]
 
 [[measure]]
 id = "gross_profit"
 statement = "income"
 kind = "flow"
-tags = ["GrossProfit"]
+tags.us-gaap = ["GrossProfit"]
+tags.ifrs = ["GrossProfit"]
 formula = { plus = ["revenue"], minus = ["cost_of_revenue"] }
 
 [[measure]]
 id = "research_and_development"
 statement = "income"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "ResearchAndDevelopmentExpense",
   "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
 ]
@@ -60,12 +74,13 @@ tags = [
 id = "selling_general_and_administrative"
 statement = "income"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "SellingGeneralAndAdministrativeExpense",
   ["SellingAndMarketingExpense", "GeneralAndAdministrativeExpense"],
   ["MarketingExpense", "GeneralAndAdministrativeExpense"],
   "GeneralAndAdministrativeExpense",
 ]
+tags.ifrs = [[{ tag = "DistributionCosts", optional = true }, "AdministrativeExpense"]]
 
 [[measure]]
 id = "other_operating_expenses"
@@ -77,18 +92,27 @@ formula = { plus = ["revenue"], minus = ["cost_of_revenue", "research_and_develo
 id = "operating_income"
 statement = "income"
 kind = "flow"
-tags = ["OperatingIncomeLoss"]
+tags.us-gaap = ["OperatingIncomeLoss"]
+tags.ifrs = ["ProfitLossFromOperatingActivities"]
 
 [[measure]]
 id = "interest_expense"
 statement = "income"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "InterestExpense",
   "InterestExpenseNonoperating",
   "InterestAndDebtExpense",
   { tag = "InterestExpense", origin = "note" },
   { tag = "InterestExpenseNonoperating", origin = "note" },
+]
+# The Mexican form gives the parts of the finance costs in a note. Interest and other finance costs count, and losses from exchange rates and from fair values do not. Without the note, the line of the statement has all of them.
+tags.ifrs = [
+  [
+    { tag = "InteresesDevengadosACargo", origin = "note" },
+    { tag = "OtherFinanceCost", origin = "note", optional = true },
+  ],
+  "FinanceCosts",
 ]
 
 [[measure]]
@@ -101,16 +125,18 @@ formula = { plus = ["income_before_tax", "interest_expense"], minus = ["operatin
 id = "income_before_tax"
 statement = "income"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
   "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
 ]
+tags.ifrs = ["ProfitLossBeforeTax"]
 
 [[measure]]
 id = "income_tax"
 statement = "income"
 kind = "flow"
-tags = ["IncomeTaxExpenseBenefit"]
+tags.us-gaap = ["IncomeTaxExpenseBenefit"]
+tags.ifrs = ["IncomeTaxExpenseContinuingOperations"]
 
 [[measure]]
 id = "other_income_after_tax"
@@ -122,33 +148,36 @@ formula = { plus = ["income_from_continuing_operations", "income_tax"], minus = 
 id = "income_from_continuing_operations"
 statement = "income"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "IncomeLossFromContinuingOperationsIncludingPortionAttributableToNoncontrollingInterest",
   "IncomeLossFromContinuingOperations",
 ]
+tags.ifrs = ["ProfitLossFromContinuingOperations"]
 formula = { plus = ["net_income"], minus = ["income_from_discontinued_operations"], optional = ["income_from_discontinued_operations"] }
 
 [[measure]]
 id = "income_from_discontinued_operations"
 statement = "income"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "IncomeLossFromDiscontinuedOperationsNetOfTax",
   "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity",
 ]
+tags.ifrs = ["ProfitLossFromDiscontinuedOperations"]
 
 [[measure]]
 id = "net_income"
 statement = "income"
 also_in = "cash_flow"
 kind = "flow"
-tags = ["ProfitLoss", "NetIncomeLoss"]
+tags.us-gaap = ["ProfitLoss", "NetIncomeLoss"]
+tags.ifrs = ["ProfitLoss"]
 
 [[measure]]
 id = "income_of_minority_owners"
 statement = "income"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "NetIncomeLossAttributableToNoncontrollingInterest",
   "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest",
   [
@@ -156,26 +185,28 @@ tags = [
     { tag = "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToNoncontrollingInterest", optional = true },
   ],
 ]
+tags.ifrs = ["ProfitLossAttributableToNoncontrollingInterests"]
 
 [[measure]]
 id = "net_income_to_parent"
 statement = "income"
 kind = "flow"
-tags = ["NetIncomeLoss"]
+tags.us-gaap = ["NetIncomeLoss"]
+tags.ifrs = ["ProfitLossAttributableToOwnersOfParent"]
 formula = { plus = ["net_income"], minus = ["income_of_minority_owners"], optional = ["income_of_minority_owners"] }
 
 [[measure]]
 id = "preferred_dividends"
 statement = "income"
 kind = "flow"
-tags = ["PreferredStockDividendsIncomeStatementImpact"]
+tags.us-gaap = ["PreferredStockDividendsIncomeStatementImpact"]
 none_when_absent = true
 
 [[measure]]
 id = "net_income_to_common"
 statement = "income"
 kind = "flow"
-tags = ["NetIncomeLossAvailableToCommonStockholdersBasic"]
+tags.us-gaap = ["NetIncomeLossAvailableToCommonStockholdersBasic"]
 formula = { plus = ["net_income_to_parent"], minus = ["preferred_dividends"], optional = ["preferred_dividends"] }
 
 [[measure]]
@@ -195,21 +226,23 @@ id = "earnings_per_share"
 statement = "income"
 kind = "average"
 quantity = "per_share"
-tags = ["EarningsPerShareBasic", "EarningsPerShareBasicAndDiluted"]
+tags.us-gaap = ["EarningsPerShareBasic", "EarningsPerShareBasicAndDiluted"]
+tags.ifrs = ["BasicEarningsLossPerShare"]
 
 [[measure]]
 id = "diluted_earnings_per_share"
 statement = "income"
 kind = "average"
 quantity = "per_share"
-tags = ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"]
+tags.us-gaap = ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"]
+tags.ifrs = ["DilutedEarningsLossPerShare"]
 
 [[measure]]
 id = "average_shares"
 statement = "income"
 kind = "average"
 quantity = "shares"
-tags = [
+tags.us-gaap = [
   "WeightedAverageNumberOfSharesOutstandingBasic",
   "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
   "WeightedAverageNumberOfSharesIssuedBasic",
@@ -221,7 +254,7 @@ id = "diluted_average_shares"
 statement = "income"
 kind = "average"
 quantity = "shares"
-tags = [
+tags.us-gaap = [
   "WeightedAverageNumberOfDilutedSharesOutstanding",
   "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
   { tag = "WeightedAverageNumberOfDilutedSharesOutstanding", origin = "note" },
@@ -232,7 +265,7 @@ id = "dividends_per_share"
 statement = "income"
 kind = "average"
 quantity = "per_share"
-tags = [
+tags.us-gaap = [
   "CommonStockDividendsPerShareDeclared",
   "CommonStockDividendsPerShareCashPaid",
   { tag = "CommonStockDividendsPerShareDeclared", origin = "note" },
@@ -245,13 +278,14 @@ tags = [
 id = "cash"
 statement = "balance"
 kind = "balance"
-tags = ["CashAndCashEquivalentsAtCarryingValue"]
+tags.us-gaap = ["CashAndCashEquivalentsAtCarryingValue"]
+tags.ifrs = ["CashAndCashEquivalents"]
 
 [[measure]]
 id = "short_term_investments"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   "ShortTermInvestments",
   "MarketableSecuritiesCurrent",
   "AvailableForSaleSecuritiesCurrent",
@@ -264,21 +298,26 @@ tags = [
 id = "receivables"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   "AccountsReceivableNetCurrent",
   "ReceivablesNetCurrent",
   "AccountsNotesAndLoansReceivableNetCurrent",
+]
+tags.ifrs = [
+  { tag = "CurrentTradeReceivables", origin = "note" },
+  "TradeAndOtherCurrentReceivables",
 ]
 
 [[measure]]
 id = "inventories"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   "InventoryNet",
   "InventoryFinishedGoodsNetOfReserves",
   "InventoryNetOfAllowancesCustomerAdvancesAndProgressBillings",
 ]
+tags.ifrs = ["Inventories"]
 
 [[measure]]
 id = "other_current_assets"
@@ -290,23 +329,25 @@ formula = { plus = ["current_assets"], minus = ["cash", "short_term_investments"
 id = "current_assets"
 statement = "balance"
 kind = "balance"
-tags = ["AssetsCurrent"]
+tags.us-gaap = ["AssetsCurrent"]
+tags.ifrs = ["CurrentAssets"]
 
 [[measure]]
 id = "property_plant_and_equipment"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   "PropertyPlantAndEquipmentNet",
   "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization",
   "PublicUtilitiesPropertyPlantAndEquipmentNet",
 ]
+tags.ifrs = ["PropertyPlantAndEquipment"]
 
 [[measure]]
 id = "long_term_investments"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   "MarketableSecuritiesNoncurrent",
   "AvailableForSaleSecuritiesNoncurrent",
   "LongTermInvestments",
@@ -317,13 +358,15 @@ tags = [
 id = "goodwill"
 statement = "balance"
 kind = "balance"
-tags = ["Goodwill"]
+tags.us-gaap = ["Goodwill"]
+tags.ifrs = ["Goodwill"]
 
 [[measure]]
 id = "intangible_assets"
 statement = "balance"
 kind = "balance"
-tags = ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"]
+tags.us-gaap = ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"]
+tags.ifrs = ["IntangibleAssetsOtherThanGoodwill"]
 
 [[measure]]
 id = "other_non_current_assets"
@@ -335,24 +378,29 @@ formula = { plus = ["assets"], minus = ["current_assets", "property_plant_and_eq
 id = "assets"
 statement = "balance"
 kind = "balance"
-tags = ["Assets"]
+tags.us-gaap = ["Assets"]
+tags.ifrs = ["Assets"]
 
 [[measure]]
 id = "payables"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   "AccountsPayableCurrent",
   "AccountsPayableCurrentAndNoncurrent",
   { tag = "AccountsPayableTradeCurrent", origin = "note" },
   { tag = "AccountsPayableCurrent", origin = "note" },
+]
+tags.ifrs = [
+  { tag = "TradeAndOtherCurrentPayablesToTradeSuppliers", origin = "note" },
+  "TradeAndOtherCurrentPayables",
 ]
 
 [[measure]]
 id = "short_term_debt"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   "DebtCurrent",
   [
     { tag = "LongTermDebtCurrent", optional = true },
@@ -372,6 +420,15 @@ tags = [
   { tag = "LongTermDebtCurrent", origin = "note" },
   { tag = "LongTermDebtAndCapitalLeaseObligationsCurrent", origin = "note" },
 ]
+# The Mexican form gives the loans in a note: from banks, from the market, and others with a cost. IFRS has one kind of lease, and all its leases count as debt.
+tags.ifrs = [
+  [
+    { tag = "CreditosBancariosACortoPlazo", origin = "note" },
+    { tag = "CreditosBursatilesACortoPlazo", origin = "note" },
+    { tag = "OtrosCreditosConCostoACortoPlazo", origin = "note", optional = true },
+    { tag = "CurrentLeaseLiabilities", optional = true },
+  ],
+]
 
 [[measure]]
 id = "other_current_liabilities"
@@ -383,13 +440,14 @@ formula = { plus = ["current_liabilities"], minus = ["payables", "short_term_deb
 id = "current_liabilities"
 statement = "balance"
 kind = "balance"
-tags = ["LiabilitiesCurrent"]
+tags.us-gaap = ["LiabilitiesCurrent"]
+tags.ifrs = ["CurrentLiabilities"]
 
 [[measure]]
 id = "long_term_debt"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   [
     "LongTermDebtNoncurrent",
     { tag = "FinanceLeaseLiabilityNoncurrent", optional = true },
@@ -397,6 +455,14 @@ tags = [
   ],
   "LongTermDebtAndCapitalLeaseObligations",
   ["LongTermDebt", { tag = "CapitalLeaseObligationsNoncurrent", optional = true }],
+]
+tags.ifrs = [
+  [
+    { tag = "CreditosBancariosALargoPlazo", origin = "note" },
+    { tag = "CreditosBursatilesALargoPlazo", origin = "note" },
+    { tag = "OtrosCreditosConCostoALargoPlazo", origin = "note", optional = true },
+    { tag = "NoncurrentLeaseLiabilities", optional = true },
+  ],
 ]
 
 [[measure]]
@@ -409,14 +475,15 @@ formula = { plus = ["liabilities"], minus = ["current_liabilities", "long_term_d
 id = "liabilities"
 statement = "balance"
 kind = "balance"
-tags = ["Liabilities"]
+tags.us-gaap = ["Liabilities"]
+tags.ifrs = ["Liabilities"]
 formula = { plus = ["liabilities_and_equity"], minus = ["total_equity", "temporary_equity"], optional = ["temporary_equity"] }
 
 [[measure]]
 id = "temporary_equity"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   "RedeemableNoncontrollingInterestEquityCarryingAmount",
   "TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests",
   "TemporaryEquityCarryingAmountAttributableToParent",
@@ -427,7 +494,7 @@ id = "equity_of_parent"
 statement = "balance"
 kind = "balance"
 # A later filing gives a restated equity of an old quarter only in the statement of equity, which counts as a note here.
-tags = [
+tags.us-gaap = [
   "StockholdersEquity",
   { tag = "StockholdersEquity", origin = "note" },
   [
@@ -435,35 +502,39 @@ tags = [
     { tag = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", origin = "note", dimensions = "us-gaap:StatementEquityComponentsAxis=us-gaap:NoncontrollingInterestMember", minus = true },
   ],
 ]
+tags.ifrs = ["EquityAttributableToOwnersOfParent"]
 formula = { plus = ["total_equity"], minus = ["equity_of_minority_owners"], optional = ["equity_of_minority_owners"] }
 
 [[measure]]
 id = "equity_of_minority_owners"
 statement = "balance"
 kind = "balance"
-tags = ["MinorityInterest"]
+tags.us-gaap = ["MinorityInterest"]
+tags.ifrs = ["NoncontrollingInterests"]
 
 [[measure]]
 id = "total_equity"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
   ["StockholdersEquity", { tag = "MinorityInterest", optional = true }],
   { tag = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", origin = "note" },
 ]
+tags.ifrs = ["Equity"]
 
 [[measure]]
 id = "liabilities_and_equity"
 statement = "balance"
 kind = "balance"
-tags = ["LiabilitiesAndStockholdersEquity"]
+tags.us-gaap = ["LiabilitiesAndStockholdersEquity"]
+tags.ifrs = ["EquityAndLiabilities"]
 
 [[measure]]
 id = "preferred_equity"
 statement = "balance"
 kind = "balance"
-tags = [
+tags.us-gaap = [
   "ConvertiblePreferredStockNonredeemableOrRedeemableIssuerOptionValue",
   "PreferredStockValue",
 ]
@@ -491,7 +562,8 @@ id = "shares_outstanding"
 statement = "balance"
 kind = "balance"
 quantity = "shares"
-tags = [{ tag = "EntityCommonStockSharesOutstanding", origin = "cover" }]
+tags.us-gaap = [{ tag = "EntityCommonStockSharesOutstanding", origin = "cover" }]
+tags.ifrs = [{ tag = "NumeroDeAccionesEnCirculacion", origin = "note" }]
 
 # Cash flow statement
 
@@ -499,17 +571,19 @@ tags = [{ tag = "EntityCommonStockSharesOutstanding", origin = "cover" }]
 id = "depreciation_and_amortization"
 statement = "cash_flow"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "DepreciationDepletionAndAmortization",
   "DepreciationAmortizationAndAccretionNet",
   "DepreciationAndAmortization",
 ]
+tags.ifrs = ["AdjustmentsForDepreciationAndAmortisationExpense"]
 
 [[measure]]
 id = "share_based_compensation"
 statement = "cash_flow"
 kind = "flow"
-tags = ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"]
+tags.us-gaap = ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"]
+tags.ifrs = ["AdjustmentsForSharebasedPayments"]
 
 [[measure]]
 id = "other_operating_cash_flow"
@@ -521,29 +595,38 @@ formula = { plus = ["operating_cash_flow"], minus = ["net_income", "depreciation
 id = "operating_cash_flow"
 statement = "cash_flow"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "NetCashProvidedByUsedInOperatingActivities",
   "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
 ]
+tags.ifrs = ["CashFlowsFromUsedInOperatingActivities"]
 
 [[measure]]
 id = "capital_expenditure"
 statement = "cash_flow"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "PaymentsToAcquirePropertyPlantAndEquipment",
   "PaymentsToAcquireProductiveAssets",
   "PaymentsForProceedsFromProductiveAssets",
+]
+# A company with a concession, for example of airports, buys its works as intangible assets.
+tags.ifrs = [
+  [
+    "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+    { tag = "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities", optional = true },
+  ],
 ]
 
 [[measure]]
 id = "acquisitions"
 statement = "cash_flow"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "PaymentsToAcquireBusinessesNetOfCashAcquired",
   "PaymentsToAcquireBusinessesAndInterestInAffiliates",
 ]
+tags.ifrs = ["CashFlowsUsedInObtainingControlOfSubsidiariesOrOtherBusinessesClassifiedAsInvestingActivities"]
 
 [[measure]]
 id = "other_investing_cash_flow"
@@ -555,37 +638,45 @@ formula = { plus = ["investing_cash_flow", "capital_expenditure", "acquisitions"
 id = "investing_cash_flow"
 statement = "cash_flow"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "NetCashProvidedByUsedInInvestingActivities",
   "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations",
 ]
+tags.ifrs = ["CashFlowsFromUsedInInvestingActivities"]
 
 [[measure]]
 id = "dividends_paid"
 statement = "cash_flow"
 kind = "flow"
-tags = ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "PaymentsOfOrdinaryDividends"]
+tags.us-gaap = ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "PaymentsOfOrdinaryDividends"]
+tags.ifrs = [
+  [
+    "DividendsPaidClassifiedAsFinancingActivities",
+    { tag = "DividendsPaidClassifiedAsOperatingActivities", optional = true },
+  ],
+]
 none_when_absent = true
 
 [[measure]]
 id = "preferred_dividends_paid"
 statement = "cash_flow"
 kind = "flow"
-tags = [{ tag = "DividendsPreferredStockCash", origin = "note" }]
+tags.us-gaap = [{ tag = "DividendsPreferredStockCash", origin = "note" }]
 none_when_absent = true
 
 [[measure]]
 id = "share_repurchases"
 statement = "cash_flow"
 kind = "flow"
-tags = ["PaymentsForRepurchaseOfCommonStock"]
+tags.us-gaap = ["PaymentsForRepurchaseOfCommonStock"]
+tags.ifrs = ["PaymentsToAcquireOrRedeemEntitysShares"]
 none_when_absent = true
 
 [[measure]]
 id = "net_borrowing"
 statement = "cash_flow"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   [
     { tag = "ProceedsFromIssuanceOfLongTermDebt", optional = true },
     { tag = "ProceedsFromIssuanceOfDebt", optional = true },
@@ -624,6 +715,14 @@ tags = [
     { tag = "FinanceLeasePrincipalPayments", minus = true, optional = true },
   ],
 ]
+tags.ifrs = [
+  [
+    "ProceedsFromBorrowingsClassifiedAsFinancingActivities",
+    { tag = "RepaymentsOfBorrowingsClassifiedAsFinancingActivities", minus = true },
+    { tag = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", minus = true, optional = true },
+    { tag = "PaymentsOfFinanceLeaseLiabilitiesClassifiedAsFinancingActivities", minus = true, optional = true },
+  ],
+]
 
 [[measure]]
 id = "other_financing_cash_flow"
@@ -635,20 +734,22 @@ formula = { plus = ["financing_cash_flow", "dividends_paid", "share_repurchases"
 id = "financing_cash_flow"
 statement = "cash_flow"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "NetCashProvidedByUsedInFinancingActivities",
   "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations",
 ]
+tags.ifrs = ["CashFlowsFromUsedInFinancingActivities"]
 
 [[measure]]
 id = "exchange_effect"
 statement = "cash_flow"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
   "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAndDiscontinuedOperations",
   "EffectOfExchangeRateOnCashAndCashEquivalents",
 ]
+tags.ifrs = ["EffectOfExchangeRateChangesOnCashAndCashEquivalents"]
 
 [[measure]]
 id = "other_change_in_cash"
@@ -660,10 +761,11 @@ formula = { plus = ["change_in_cash"], minus = ["operating_cash_flow", "investin
 id = "change_in_cash"
 statement = "cash_flow"
 kind = "flow"
-tags = [
+tags.us-gaap = [
   "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect",
   "CashAndCashEquivalentsPeriodIncreaseDecrease",
 ]
+tags.ifrs = ["IncreaseDecreaseInCashAndCashEquivalents"]
 
 [[measure]]
 id = "free_cash_flow"

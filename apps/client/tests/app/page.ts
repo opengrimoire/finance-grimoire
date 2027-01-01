@@ -103,3 +103,14 @@ export function describeFocus(): string {
   const name = focus?.getAttribute("aria-label") ?? focus?.textContent.trim().slice(0, 60) ?? "";
   return `${focus?.tagName.toLowerCase() ?? "nothing"} "${name}"${document.hasFocus() ? "" : ", in a window without the focus"}`;
 }
+
+/** The way of the page to the core. */
+interface Core {
+  invoke: (command: string) => Promise<unknown>;
+}
+
+/** Asks the core for the choices that it stored. The page shows a choice before the core has it. */
+export function storedChoices(): Promise<unknown> {
+  const page = window as unknown as { __TAURI_INTERNALS__: Core };
+  return page.__TAURI_INTERNALS__.invoke("preferences");
+}

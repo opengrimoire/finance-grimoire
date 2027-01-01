@@ -123,6 +123,11 @@ describe("words", () => {
       "Dólares estadounidenses y acciones",
     );
     expect(english.tableUnit([calculated("1", "percent")], 6)).toBe("");
+    const changed = [calculated("1", "MXN"), calculated("1", "USD"), calculated("1", "shares")];
+    expect(english.tableUnit(changed, 6)).toBe("Millions of Mexican pesos, US dollars and shares");
+    expect(spanish.tableUnit(changed, 6)).toBe(
+      "Millones de pesos mexicanos, dólares estadounidenses y de acciones",
+    );
   });
 
   it("write the size of files, and something small is not zero", () => {

@@ -27,7 +27,9 @@ async fn a_list_stays_on_the_device() {
     let list = store.refresh(&web()).await.expect("the first list");
     assert_eq!(list.version, 1);
     assert!(list.catalog.companies.contains_key(COMPANY));
-    assert_eq!(list.rules.companies.companies.len(), 20);
+    let published = fg_data::rules::read_companies(&scene.rules().join("companies.toml"))
+        .expect("the companies of the scene");
+    assert_eq!(list.rules.companies, published);
     assert!(list.expires > Timestamp::now());
 
     scene.server.die_after(0);
@@ -280,7 +282,10 @@ async fn a_list_for_a_newer_app_leaves_the_old_one() {
         let other = if usable {
             good.replace("id = \"aapl\"", "id = \"other\"")
         } else {
-            good.replace("version = 1", "version = 2")
+            good.replace(
+                "version = 1",
+                &format!("version = {}", fg_data::rules::RULES_VERSION + 1),
+            )
         };
         assert_ne!(good, other);
         fs::write(&path, other).expect("a file");

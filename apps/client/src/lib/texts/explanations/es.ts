@@ -496,13 +496,37 @@ export const explanations: Texts["explanations"] = {
       what: "Un reporte posterior que corrige o completa uno anterior.",
       beware: "Puede tener solo las partes que cambiaron, y no el reporte completo.",
     },
+    cnbv_quarterly_report: {
+      what: "El reporte que una empresa listada en México presenta a la CNBV después de cada trimestre, con estados bajo NIIF.",
+      beware:
+        "Sus estados no están auditados. El cuarto trimestre tiene un segundo reporte después de la auditoría.",
+    },
+    cnbv_audited_report: {
+      what: "El reporte del cuarto trimestre que una empresa presenta de nuevo a la CNBV, después de la auditoría de su año.",
+      beware:
+        "Llega meses después del primer reporte de ese trimestre, y algunos de sus números pueden cambiar.",
+    },
+    data_file: {
+      what: "El reporte para la CNBV es un archivo de datos, y no una página. La etiqueta dice qué es el número, y el hecho es su marca en el archivo.",
+      beware: "La aplicación no tiene un enlace que abra el archivo en la CNBV.",
+    },
+    ifrs: {
+      what: "Las Normas Internacionales de Información Financiera (IFRS en inglés), las normas contables de México y de la mayoría de los países.",
+      beware:
+        "Las empresas de Estados Unidos siguen otras normas, US GAAP. Algunas líneas cambian, así que sus números no se comparan directamente.",
+    },
+    us_gaap: {
+      what: "Las normas contables que siguen las empresas de Estados Unidos.",
+      beware:
+        "La mayoría de los otros países sigue las NIIF. Algunas líneas cambian, así que sus números no se comparan directamente.",
+    },
     period: {
       what: "El último día del trimestre o del año del que trata el reporte.",
       beware:
         "Los años fiscales terminan en meses distintos, así que el mismo trimestre puede ser otra parte del año en dos empresas.",
     },
     filed: {
-      what: "El día en que la empresa entregó el reporte a la SEC, que lo hace público.",
+      what: "El día en que la empresa entregó el reporte al regulador, que lo hace público.",
       beware: "Muchas empresas anuncian sus resultados principales unos días o semanas antes.",
     },
     standard: {

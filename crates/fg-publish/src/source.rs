@@ -8,7 +8,7 @@ use fg_core::market::Market;
 use fg_core::measures::Measures;
 use fg_core::split::Split;
 use fg_core::standard::Standardizer;
-use fg_data::rows::{RowError, read_facts, read_lines, read_prices};
+use fg_data::rows::{RowError, read_facts, read_lines};
 use fg_data::rules::{RulesError, read_companies, read_measures, read_splits};
 use thiserror::Error;
 
@@ -65,7 +65,7 @@ impl Source {
         let folder = SourceFolder::new(companies, id);
         let splits = read_splits(&rules.join("splits.toml"))?;
         let facts = read_facts(&folder.facts())?;
-        let prices = read_prices(&folder.prices())?;
+        let prices = folder.read_prices()?;
         Ok(Self {
             market: Market::new(&splits, id, &company.shares, &facts, &prices),
             company: company.id,

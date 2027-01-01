@@ -332,8 +332,8 @@ fn walmart_with_minority_owners() {
 #[test]
 fn other_ratios_need_another_version_of_the_index() {
     const NUMBERS: (u32, &str) = (
-        8,
-        "dfd3d23a6851e3e5ab1515d87743e2821c21da292977be84c08eab76c25bc992",
+        10,
+        "60c86b8935e53b8bd8d0717893075ee6e4e5edbb4ab5644bd9e3e7e042d00e35",
     );
     let companies = [
         Company::of_interface("ba"),

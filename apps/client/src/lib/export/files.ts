@@ -1,4 +1,4 @@
-import type { Figure } from "$lib/backend";
+import { type Figure, type SourceName, SOURCES } from "$lib/backend";
 import { type Placed, sourcesSheet } from "./sources";
 import {
   type ExportTable,
@@ -37,11 +37,29 @@ const rowOf = (kind: SheetRow["kind"], ...cells: readonly SheetCell[]): SheetRow
 const everyFigure = (tables: readonly ExportTable[]): Figure[] =>
   tables.flatMap(({ rows }) => rows.flatMap(figuresIn));
 
+/** The archive of the files with prices. Every price that the user did not type comes from it. */
+const PRICE_ARCHIVE: SourceName = "sec";
+
+/** Finds the archives that give some numbers and the numbers behind them, in the order of `SOURCES`. */
+function archivesOf(figures: readonly Figure[]): SourceName[] {
+  const found = new Set<SourceName>();
+  const visit = (figure: Figure): void => {
+    if (figure.state === "reported") found.add(figure.source.filing.source);
+    if (figure.state === "price" && figure.origin.name !== "typed") found.add(PRICE_ARCHIVE);
+    if ("inputs" in figure) figure.inputs.forEach(visit);
+  };
+  figures.forEach(visit);
+  return SOURCES.filter((name) => found.has(name));
+}
+
 /** Says who gives the numbers of a table. */
 function aboutOf(table: ExportTable, day: string, { t, format }: Language): string[] {
   const figures = everyFigure([table]);
   return [
-    `${t.export.from(format.date(day))} ${t.export.list}`,
+    `${t.export.from(
+      archivesOf(figures).map((name) => t.export.archives[name].about),
+      format.date(day),
+    )} ${t.export.list}`,
     ...(figures.some(({ state }) => state === "forecast") ? [t.export.forecasts] : []),
     ...(figures.some(hasTypedPrice) ? [t.export.typed] : []),
   ];
@@ -111,10 +129,11 @@ function hasTypedPrice(figure: Figure): boolean {
 
 /** Says who gives the numbers of a row. */
 function originOf(figures: readonly Figure[], { t }: Language): string {
-  const { origins } = t.export;
+  const { origins, archives } = t.export;
   if (figures.length === 0) return "";
-  if (figures.some(({ state }) => state === "forecast")) return origins.forecast;
-  return figures.some(hasTypedPrice) ? origins.typed : origins.regulator;
+  const names = archivesOf(figures).map((name) => archives[name].name);
+  if (figures.some(({ state }) => state === "forecast")) return origins.forecast(names);
+  return figures.some(hasTypedPrice) ? origins.typed(names) : origins.regulator(names);
 }
 
 /** Makes a file with only one table: one row of names, and then the numbers with all their digits. */

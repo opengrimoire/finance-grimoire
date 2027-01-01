@@ -50,7 +50,19 @@
   function markedIn(series: readonly ChartSeries[]): ChartCell | undefined {
     const row = series.findIndex(({ key }) => key === marked?.row);
     const column = columns.findIndex(({ key }) => key === marked?.column);
-    return row === -1 || column === -1 ? undefined : { column, series: row };
+    // A row with two currencies is in two charts, and only one of them has this number.
+    if (series[row]?.points[column] === undefined) return undefined;
+    return { column, series: row };
+  }
+
+  /** The rows of each chart, as its name says them. */
+  const rowNames = $derived(band.charts.map(({ series }) => series.map(({ name }) => name).join(", ")));
+
+  /** Names a chart. Charts with the same rows differ only in their unit, so their names say it. */
+  function nameOf(position: number, unit: string): string {
+    const own = rowNames[position] ?? "";
+    const isRepeated = rowNames.filter((other) => other === own).length > 1;
+    return isRepeated ? t.ofUnit(label, own, words.format.unit(unit)) : t.of(label, own);
   }
 
   /** Finds the number of the table that a point of a chart shows. */
@@ -67,9 +79,9 @@
 </script>
 
 <div class="flex shrink-0 flex-col gap-2 pb-4">
-  {#each band.charts as { unit, kind, series } (unit)}
+  {#each band.charts as { unit, kind, series }, position (unit)}
     <Chart
-      label={t.of(label, series.map(({ name }) => name).join(", "))}
+      label={nameOf(position, unit)}
       {columns}
       {series}
       {unit}

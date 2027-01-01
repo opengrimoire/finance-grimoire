@@ -81,7 +81,8 @@ fn millions(amount: Decimal, period: Period) -> Figure {
             namespace: "http://fasb.org/us-gaap/2025".to_owned(),
             negated: false,
             filing: FilingKey {
-                cik: 1,
+                source: crate::fact::Source::Sec,
+                cik: Some(1),
                 accession: accession.clone(),
                 form: "10-K".to_owned(),
                 filed: date(2026, 2, 1),
@@ -481,7 +482,14 @@ fn amounts_in_two_currencies_make_no_ratio() {
         other => other,
     };
     let company = Company::new().with_figure("revenue", euros);
-    assert!(company.ratio("net_margin").number().is_none());
+    let margin = company.ratio("net_margin");
+    assert!(margin.number().is_none());
+    assert_eq!(
+        margin.cause(),
+        Some(Cause::Missing {
+            reason: Missing::CurrencyChanged
+        })
+    );
 }
 
 #[test]

@@ -4,6 +4,7 @@ pub mod check;
 pub mod columns;
 pub mod compare;
 pub mod explain;
+pub mod import;
 pub mod pack;
 pub mod page;
 pub mod prepare;

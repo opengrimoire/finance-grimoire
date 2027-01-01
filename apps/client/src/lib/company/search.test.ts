@@ -9,6 +9,7 @@ const company = (id: string, name?: string, ...tickers: readonly string[]): Comp
       ? null
       : {
           name,
+          country: "US",
           tickers: tickers.length === 0 ? [id.toUpperCase()] : tickers,
           exchange: "NYSE",
           fiscal_year_end_month: 12,

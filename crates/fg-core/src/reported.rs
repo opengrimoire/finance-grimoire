@@ -386,7 +386,8 @@ mod tests {
 
     fn filing() -> FilingKey {
         FilingKey {
-            cik: 1,
+            source: crate::fact::Source::Sec,
+            cik: Some(1),
             accession: FILING.to_owned(),
             form: "10-K".to_owned(),
             filed: date(2026, 2, 1),

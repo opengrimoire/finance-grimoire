@@ -59,7 +59,7 @@
       labelHidden
       options={filings.map((filing) => ({
         value: filing.accession,
-        label: `${formName(filing.form, words.t)}, ${words.format.date(filing.period)}`,
+        label: `${formName(filing, words.t)}, ${words.format.date(filing.period)}`,
       }))}
       value={accession}
       onselect={(value) => {

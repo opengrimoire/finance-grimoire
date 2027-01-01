@@ -5,6 +5,7 @@
   import type { DataList } from "$lib/data/list.svelte";
   import ListNotice from "$lib/data/ListNotice.svelte";
   import { noticeOf } from "$lib/data/notice";
+  import { currencyOf } from "$lib/format/format";
   import Button from "$lib/parts/Button.svelte";
   import Notice from "$lib/parts/Notice.svelte";
   import TableShape from "$lib/parts/TableShape.svelte";
@@ -49,6 +50,9 @@
     ),
   );
   const unit = $derived(words.format.tableUnit(figures, STYLE.scale));
+  const hasCurrencies = $derived(
+    new Set(figures.flatMap((figure) => ("value" in figure ? [currencyOf(figure.unit)] : []))).size > 1,
+  );
   const marked = $derived(panel.cellIn(TABLE));
   /** The device has nothing yet, and the answer of the server is on its way. */
   const isWaiting = $derived(companies.all?.length === 0 && list.state === undefined);
@@ -224,6 +228,7 @@
               {companies}
               brief={companies.briefs.get(company.id)}
               style={STYLE}
+              {hasCurrencies}
               isFirst={hasFieldFocus && company === first}
               marked={marked?.row === company.id ? marked.column : undefined}
               onopen={() => {

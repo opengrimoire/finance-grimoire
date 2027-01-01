@@ -14,7 +14,7 @@ import {
   tableLabel,
   type TableName,
 } from "$lib/statements/standard";
-import type { Column } from "$lib/table/table";
+import { type Column, currenciesOf } from "$lib/table/table";
 import { explain } from "./explain";
 import {
   type ExportTable,
@@ -50,13 +50,15 @@ export function standardTitle(
 }
 
 /**
- * Makes the names of a column: the period, the day on which it ends and the day of its price.
+ * Makes the names of a column: the period, the day on which it ends, its currencies and the day of its price.
  *
+ * @param currencies - The codes of the column, and nothing for a table with one currency.
  * @param priceDay - Null for a period without a price, and nothing for a table without prices.
  */
 function columnOf(
   column: Column,
   heading: Heading | undefined,
+  currencies: string | undefined,
   priceDay: string | null | undefined,
   { format, t }: Language,
 ): TableColumn {
@@ -65,9 +67,18 @@ function columnOf(
   const isDay = end !== "" && column.name === format.date(end);
   const name = isDay ? (column.over ?? "") : column.name;
   const price = priceDay ? t.export.priceOf(priceDay) : t.valuation.noPrice.toLowerCase();
-  const about = [...(isDay ? [] : [end]), ...(priceDay === undefined ? [] : [price])].join(", ");
+  const about = [
+    ...(isDay ? [] : [end]),
+    ...(currencies === undefined || currencies === "" ? [] : [currencies]),
+    ...(priceDay === undefined ? [] : [price]),
+  ].join(", ");
   return {
-    heads: [textCell(name), dateCell(end), ...(priceDay === undefined ? [] : [dateCell(priceDay)])],
+    heads: [
+      textCell(name),
+      dateCell(end),
+      ...(currencies === undefined ? [] : [textCell(currencies)]),
+      ...(priceDay === undefined ? [] : [dateCell(priceDay)]),
+    ],
     name: `${isDay ? `${name} ${end}` : name}${about === "" ? "" : ` (${about})`}`,
     width: WIDTHS.number,
   };
@@ -91,10 +102,13 @@ export async function standardExport(
     );
   const explained = await explain(backend, company, numbers(false), numbers(true));
 
-  const columns = content.columns.map((column) => {
-    if (column.key === NOW) return columnOf(column, prices?.now?.heading, prices?.now?.day, language);
+  // A company can change the currency of its filings. Then each column says its own.
+  const currencies = currenciesOf(content.rows, content.columns.length);
+  const columns = content.columns.map((column, position) => {
+    const codes = currencies?.[position]?.join(", ");
+    if (column.key === NOW) return columnOf(column, prices?.now?.heading, codes, prices?.now?.day, language);
     const index = headings.findIndex((heading) => columnKey(heading) === column.key);
-    return columnOf(column, headings[index], prices && (prices.days[index] ?? null), language);
+    return columnOf(column, headings[index], codes, prices && (prices.days[index] ?? null), language);
   });
   const rows = content.rows.map((row): TableRow => {
     // In a file, the usual name of a group is more use than its question.
@@ -111,7 +125,12 @@ export async function standardExport(
     };
   });
   const first: TableColumn = {
-    heads: [t.export.line, t.compare.end, ...(prices ? [t.valuation.priceDay] : [])].map(textCell),
+    heads: [
+      t.export.line,
+      t.compare.end,
+      ...(currencies ? [t.export.currency] : []),
+      ...(prices ? [t.valuation.priceDay] : []),
+    ].map(textCell),
     name: t.export.line,
     width: WIDTHS.line,
   };

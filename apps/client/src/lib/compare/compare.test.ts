@@ -3,7 +3,7 @@ import { calculatedExample, reportedExample } from "$lib/backend/examples";
 import type { Heading, KeyedNumber, PeriodsName, StandardStatement } from "$lib/backend";
 import { Format } from "$lib/format/format";
 import { en } from "$lib/texts/en";
-import { compare, type Content, indexFigure, placeOf, type Wanted } from "./compare";
+import { compare, type Content, indexFigure, placeOf, standardGroups, type Wanted } from "./compare";
 
 const format = new Format("en-US", en);
 
@@ -142,6 +142,17 @@ describe("compare", () => {
     expect(table.rows[1]?.figures[1]).toMatchObject({ value: "125", restated: true });
   });
 
+  it("gives no index to a number in another currency than the start", () => {
+    const [first, ...others] = late.statement.rows[0]?.cells ?? [];
+    if (first?.state !== "reported") throw new Error("The example starts with a reported number");
+    const rows = [{ measure: "revenue", cells: [{ ...first, unit: "MXN" }, ...others] }];
+    const changed = { ...late, statement: { ...late.statement, rows } };
+    const table = compare([early, changed], wanted({ isIndexed: true }), en, format);
+    expect(valuesOf(table)[1]).toEqual(["100", "missing"]);
+    expect(table.rows[1]?.figures[1]).toMatchObject({ reason: "currency_changed", base: { year: 2023 } });
+    expect(table.remarks).toEqual([]);
+  });
+
   it("gives no index to a company that starts at zero or below", () => {
     for (const start of ["-5", "0.00"]) {
       const loss = company("Loss", { "2023-12-31": start, "2024-12-31": "10" });
@@ -199,10 +210,45 @@ describe("indexFigure", () => {
     });
   });
 
+  it("has no result when the two numbers have different currencies", () => {
+    const [figure, base] = [reportedExample("125"), reportedExample("80", "MXN")];
+    expect(indexFigure(figure, base, shown)).toMatchObject({
+      state: "no_result",
+      cause: { state: "missing", reason: "currency_changed" },
+      inputs: [figure, base],
+    });
+  });
+
   it("has no result when the first number is not above zero", () => {
     expect(indexFigure(reportedExample("125"), reportedExample("-80"), shown)).toMatchObject({
       state: "no_result",
       cause: { reason: "negative_base" },
     });
+  });
+});
+
+describe("standardGroups", () => {
+  it("has nothing to say when all companies follow one standard, or when it is not known yet", () => {
+    expect(standardGroups([])).toEqual([]);
+    expect(
+      standardGroups([
+        { name: "A", standard: "ifrs" },
+        { name: "B", standard: "ifrs" },
+        { name: "C", standard: undefined },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("names the companies of each standard in their order", () => {
+    expect(
+      standardGroups([
+        { name: "A", standard: "us-gaap" },
+        { name: "B", standard: "ifrs" },
+        { name: "C", standard: "us-gaap" },
+      ]),
+    ).toEqual([
+      { standard: "us-gaap", names: ["A", "C"] },
+      { standard: "ifrs", names: ["B"] },
+    ]);
   });
 });

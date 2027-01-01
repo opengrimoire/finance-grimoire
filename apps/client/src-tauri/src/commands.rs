@@ -13,6 +13,7 @@ use fg_core::standard::{Periods, Span};
 use fg_data::company::{CompanyError, Filing};
 use fg_data::index::{Index, IndexError, Outlook, StandardStatement, Summary, Valuation};
 use fg_data::library::Library;
+use fg_data::pages::PageError;
 use fg_data::sections::Section;
 use fg_data::user::{Language, Setting, Theme, UserData, UserDataError};
 use fg_updates::downloads::{CompanyStatus, Downloads};
@@ -40,6 +41,9 @@ pub enum CommandError {
     /// There is no such company on the device.
     #[error("the company {0} is not on this device")]
     UnknownCompany(String),
+    /// The filing is of a source whose documents are not pages.
+    #[error("there is no page: {0}")]
+    NoPage(String),
     /// A data file is missing or damaged.
     #[error("the data cannot be read: {0}")]
     Unreadable(String),
@@ -91,6 +95,7 @@ impl From<FindError> for CommandError {
     fn from(error: FindError) -> Self {
         match error {
             FindError::Company(error) => error.into(),
+            FindError::Page(error @ PageError::NoPages) => Self::NoPage(error.to_string()),
             FindError::Page(error) => Self::Unreadable(error.to_string()),
         }
     }
@@ -769,7 +774,8 @@ mod tests {
         let summary = index.summary(rules, company).await.expect("a summary");
         let market = index.market(rules, company).await.expect("a market");
         let (day, values) = typed_values(&market);
-        let quote = market.typed(day, &values, day).expect("prices");
+        // A company whose classes have no prices takes no typed price, so its typed answers are the plain ones.
+        let quote = (!values.is_empty()).then(|| market.typed(day, &values, day).expect("prices"));
         let columns = columns(library, rules, company);
         let valuations = async |typed: Option<&Quote>| {
             let mut tables = BTreeMap::new();
@@ -789,7 +795,7 @@ mod tests {
             }
         };
         let valuation = valuations(None).await;
-        let typed_valuation = valuations(Some(&quote)).await;
+        let typed_valuation = valuations(quote.as_ref()).await;
         index.close().await;
         fs::remove_dir_all(&folder).expect("the folder is removed");
         let mut by_filing: BTreeMap<String, BTreeMap<_, _>> = BTreeMap::new();
@@ -804,7 +810,7 @@ mod tests {
             typed: Typed {
                 day,
                 values,
-                worth: market.worth(Some(quote)),
+                worth: market.worth(quote),
                 valuation: typed_valuation,
             },
             statements,
@@ -1037,7 +1043,11 @@ mod tests {
         for company in library.companies().expect("companies") {
             let mut pages: BTreeMap<String, BTreeMap<&str, Vec<String>>> = BTreeMap::new();
             let mut sections = BTreeMap::new();
-            for filing in read_filings(&library, &company).expect("filings") {
+            let filings = read_filings(&library, &company).expect("filings");
+            for filing in filings
+                .into_iter()
+                .filter(|filing| filing.source.has_pages())
+            {
                 for document in filing.documents {
                     let parts = Pages::default()
                         .find(&library, &company, &filing.accession, &document.name)

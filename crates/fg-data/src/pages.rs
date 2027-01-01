@@ -13,6 +13,9 @@ const MAX_PAGE_BYTES: u64 = 128 * 1024 * 1024;
 /// Why the page of a filing could not be opened.
 #[derive(Debug, Error)]
 pub enum PageError {
+    /// The filing is of a source whose documents are not pages.
+    #[error("the filings of this source have no pages")]
+    NoPages,
     /// The company has no such filing or document.
     #[error("there is no such page")]
     Missing,

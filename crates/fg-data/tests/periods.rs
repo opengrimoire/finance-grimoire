@@ -227,8 +227,8 @@ fn disney_changed_its_identifier_within_a_year() {
         Figure::Reported { source, .. } => source.filing.cik,
         other => panic!("{other:?}"),
     };
-    assert_eq!(cik(Span::Quarter(1)), 1_001_039);
-    assert_eq!(cik(Span::Quarter(2)), 1_744_489);
+    assert_eq!(cik(Span::Quarter(1)), Some(1_001_039));
+    assert_eq!(cik(Span::Quarter(2)), Some(1_744_489));
     // These 12 months use filings of both identifiers.
     assert_eq!(
         disney.millions("net_income_to_parent", 2019, Span::LastTwelveMonths(2)),
@@ -345,8 +345,8 @@ fn ups_restated_one_quarter_that_twelve_months_need() {
 #[test]
 fn other_numbers_need_another_version_of_the_index() {
     const NUMBERS: (u32, &str) = (
-        8,
-        "d2ec86ab9ccb10387f49a2bbaaadd260612205db647adb58ecb4705ce904cafc",
+        10,
+        "5a185ad3a4dfc0eaa70fb3d2db4df7769cd68b8bcfa7614c9d739bb2d84f8278",
     );
     let numbers: Vec<String> = ["aapl", "dis", "jnj", "msft", "nke"]
         .map(|id| {

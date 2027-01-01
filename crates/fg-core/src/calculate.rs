@@ -35,7 +35,10 @@ pub(crate) fn calculate(
         Formula::Sum | Formula::Difference | Formula::Change | Formula::Average
     );
     if same_unit && others.iter().any(|(_, other)| *other != unit) {
-        return missing;
+        return Figure::Missing {
+            period,
+            reason: reason_of_units(unit, others),
+        };
     }
     let values: Vec<Decimal> = numbers.iter().flatten().map(|(value, _)| *value).collect();
     let Some(value) = apply(formula, &values) else {
@@ -79,6 +82,27 @@ pub(crate) fn apply(formula: Formula, numbers: &[Decimal]) -> Option<Decimal> {
         result.checked_div(numbers.len().into())
     } else {
         Some(result)
+    }
+}
+
+/// Returns the currency of a unit such as `USD` or `USD/shares`, or nothing if the unit is not money.
+fn currency_of(unit: &str) -> Option<&str> {
+    let code = unit.strip_suffix(PER_SHARE).unwrap_or(unit);
+    (code.len() == 3 && code.bytes().all(|byte| byte.is_ascii_uppercase())).then_some(code)
+}
+
+/// Says why numbers with different units give no result. Two currencies have their own reason, because the
+/// numbers exist and only a conversion is missing.
+pub(crate) fn reason_of_units(first: &str, others: &[(Decimal, &str)]) -> Missing {
+    let currency = currency_of(first);
+    let mixes = currency.is_some()
+        && others
+            .iter()
+            .any(|(_, unit)| currency_of(unit).is_some_and(|other| Some(other) != currency));
+    if mixes {
+        Missing::CurrencyChanged
+    } else {
+        Missing::NotReported
     }
 }
 
@@ -183,6 +207,58 @@ mod tests {
                 period: figure(1, 2025).period(),
                 reason: Missing::BasisChanged,
             }
+        );
+    }
+
+    fn in_unit(value: i64, unit: &str) -> Figure {
+        let Figure::Given {
+            period,
+            origin,
+            address,
+            ..
+        } = figure(value, 2025)
+        else {
+            unreachable!("the example is a given number");
+        };
+        Figure::Given {
+            value: Decimal::from(value),
+            unit: unit.to_owned(),
+            period,
+            origin,
+            address,
+        }
+    }
+
+    #[test]
+    fn two_currencies_give_no_result_and_say_so() {
+        let period = figure(1, 2025).period();
+        let reason_of = |units: [&str; 2], formula| {
+            let inputs = units.map(|unit| in_unit(100, unit)).to_vec();
+            match calculate(formula, inputs, period, None) {
+                Figure::Missing { reason, .. } => Some(reason),
+                _ => None,
+            }
+        };
+        for formula in [
+            Formula::Sum,
+            Formula::Difference,
+            Formula::Change,
+            Formula::Average,
+        ] {
+            assert_eq!(
+                reason_of(["MXN", "USD"], formula),
+                Some(Missing::CurrencyChanged)
+            );
+            assert_eq!(reason_of(["USD", "USD"], formula), None);
+        }
+        assert_eq!(
+            reason_of(["MXN/shares", "USD/shares"], Formula::Sum),
+            Some(Missing::CurrencyChanged)
+        );
+        // Money and a count of shares are no sum, and no conversion would make one.
+        assert_eq!(
+            reason_of(["USD", "shares"], Formula::Sum),
+            Some(Missing::NotReported)
         );
     }
 }

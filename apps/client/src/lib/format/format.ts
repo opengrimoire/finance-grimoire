@@ -40,6 +40,12 @@ export function measureOf(unit: string): Measure {
   return OWN_UNITS[unit] ?? (unit.endsWith("/shares") ? "per_share" : "money");
 }
 
+/** Returns the currency of a unit such as `USD` or `USD/shares`, or nothing when the unit is not money. */
+export function currencyOf(unit: string): string | undefined {
+  const measure = measureOf(unit);
+  return measure === "money" || measure === "per_share" ? unit.split("/", 1)[0] : undefined;
+}
+
 /** How the numbers of a row are written. */
 export interface Style {
   /** Power of ten that money and shares are divided by. */
@@ -253,7 +259,7 @@ export class Format {
     if (measure === "percent") return "";
     const name = this.unit(unit);
     if (isScaled(measure) && scale > 0)
-      return this.#texts.units.table(scale, name, { shares: false, perShare: false });
+      return this.#texts.units.table(scale, [name], { shares: false, perShare: false });
     return name.charAt(0).toUpperCase() + name.slice(1);
   }
 
@@ -277,13 +283,14 @@ export class Format {
     return measure === "per_share" ? units.perShare(currency) : currency;
   }
 
-  /** Writes the line above a table that says in what its numbers are. */
+  /** Writes the line above a table that says in what its numbers are. It names every currency of the table. */
   tableUnit(figures: readonly Showable[], scale: number): string {
     const units = new Set(figures.flatMap((figure) => ("value" in figure ? [figure.unit] : [])));
-    const money = [...units].find((unit) => measureOf(unit) === "money");
-    if (money === undefined) return "";
+    const money = [...units].filter((unit) => measureOf(unit) === "money");
+    if (money.length === 0) return "";
     const has = (measure: Measure): boolean => [...units].some((unit) => measureOf(unit) === measure);
-    return this.#texts.units.table(scale, this.unit(money), {
+    const names = money.map((unit) => this.unit(unit));
+    return this.#texts.units.table(scale, names, {
       shares: has("shares"),
       perShare: has("per_share"),
     });

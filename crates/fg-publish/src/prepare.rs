@@ -1,14 +1,16 @@
 //! Makes the pages of a company from what the pipeline wrote.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{io, thread};
 
 use fg_core::fact::{Fact, PlaceKind};
+use fg_core::market::Price;
 use fg_data::company::Filing;
 use fg_data::files::write_atomically;
+use fg_data::rows::{RowError, read_prices};
 use serde::Deserialize;
 use thiserror::Error;
 
@@ -55,9 +57,12 @@ pub enum PrepareError {
     /// Some facts name a document that the filings do not have.
     #[error("facts point at {0}, which is not in the list of filings")]
     UnknownDocument(String),
+    /// A filing whose documents become pages has no folder.
+    #[error("the list of filings does not say where the documents of {0} are")]
+    NoFolder(String),
 }
 
-/// Files that the pipeline wrote for one company.
+/// Files of one company, as the pipeline wrote them or as they came from Scriptorium.
 #[derive(Clone, Debug)]
 pub struct SourceFolder(PathBuf);
 
@@ -80,15 +85,35 @@ impl SourceFolder {
         self.0.join("lines.parquet")
     }
 
-    /// Returns the file with the closing prices.
+    /// Returns the file with the closing prices. A company without a source of prices has no such file.
     #[must_use]
     pub fn prices(&self) -> PathBuf {
         self.0.join("prices.parquet")
     }
 
+    /// Returns the file with the list of filings.
+    #[must_use]
+    pub fn list(&self) -> PathBuf {
+        self.0.join("filings.json")
+    }
+
+    /// Reads the closing prices. A company without the file has none.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file is there and cannot be read.
+    pub fn read_prices(&self) -> Result<Vec<Price>, RowError> {
+        let path = self.prices();
+        if path.try_exists()? {
+            read_prices(&path)
+        } else {
+            Ok(Vec::new())
+        }
+    }
+
     /// Reads the list of filings, oldest first.
     pub(crate) fn filings(&self) -> Result<Vec<SourceFiling>, PrepareError> {
-        let text = read(&self.0.join("filings.json"))?;
+        let text = read(&self.list())?;
         let mut filings: Vec<SourceFiling> = serde_json::from_slice(&text)?;
         filings.sort_by(|one, other| {
             let order = |entry: &SourceFiling| (entry.filing.filed, entry.filing.accession.clone());
@@ -98,11 +123,13 @@ impl SourceFolder {
     }
 }
 
-/// An entry of the list that the pipeline writes.
+/// An entry of the list of filings of a company.
 #[derive(Debug, Deserialize)]
 pub(crate) struct SourceFiling {
-    /// Folder of the original files on the maintainer machine. It is not published.
-    folder: PathBuf,
+    /// Folder of the original files on the maintainer machine. It is not published. Only a source whose
+    /// documents become pages needs it.
+    #[serde(default)]
+    folder: Option<PathBuf>,
     /// The filing.
     #[serde(flatten)]
     pub filing: Filing,
@@ -118,27 +145,43 @@ pub(crate) struct PackedPage {
     pub content: Vec<u8>,
 }
 
-/// Makes the pages of some filings, in their order. The facts tell which places the pages need.
+/// Makes the pages of some filings, in their order. The facts tell which places the pages need. A filing of
+/// a source without pages gets none, and its facts are not looked for.
 ///
 /// # Errors
 ///
 /// Fails if any known place is not in its page exactly once, if the page shows another number there, or if a
-/// fact points at a document of another filing.
+/// fact points at a document of another filing, or if the list does not say where the documents are.
 pub(crate) fn make_pages(
     filings: &[&SourceFiling],
     facts: Vec<Fact>,
 ) -> Result<Vec<PackedPage>, PrepareError> {
     let mut by_page: BTreeMap<(String, String), Vec<Fact>> = BTreeMap::new();
+    let without_pages: BTreeSet<&str> = filings
+        .iter()
+        .filter(|source| !source.filing.source.has_pages())
+        .map(|source| source.filing.accession.as_str())
+        .collect();
     for fact in facts {
+        if without_pages.contains(fact.place.accession.as_str()) {
+            continue;
+        }
         let page = (fact.place.accession.clone(), fact.place.document.clone());
         by_page.entry(page).or_default().push(fact);
     }
     let mut waiting = Vec::new();
     for source in filings {
+        if !source.filing.source.has_pages() {
+            continue;
+        }
+        let folder = source
+            .folder
+            .as_ref()
+            .ok_or_else(|| PrepareError::NoFolder(source.filing.accession.clone()))?;
         for document in &source.filing.documents {
             let key = (source.filing.accession.clone(), document.name.clone());
             let facts = by_page.remove(&key).unwrap_or_default();
-            waiting.push((source.folder.join(&document.name), key, facts));
+            waiting.push((folder.join(&document.name), key, facts));
         }
     }
     if let Some((accession, document)) = by_page.into_keys().next() {

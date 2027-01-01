@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { en } from "$lib/texts/en";
-import { documentName, formName, isPart } from "./names";
+import { documentName, type Form, formName, isPart, shortFormName } from "./names";
 
 describe("names of a filing", () => {
   it("gives a form in words, and the code of an unknown one", () => {
-    expect(formName("10-K", en)).toBe("Annual report");
-    expect(formName("10-KT", en)).toBe("10-KT");
-    expect(formName("constructor", en)).toBe("constructor");
+    const sec = (form: string): Form => ({ source: "sec", form });
+    expect(formName(sec("10-K"), en)).toBe("Annual report");
+    expect(formName(sec("10-KT"), en)).toBe("10-KT");
+    expect(formName(sec("constructor"), en)).toBe("constructor");
+    expect(formName(sec("4D"), en)).toBe("4D");
+    expect(formName({ source: "cnbv", form: "4D" }, en)).toBe("Fourth quarter report, audited");
+  });
+
+  it("is short with the code only where people know the forms by it", () => {
+    expect(shortFormName({ source: "sec", form: "10-K" }, en)).toBe("10-K");
+    expect(shortFormName({ source: "cnbv", form: "1" }, en)).toBe("First quarter report");
   });
 
   it("names the documents", () => {

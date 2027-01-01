@@ -3,6 +3,7 @@
   import type { Explanation } from "$lib/texts/explanations/en";
   import type { Backend, Filing } from "$lib/backend";
   import { formName } from "$lib/filing/names";
+  import { TRAITS } from "$lib/filing/sources";
   import { move } from "$lib/parts/options";
   import OriginalLink from "$lib/source/OriginalLink.svelte";
   import { words } from "$lib/texts/index.svelte";
@@ -52,7 +53,7 @@
       </div>
     </div>
     {#each filings as filing (filing.accession)}
-      {const name = $derived(formName(filing.form, words.t))}
+      {const name = $derived(formName(filing, words.t))}
       {const period = $derived(words.format.date(filing.period))}
       {const main = $derived(filing.documents[0])}
       <!-- The name covers the row, so a press anywhere opens the filing. The link is above it. -->
@@ -61,22 +62,27 @@
         class="relative col-span-full grid grid-cols-subgrid items-center border-b border-rule hover:bg-hover"
       >
         <div role="cell">
-          <button
-            type="button"
-            data-filing={filing.accession}
-            class="flex min-h-control w-full flex-wrap items-center gap-x-2 px-2 py-1 text-left -outline-offset-2 after:absolute after:inset-0"
-            onclick={() => {
-              onopen(filing);
-            }}
-          >
-            {name}
-            {#if name !== filing.form}<span class="text-text-2">{filing.form}</span>{/if}
-          </button>
+          {#if TRAITS[filing.source].hasPages}
+            <button
+              type="button"
+              data-filing={filing.accession}
+              class="flex min-h-control w-full flex-wrap items-center gap-x-2 px-2 py-1 text-left -outline-offset-2 after:absolute after:inset-0"
+              onclick={() => {
+                onopen(filing);
+              }}
+            >
+              {name}
+              {#if name !== filing.form}<span class="text-text-2">{filing.form}</span>{/if}
+            </button>
+          {:else}
+            <!-- The report is a data file, so there is no page to open. -->
+            <div class="flex min-h-control items-center px-2 py-1">{name}</div>
+          {/if}
         </div>
         <div role="cell" class="px-2 whitespace-nowrap tabular-nums">{period}</div>
         <div role="cell" class="px-2 whitespace-nowrap tabular-nums">{words.format.date(filing.filed)}</div>
         <div role="cell" class="px-2">
-          {#if main}
+          {#if main && TRAITS[filing.source].opens}
             <span class="relative">
               <OriginalLink {backend} address={main.url} label={t.openOf(name, period)} />
             </span>

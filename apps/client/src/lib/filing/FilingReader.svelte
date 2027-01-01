@@ -59,7 +59,7 @@
   });
 
   /** Goes to a section, also when the user chose it before and then read on. */
-  const topic = $derived(formTopic(filing.form, words.t));
+  const topic = $derived(formTopic(filing, words.t));
 
   function choose(value: string): void {
     onmove({ ...place, anchor: value === START ? null : value });
@@ -75,10 +75,7 @@
       </Button>
     </div>
     <h2 class="text-section font-semibold">
-      {#if topic}<Term label={formName(filing.form, words.t)} {topic} />{:else}{formName(
-          filing.form,
-          words.t,
-        )}{/if}
+      {#if topic}<Term label={formName(filing, words.t)} {topic} />{:else}{formName(filing, words.t)}{/if}
       <span class="ml-1 text-body font-normal text-text-2">{filing.form}</span>
     </h2>
     <p class="text-text-2 tabular-nums">
