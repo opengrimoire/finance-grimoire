@@ -7,17 +7,28 @@ const MINUS = "\u2212";
 /** A dash for a value that is missing. */
 const DASH = "\u2013";
 const DAY = 24 * 60 * 60 * 1000;
+/** Unit of a number of units of trade, as the core writes it. */
+export const UNITS = "units";
+/** End of the unit of an amount for each unit of trade. */
+const PER_UNIT = "/units";
+
+/** Tells whether a unit is an amount for each unit of trade, such as `MXN/units`. */
+export const isPerUnit = (unit: string): boolean => unit.endsWith(PER_UNIT);
 /** More digits than any number of the core has. */
 const MOST_DECIMALS = 28;
 /** Most decimals of a complete number. A division can have many more, and nobody reads them. */
 const READABLE_DECIMALS = 6;
 const READABLE_RATIO_DECIMALS: Partial<Record<Measure, number>> = { ratio: 4, days: 2, index: 2 };
 
-/** What a unit measures. It decides the decimals and whether the scale of the table applies. */
+/**
+ * What a unit measures. It decides the decimals and whether the scale of the table applies. A unit of trade has
+ * several shares that are only traded together, so it counts as shares and its price as an amount per share.
+ */
 export type Measure = "money" | "per_share" | "shares" | "percent" | "ratio" | "days" | "index";
 
 const OWN_UNITS: Readonly<Record<string, Measure>> = {
   shares: "shares",
+  [UNITS]: "shares",
   pure: "ratio",
   ratio: "ratio",
   percent: "percent",
@@ -35,9 +46,9 @@ const DECIMALS: Readonly<Record<Measure, number>> = {
   index: 1,
 };
 
-/** Returns what a unit such as `USD`, `USD/shares` or `percent` measures. */
+/** Returns what a unit such as `USD`, `USD/shares`, `MXN/units` or `percent` measures. */
 export function measureOf(unit: string): Measure {
-  return OWN_UNITS[unit] ?? (unit.endsWith("/shares") ? "per_share" : "money");
+  return OWN_UNITS[unit] ?? (unit.endsWith("/shares") || isPerUnit(unit) ? "per_share" : "money");
 }
 
 /** Returns the currency of a unit such as `USD` or `USD/shares`, or nothing when the unit is not money. */
@@ -273,14 +284,15 @@ export class Format {
   unit(unit: string): string {
     const { units, currencies } = this.#texts;
     const measure = measureOf(unit);
-    if (measure === "shares") return units.shares;
+    if (measure === "shares") return unit === UNITS ? units.units : units.shares;
     if (measure === "days") return units.days;
     if (measure === "ratio") return units.times;
     if (measure === "percent") return "%";
     if (measure === "index") return units.index;
     const code = unit.split("/", 1)[0] ?? unit;
     const currency = currencies[code] ?? code;
-    return measure === "per_share" ? units.perShare(currency) : currency;
+    if (measure !== "per_share") return currency;
+    return isPerUnit(unit) ? units.perUnit(currency) : units.perShare(currency);
   }
 
   /** Writes the line above a table that says in what its numbers are. It names every currency of the table. */

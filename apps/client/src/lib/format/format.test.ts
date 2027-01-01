@@ -139,6 +139,9 @@ describe("words", () => {
   it("write a number completely", () => {
     expect(english.exact("478834000000", "USD")).toBe("478,834,000,000 US dollars");
     expect(spanish.exact("7.4", "USD/shares")).toBe("7.40 dólares estadounidenses por acción");
+    expect(english.exact("182.5", "MXN/units")).toBe("182.50 Mexican pesos per unit");
+    expect(spanish.exact("182.5", "MXN/units")).toBe("182.50 pesos mexicanos por unidad");
+    expect(english.exact("3578226270", "units")).toBe("3,578,226,270 units");
     expect(english.exact("0.46931", "percent")).toBe("46.93%");
   });
 

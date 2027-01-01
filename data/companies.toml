@@ -6,10 +6,10 @@
 # annual_reading: the source that also publishes what it read from the annual reports of the company. Only `sec` exists: a Mexican company with shares in the United States sends its annual report there (form 20-F).
 # fiscal_year_end_month: month near which the fiscal year ends. A 52 or 53 week year can end some days before or after it.
 # industry: the name comes from the code of the SEC (SIC). Only the Spanish name is a translation of ours. A company without a code has a name of ours in both languages.
-# shares: classes of common stock. A class without a ticker is not listed, and `price_of` names the class whose price it uses. `member` names the class on the first page of filings, when there are several. `prices = false` marks a listed class without prices in the app: a price is in US dollars for one share, and the shares of Mexico trade in pesos and often in units of several shares.
+# shares: classes of common stock. A class without a ticker is not listed, and `price_of` names the class whose price it uses. `member` names the class on the first page of filings, when there are several. `prices = false` marks a listed class without prices in the app. `shares_per_unit` is the number of shares in one unit of trade, for a class that is only traded as a unit of several shares: a price is then for one unit. The annual report of the company says it.
 
 # version: the form of this file. An app refuses a higher number.
-version = 3
+version = 4
 
 # The first fiscal year with all reports. The annual report before it gives the opening balances.
 first_fiscal_year = 2016
@@ -234,7 +234,7 @@ cnbv = "WALMEX"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Retail stores", es = "Tiendas de autoservicio" }
-shares = [{ class = "common", ticker = "WALMEX", prices = false }]
+shares = [{ class = "common", ticker = "WALMEX" }]
 
 [[company]]
 id = "amx"
@@ -245,7 +245,7 @@ annual_reading = "sec"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Telecommunications", es = "Telecomunicaciones" }
-shares = [{ class = "common", ticker = "AMX", prices = false }]
+shares = [{ class = "common", ticker = "AMX" }]
 
 [[company]]
 id = "femsa"
@@ -256,7 +256,8 @@ annual_reading = "sec"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Beverages and convenience stores", es = "Bebidas y tiendas de conveniencia" }
-shares = [{ class = "common", ticker = "FEMSA", prices = false }]
+# A unit (UBD) has one share of the series B and four of the series D.
+shares = [{ class = "common", ticker = "FEMSA", shares_per_unit = 5 }]
 
 [[company]]
 id = "kof"
@@ -267,7 +268,8 @@ annual_reading = "sec"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Soft drinks", es = "Refrescos" }
-shares = [{ class = "common", ticker = "KOF", prices = false }]
+# A unit (UBL) has three shares of the series B and five of the series L.
+shares = [{ class = "common", ticker = "KOF", shares_per_unit = 8 }]
 
 [[company]]
 id = "bimbo"
@@ -277,7 +279,7 @@ cnbv = "BIMBO"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Bakery products", es = "Productos de panadería" }
-shares = [{ class = "common", ticker = "BIMBO", prices = false }]
+shares = [{ class = "common", ticker = "BIMBO" }]
 
 [[company]]
 id = "kimber"
@@ -287,7 +289,7 @@ cnbv = "KIMBER"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Paper and personal care products", es = "Productos de papel y cuidado personal" }
-shares = [{ class = "common", ticker = "KIMBER", prices = false }]
+shares = [{ class = "common", ticker = "KIMBER" }]
 
 [[company]]
 id = "asur"
@@ -298,7 +300,7 @@ annual_reading = "sec"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Airports", es = "Aeropuertos" }
-shares = [{ class = "common", ticker = "ASUR", prices = false }]
+shares = [{ class = "common", ticker = "ASUR" }]
 
 [[company]]
 id = "gmexico"
@@ -308,7 +310,7 @@ cnbv = "GMEXICO"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Mining, railroads and infrastructure", es = "Minería, ferrocarriles e infraestructura" }
-shares = [{ class = "common", ticker = "GMEXICO", prices = false }]
+shares = [{ class = "common", ticker = "GMEXICO" }]
 
 [[company]]
 id = "cemex"
@@ -319,7 +321,8 @@ annual_reading = "sec"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Cement", es = "Cemento" }
-shares = [{ class = "common", ticker = "CEMEX", prices = false }]
+# A unit (CPO) has two shares of the series A and one of the series B.
+shares = [{ class = "common", ticker = "CEMEX", shares_per_unit = 3 }]
 
 [[company]]
 id = "gruma"
@@ -329,4 +332,4 @@ cnbv = "GRUMA"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Corn flour and tortillas", es = "Harina de maíz y tortillas" }
-shares = [{ class = "common", ticker = "GRUMA", prices = false }]
+shares = [{ class = "common", ticker = "GRUMA" }]

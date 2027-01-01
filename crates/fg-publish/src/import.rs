@@ -9,12 +9,16 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use fg_core::fact::Source;
+use fg_core::market::{Currencies, Price};
 use fg_data::company::is_file_name;
-use fg_data::rows::{RowError, read_facts, read_lines, read_second_reading};
+use fg_data::rows::{RowError, read_facts, read_fund_holdings, read_lines, read_second_reading};
 use fg_data::rules::{Company, RulesError, read_companies};
+use parquet::errors::ParquetError;
 use thiserror::Error;
 
+use crate::funds::{MonthPrices, month_prices};
 use crate::prepare::{PrepareError, SourceFolder, read, write};
+use crate::price_file::write_prices;
 
 /// Why the files of a company did not come in.
 #[derive(Debug, Error)]
@@ -72,6 +76,17 @@ pub enum ImportError {
         /// Identifier of the filing.
         accession: String,
     },
+    /// Funds report one share of the company, and the rules do not say which class it is.
+    #[error("{0}: funds report one share, and the rules have several listed classes with prices")]
+    Classes(String),
+    /// The prices cannot be written as a file.
+    #[error("{company}: the prices of funds cannot be written: {source}")]
+    Prices {
+        /// The company.
+        company: String,
+        /// What happened.
+        source: ParquetError,
+    },
 }
 
 /// What came in for one company.
@@ -89,6 +104,9 @@ pub struct Imported {
     pub lines: usize,
     /// How many numbers of another reader came with it, if the rules name such a reader for the company.
     pub second_reading: Option<usize>,
+    /// What the reports of funds give for the price of the share, if Scriptorium has such reports and the rules
+    /// give the company a class with prices.
+    pub prices: Option<MonthPrices>,
 }
 
 /// Brings the files of some companies. Without names, it brings every company that has a key at a source of
@@ -205,6 +223,33 @@ fn import_one(
     } else {
         None
     };
+    let reports = folder.fund_holdings();
+    let has_reports = reports.try_exists().map_err(|source| {
+        file(PrepareError::File {
+            path: reports.clone(),
+            source,
+        })
+    })?;
+    let mut priced = company
+        .shares
+        .iter()
+        .filter(|class| class.prices)
+        .filter_map(|class| class.ticker.as_deref());
+    let prices = match (priced.next(), priced.next()) {
+        (Some(ticker), None) if has_reports => {
+            let holdings = read_fund_holdings(&reports).map_err(rows(reports.clone()))?;
+            let currencies = Currencies::of(&facts);
+            let found = month_prices(&holdings, |day| currencies.on(day));
+            let prices: Vec<Price> = found.prices.iter().map(|one| one.price(ticker)).collect();
+            let content = write_prices(&prices).map_err(|source| ImportError::Prices {
+                company: id.clone(),
+                source,
+            })?;
+            Some((found, content))
+        }
+        (Some(_), Some(_)) if has_reports => return Err(ImportError::Classes(id)),
+        _ => None,
+    };
     let contents = copies
         .iter()
         .map(|(from, _)| read(from).map_err(file))
@@ -212,6 +257,14 @@ fn import_one(
     for ((_, path), content) in copies.iter().zip(contents) {
         write(path, &content).map_err(file)?;
     }
+    // The prices replace the ones of an earlier run, also when no month has a price now.
+    let prices = match prices {
+        Some((found, content)) => {
+            write(&to.prices(), &content).map_err(file)?;
+            Some(found)
+        }
+        None => None,
+    };
     Ok(Imported {
         company: id,
         source,
@@ -219,5 +272,6 @@ fn import_one(
         facts: facts.len(),
         lines: lines.len(),
         second_reading,
+        prices,
     })
 }

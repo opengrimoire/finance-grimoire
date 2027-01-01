@@ -83,6 +83,13 @@
     return figure.state === "price" && figure.origin.name === "typed";
   }
 
+  /** Says under a price what it is. A price that funds reported is not a closing price. */
+  function kindOf(figure: Figure): string {
+    const day = words.format.date(figure.period.end);
+    if (isTyped(figure)) return t.typed(day);
+    return figure.state === "price" && figure.origin.name === "funds" ? t.funds(day) : t.closing(day);
+  }
+
   function check(row: string, label: string, figure: Figure, button: HTMLElement): void {
     panel.toggle({
       company,
@@ -223,7 +230,7 @@
         </div>
         <div class="flex min-h-control flex-wrap items-center gap-x-2">
           <p class="text-note text-text-2">
-            {(isTyped(first) ? t.typed : t.closing)(words.format.date(first.period.end))}
+            {kindOf(first)}
           </p>
           {#if typedDay !== undefined}
             <Button kind="quiet" pending={isSaving} onclick={() => void remove()}>{t.remove}</Button>
@@ -252,7 +259,7 @@
               <TextField
                 label={answer.sec_day === null ? words.t.source.priceOf(ticker) : t.newer(ticker)}
                 bind:value={() => text, (value) => (drafts = { ...drafts, [ticker]: value })}
-                unit="USD"
+                unit={answer.currency}
                 inputmode="decimal"
                 error={isChecked && readPrice(text) === undefined ? t.wrong : undefined}
                 onkeydown={(event) => {

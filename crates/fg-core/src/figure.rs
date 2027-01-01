@@ -130,6 +130,8 @@ pub enum Given {
     MistakenUnit,
     /// Days that the period covers.
     Days,
+    /// Shares in one unit of trade, for a class that is only traded as a unit of several shares.
+    SharesPerUnit,
 }
 
 /// Why there is no number.
@@ -207,14 +209,15 @@ pub enum Figure {
         period: Period,
         /// What it is.
         origin: Given,
-        /// Page where it can be checked. A number that follows from the period has none.
+        /// Page where it can be checked. A number that follows from the period or from the rules of the app has
+        /// none.
         address: Option<String>,
     },
-    /// The closing price of a share on one day. It is never adjusted.
+    /// The price of a share on one day. It is never adjusted.
     Price {
         /// The exact price.
         value: Decimal,
-        /// Always `USD/shares`.
+        /// The currency for each share, for example `USD/shares`.
         unit: String,
         /// The trading day.
         period: Period,

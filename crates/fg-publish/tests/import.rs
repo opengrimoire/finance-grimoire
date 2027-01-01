@@ -10,7 +10,11 @@ use std::path::{Path, PathBuf};
 
 use common::{company, empty_folder};
 use fg_core::fact::Source;
-use fg_data::rows::{SECOND_READING_STANDARD, read_facts, read_lines, read_second_reading};
+use fg_core::market::PriceOrigin;
+use fg_data::rows::{
+    SECOND_READING_STANDARD, read_facts, read_lines, read_prices, read_second_reading,
+};
+use fg_publish::funds::{LeftOut, Refusal};
 use fg_publish::import::{ImportError, Imported, import};
 
 const COMPANY: &str = "alfa";
@@ -18,6 +22,9 @@ const KEY: &str = "ALFA";
 const FILES: [&str; 3] = ["facts.parquet", "lines.parquet", "filings.json"];
 /// The numbers that the SEC read from the annual reports of the company, which only some companies have.
 const SECOND_READING: &str = "second-reading.parquet";
+/// What funds told the SEC about the shares of the company, which only some companies have.
+const FUND_HOLDINGS: &str = "fund-holdings.parquet";
+const PRICES: &str = "prices.parquet";
 
 /// The rules of a company that Scriptorium has and of one that it does not have.
 const RULES: &str = r#"version = 3
@@ -84,6 +91,16 @@ impl Scene {
     fn import(&self, wanted: &[&str]) -> Result<Vec<Imported>, ImportError> {
         import(&self.rules, &self.extracted, &self.companies, wanted)
     }
+
+    /// Puts the reports of funds about the company beside its other files.
+    fn with_fund_holdings(self) -> Self {
+        let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/scriptorium/cnbv")
+            .join(KEY);
+        fs::copy(example.join(FUND_HOLDINGS), self.from().join(FUND_HOLDINGS))
+            .expect("the example exists");
+        self
+    }
 }
 
 #[test]
@@ -101,6 +118,7 @@ fn the_files_come_in_as_they_are() {
             facts: facts.len(),
             lines: lines.len(),
             second_reading: None,
+            prices: None,
         }],
         "a company without a key is not asked for"
     );
@@ -170,6 +188,113 @@ fn a_second_reading_comes_in_when_the_rules_name_it() {
     );
 }
 
+#[test]
+fn the_reports_of_funds_become_the_prices_of_the_listed_class() {
+    let scene = Scene::new("import-prices").with_fund_holdings();
+    let done = scene.import(&[]).expect("the example fits");
+    let found = done[0].prices.as_ref().expect("the company has reports");
+    let prices = read_prices(&scene.to().join(PRICES)).expect("a file of prices");
+    let shown: Vec<_> = prices
+        .iter()
+        .map(|price| {
+            (
+                price.ticker.as_str(),
+                price.day.to_string(),
+                price.value.normalize().to_string(),
+                price.currency.as_str(),
+                &price.origin,
+            )
+        })
+        .collect();
+    let funds = |report: &str, sender: u8, reported: &str, agreeing, funds| PriceOrigin::Funds {
+        address: format!(
+            "https://www.sec.gov/Archives/edgar/data/{sender}/{}/{report}-index.htm",
+            report.replace('-', "")
+        ),
+        reported: reported.parse().expect("a day"),
+        agreeing,
+        funds,
+    };
+    assert_eq!(
+        shown,
+        [
+            (
+                "ALFA",
+                "2026-04-30".to_owned(),
+                "43.2".to_owned(),
+                "MXN",
+                &funds("0000000003-26-000403", 3, "2026-06-29", 5, 5),
+            ),
+            (
+                "ALFA",
+                "2026-06-30".to_owned(),
+                "46.25".to_owned(),
+                "MXN",
+                &funds("0000000002-26-000602", 2, "2026-08-28", 6, 7),
+            ),
+        ]
+    );
+    let refused: Vec<_> = found
+        .refused
+        .iter()
+        .map(|month| {
+            (
+                month.day.to_string(),
+                month.refusal,
+                month.agreeing,
+                month.funds,
+            )
+        })
+        .collect();
+    assert_eq!(
+        refused,
+        [("2026-05-29".to_owned(), Refusal::FewFunds, 3, 3)]
+    );
+    assert_eq!(
+        found.left_out.iter().collect::<Vec<_>>(),
+        [
+            (&LeftOut::NotShares, &1),
+            (&LeftOut::AnotherDay, &2),
+            (&LeftOut::NoRate, &1),
+        ]
+    );
+    assert!(
+        !scene.to().join(FUND_HOLDINGS).exists(),
+        "the reports are not published, only the prices"
+    );
+    let first = fs::read(scene.to().join(PRICES)).expect("the prices");
+    scene.import(&[]).expect("the example fits");
+    assert_eq!(
+        fs::read(scene.to().join(PRICES)).expect("the prices"),
+        first,
+        "the same reports give the same file"
+    );
+}
+
+#[test]
+fn a_class_without_prices_in_the_rules_gets_none() {
+    let scene = Scene::new("import-no-prices").with_fund_holdings();
+    let rules = RULES.replace("ticker = \"ALFA\" }", "ticker = \"ALFA\", prices = false }");
+    assert_ne!(rules, RULES);
+    fs::write(scene.rules.join("companies.toml"), rules).expect("the rules");
+    let done = scene.import(&[]).expect("the example fits");
+    assert_eq!(done[0].prices, None);
+    assert!(!scene.to().join(PRICES).exists());
+}
+
+#[test]
+fn reports_of_funds_do_not_say_which_of_several_classes_they_price() {
+    let scene = Scene::new("import-two-classes").with_fund_holdings();
+    let rules = RULES.replace(
+        "{ class = \"common\", ticker = \"ALFA\" }",
+        "{ class = \"A\", ticker = \"ALFAA\", member = \"a\" }, { class = \"B\", ticker = \"ALFAB\", member = \"b\" }",
+    );
+    assert_ne!(rules, RULES);
+    fs::write(scene.rules.join("companies.toml"), rules).expect("the rules");
+    let error = scene.import(&[]).expect_err("two classes");
+    assert!(matches!(error, ImportError::Classes(company) if company == COMPANY));
+    assert!(!scene.to().exists(), "nothing came in");
+}
 #[test]
 fn only_a_company_of_scriptorium_can_be_asked_for() {
     let scene = Scene::new("import-other-company");

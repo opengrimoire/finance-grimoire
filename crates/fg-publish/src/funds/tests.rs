@@ -1,0 +1,328 @@
+//! The rule of the price of a month, with invented funds.
+
+use std::collections::BTreeMap;
+
+use fg_core::market::{DOLLARS, PriceOrigin};
+use fg_data::rows::FundHolding;
+use jiff::civil::{Date, date};
+use rust_decimal::Decimal;
+
+use super::{DATA_SETS, LeftOut, MonthPrices, Refusal, month_prices};
+
+const PESOS: &str = "MXN";
+const MARCH: Date = date(2024, 3, 31);
+
+/// What a fund holds at the end of March: 100 shares with a value in dollars. One dollar is 20 pesos.
+fn fund(number: u8, value: &str) -> FundHolding {
+    FundHolding {
+        accession: format!("00000000{number:02}-24-000001"),
+        filed: date(2024, 5, 30),
+        reported: MARCH,
+        holding: format!("{number}"),
+        balance: Some("100".to_owned()),
+        unit: Some("NS".to_owned()),
+        currency: Some(PESOS.to_owned()),
+        value: Some(value.to_owned()),
+        exchange_rate: Some("0.05".to_owned()),
+        series: Some(format!("S{number:09}")),
+        registrant_cik: Some(format!("{:010}", 900 + u32::from(number))),
+    }
+}
+
+/// Five funds that agree on a price near 20 pesos, and one that does not.
+fn march() -> Vec<FundHolding> {
+    vec![
+        fund(1, "100.4"),
+        fund(2, "100"),
+        fund(3, "100.2"),
+        fund(4, "100.3"),
+        fund(5, "100.1"),
+        fund(6, "150"),
+    ]
+}
+
+fn in_pesos(holdings: &[FundHolding]) -> MonthPrices {
+    month_prices(holdings, |_| Some(PESOS))
+}
+
+fn left_out(reasons: &[(LeftOut, usize)]) -> BTreeMap<LeftOut, usize> {
+    reasons.iter().copied().collect()
+}
+
+fn pesos(text: &str) -> Decimal {
+    Decimal::from_str_exact(text).expect("a number")
+}
+
+#[test]
+fn the_price_is_the_one_of_the_fund_in_the_middle_of_those_that_agree() {
+    let found = in_pesos(&march());
+    assert_eq!(found.refused, []);
+    assert_eq!(found.left_out, left_out(&[]));
+    let [price] = &found.prices[..] else {
+        panic!("one month: {found:?}");
+    };
+    assert_eq!(
+        (price.day, price.value, price.currency.as_str()),
+        (MARCH, pesos("20.04"), PESOS)
+    );
+    assert_eq!((price.agreeing, price.funds), (5, 6));
+    assert_eq!(price.accession, "0000000003-24-000001");
+    assert_eq!(
+        price.address(),
+        "https://www.sec.gov/Archives/edgar/data/903/000000000324000001/0000000003-24-000001-index.htm"
+    );
+    let kept = price.price("ALFA");
+    assert_eq!(
+        (kept.ticker.as_str(), kept.day, kept.value),
+        ("ALFA", MARCH, pesos("20.04"))
+    );
+    assert_eq!(
+        kept.origin,
+        PriceOrigin::Funds {
+            address: price.address(),
+            reported: date(2024, 5, 30),
+            agreeing: 5,
+            funds: 6,
+        }
+    );
+}
+
+#[test]
+fn between_two_funds_in_the_middle_the_lower_one_gives_the_price() {
+    let mut holdings = march();
+    holdings.retain(|holding| holding.holding != "6");
+    holdings.push(fund(7, "100.45"));
+    let found = in_pesos(&holdings);
+    // 20, 20.02, 20.04, 20.06, 20.08 and 20.09: no fund reported the mean of 20.04 and 20.06.
+    assert_eq!(found.prices[0].value, pesos("20.04"));
+    assert_eq!((found.prices[0].agreeing, found.prices[0].funds), (6, 6));
+}
+
+#[test]
+fn an_exchange_rate_counts_in_both_directions() {
+    let mut holdings = march();
+    for holding in holdings.iter_mut().step_by(2) {
+        holding.exchange_rate = Some("20".to_owned());
+    }
+    assert_eq!(in_pesos(&holdings).prices, in_pesos(&march()).prices);
+}
+
+#[test]
+fn statements_in_dollars_need_no_exchange_rate() {
+    let mut holdings = march();
+    for holding in &mut holdings {
+        holding.exchange_rate = None;
+    }
+    let found = month_prices(&holdings, |_| Some(DOLLARS));
+    assert_eq!(
+        (found.prices[0].value, found.prices[0].currency.as_str()),
+        (pesos("1.002"), DOLLARS)
+    );
+    assert_eq!(found.left_out, left_out(&[]));
+}
+
+#[test]
+fn a_fund_without_a_rate_to_the_currency_of_the_statements_is_left_out() {
+    let mut holdings = march();
+    holdings[5].exchange_rate = None;
+    holdings.push(FundHolding {
+        currency: Some(DOLLARS.to_owned()),
+        exchange_rate: Some("1".to_owned()),
+        ..fund(7, "100.2")
+    });
+    let found = in_pesos(&holdings);
+    assert_eq!((found.prices[0].agreeing, found.prices[0].funds), (5, 5));
+    assert_eq!(found.left_out, left_out(&[(LeftOut::NoRate, 2)]));
+}
+
+#[test]
+fn a_month_is_refused_without_a_currency_whose_rates_can_be_read() {
+    let refused = |currency| {
+        let found = month_prices(&march(), |_| currency);
+        assert_eq!(found.prices, []);
+        (found.refused[0].refusal, found.refused[0].funds)
+    };
+    assert_eq!(refused(None), (Refusal::NoCurrency, 6));
+    // One euro is worth more than one dollar, so the size of a rate does not say its direction.
+    assert_eq!(refused(Some("EUR")), (Refusal::RateDirection, 6));
+}
+
+#[test]
+fn a_holding_that_is_there_twice_counts_once() {
+    let mut holdings = march();
+    holdings.extend(march());
+    let found = in_pesos(&holdings);
+    assert_eq!(found.prices, in_pesos(&march()).prices);
+    assert_eq!(found.left_out, left_out(&[(LeftOut::Repeated, 6)]));
+}
+
+#[test]
+fn a_later_report_of_a_fund_replaces_its_earlier_one() {
+    let mut holdings = march();
+    // The fund in the middle first reported a value that was far from the others.
+    holdings[2].value = Some("300".to_owned());
+    holdings.push(FundHolding {
+        accession: "0000000003-24-000009".to_owned(),
+        filed: date(2024, 6, 15),
+        ..fund(3, "100.2")
+    });
+    let found = in_pesos(&holdings);
+    assert_eq!(found.prices[0].value, pesos("20.04"));
+    assert_eq!(found.prices[0].accession, "0000000003-24-000009");
+    assert_eq!(found.prices[0].filed, date(2024, 6, 15));
+    assert_eq!((found.prices[0].agreeing, found.prices[0].funds), (5, 6));
+    assert_eq!(found.left_out, left_out(&[(LeftOut::Corrected, 1)]));
+}
+
+#[test]
+fn the_largest_holding_of_a_report_stands_for_its_fund() {
+    let mut holdings = march();
+    let small = FundHolding {
+        holding: "60".to_owned(),
+        balance: Some("10".to_owned()),
+        value: Some("99".to_owned()),
+        ..fund(3, "0")
+    };
+    holdings.insert(0, small.clone());
+    holdings.push(FundHolding {
+        holding: "61".to_owned(),
+        ..small
+    });
+    let found = in_pesos(&holdings);
+    assert_eq!(found.prices, in_pesos(&march()).prices);
+    assert_eq!(found.left_out, left_out(&[(LeftOut::SmallerHolding, 2)]));
+}
+
+#[test]
+fn the_day_of_most_funds_is_the_day_of_the_month() {
+    let mut holdings = march();
+    for number in [7, 8] {
+        holdings.push(FundHolding {
+            reported: date(2024, 3, 28),
+            ..fund(number, "100.2")
+        });
+    }
+    let found = in_pesos(&holdings);
+    assert_eq!(found.prices, in_pesos(&march()).prices);
+    assert_eq!(found.left_out, left_out(&[(LeftOut::AnotherDay, 2)]));
+}
+
+#[test]
+fn each_month_has_its_own_price() {
+    let mut holdings = march();
+    holdings.extend(march().into_iter().map(|holding| FundHolding {
+        accession: holding.accession.replace("-000001", "-000002"),
+        reported: date(2024, 4, 30),
+        ..holding
+    }));
+    let days: Vec<Date> = in_pesos(&holdings)
+        .prices
+        .iter()
+        .map(|price| price.day)
+        .collect();
+    assert_eq!(days, [MARCH, date(2024, 4, 30)]);
+}
+
+#[test]
+fn fewer_funds_than_needed_give_no_price() {
+    let found = in_pesos(&march()[..4]);
+    assert_eq!(found.prices, []);
+    let [month] = &found.refused[..] else {
+        panic!("one month: {found:?}");
+    };
+    assert_eq!(
+        (month.day, month.refusal, month.agreeing, month.funds),
+        (MARCH, Refusal::FewFunds, 4, 4)
+    );
+}
+
+#[test]
+fn funds_that_are_not_more_than_half_give_no_price() {
+    let mut holdings = march();
+    // Four more funds, each with a price of its own. Five of ten agree, and that is not most of them.
+    for (number, value) in [(7, "110"), (8, "120"), (9, "130"), (10, "140")] {
+        holdings.push(fund(number, value));
+    }
+    let found = in_pesos(&holdings);
+    assert_eq!(found.prices, []);
+    assert_eq!(
+        (
+            found.refused[0].refusal,
+            found.refused[0].agreeing,
+            found.refused[0].funds
+        ),
+        (Refusal::NoAgreement, 5, 10)
+    );
+}
+
+#[test]
+fn a_holding_without_a_price_of_shares_is_left_out() {
+    let mut holdings = march();
+    let other = |change: fn(&mut FundHolding), number| {
+        let mut holding = fund(number, "100.2");
+        change(&mut holding);
+        holding
+    };
+    holdings.push(other(|one| one.unit = Some("PA".to_owned()), 7));
+    holdings.push(other(|one| one.unit = None, 8));
+    holdings.push(other(|one| one.balance = Some("0".to_owned()), 9));
+    holdings.push(other(|one| one.value = Some("N/A".to_owned()), 10));
+    holdings.push(other(|one| one.value = None, 11));
+    holdings.push(other(|one| one.value = Some("-5".to_owned()), 12));
+    let found = in_pesos(&holdings);
+    assert_eq!(found.prices, in_pesos(&march()).prices);
+    assert_eq!(
+        found.left_out,
+        left_out(&[(LeftOut::NotShares, 2), (LeftOut::NoNumber, 4)])
+    );
+}
+
+#[test]
+fn a_report_stands_for_a_fund_without_a_number() {
+    let mut holdings = march();
+    for holding in &mut holdings {
+        holding.series = None;
+    }
+    assert_eq!(in_pesos(&holdings).prices, in_pesos(&march()).prices);
+}
+
+#[test]
+fn a_report_without_an_address_of_its_own_points_to_the_data_sets() {
+    let price = |change: fn(&mut FundHolding)| {
+        let mut holdings = march();
+        change(&mut holdings[2]);
+        in_pesos(&holdings).prices.remove(0)
+    };
+    assert_eq!(price(|one| one.registrant_cik = None).address(), DATA_SETS);
+    assert_eq!(
+        price(|one| one.registrant_cik = Some("a fund".to_owned())).address(),
+        DATA_SETS
+    );
+    assert_eq!(
+        price(|one| one.accession = "../3".to_owned()).address(),
+        DATA_SETS
+    );
+}
+
+#[test]
+fn the_lines_say_what_a_maintainer_must_see() {
+    let mut holdings = march();
+    holdings.extend(march().into_iter().take(3).map(|holding| FundHolding {
+        accession: holding.accession.replace("-000001", "-000002"),
+        reported: date(2024, 4, 30),
+        ..holding
+    }));
+    holdings.push(FundHolding {
+        unit: Some("PA".to_owned()),
+        ..fund(9, "100")
+    });
+    assert_eq!(
+        in_pesos(&holdings).lines(),
+        [
+            "Prices that funds reported: 1 months, from 2024-03-31 to 2024-03-31",
+            "No price for 2024-04-30: too few funds agree (3 of 3 funds agree)",
+            "Left out: 1 holdings, the balance is not a number of shares",
+        ]
+    );
+    assert_eq!(in_pesos(&[]).lines(), ["Prices that funds reported: none"]);
+}

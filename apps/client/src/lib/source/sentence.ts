@@ -11,6 +11,7 @@ import {
   type Showable,
 } from "$lib/backend";
 import { shift } from "$lib/format/decimal";
+import { UNITS } from "$lib/format/format";
 import { measureLabel } from "$lib/statements/standard";
 import type { Words } from "$lib/texts/index.svelte";
 
@@ -64,6 +65,7 @@ export function originOf(origin: PriceOrigin, { format, t }: Language): string {
   const { priceWhy } = t.source;
   if (origin.name === "typed") return priceWhy.typed;
   const reported = format.date(origin.reported);
+  if (origin.name === "funds") return priceWhy.funds(origin.agreeing, origin.funds, reported);
   return origin.name === "fails" ? priceWhy.fails(reported) : priceWhy.holdings(origin.reports, reported);
 }
 
@@ -93,6 +95,7 @@ export function labelOf(figure: Figure, result: string, { t }: Language): string
     return figure.formula === "change" ? t.source.changeOf(name) : name;
   }
   if (figure.state === "no_result") return result;
+  if (figure.unit === UNITS) return t.source.units;
   const part = figure.notes.find((note) => note.name === "of_class");
   return part ? t.source.classOf(part.class) : t.source.together;
 }

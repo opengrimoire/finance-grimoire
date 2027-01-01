@@ -45,6 +45,23 @@ it("a part of a result has the words of the company, or the best name that exist
   ]);
 });
 
+it("shares that trade in units are counted as units, with the number of shares in one", () => {
+  const perUnit: Figure = {
+    state: "given",
+    value: "5",
+    unit: "ratio",
+    period: YEAR,
+    origin: "shares_per_unit",
+    address: null,
+  };
+  const units = calculatedExample("2", "units", {
+    formula: "quotient",
+    inputs: [reportedExample("10", "shares"), perUnit],
+  });
+  expect(labelOf(units, "Market value", words)).toBe("Units");
+  expect(labelOf(perUnit, "Market value", words)).toBe("Shares in one unit");
+});
+
 it("a class of shares says when it uses the price of another one", () => {
   const notes = (listed: string | null): string[] =>
     notesOf(calculatedExample("1", "USD", { notes: [{ name: "of_class", class: "B", listed }] }), words);
@@ -60,6 +77,10 @@ it("a price says which row of which file it comes from", () => {
   expect(originOf({ name: "fails", address, reported }, words)).toContain("this one is of 30 Sep 2026");
   expect(originOf({ name: "holdings", address, reported, reports: 1 }, words)).toContain("one fund");
   expect(originOf({ name: "holdings", address, reported, reports: 3 }, words)).toContain("the middle one");
+  const funds = originOf({ name: "funds", address, reported, agreeing: 6, funds: 7 }, words);
+  expect(funds).toContain("6 of 7 funds");
+  expect(funds).toContain("The SEC got its report on 30 Sep 2026.");
+  expect(funds).toContain("It is not a closing price of an exchange.");
 });
 
 it("the panel says how the document writes the number", () => {

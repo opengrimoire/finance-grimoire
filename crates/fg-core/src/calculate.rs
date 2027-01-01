@@ -2,7 +2,7 @@
 
 use rust_decimal::Decimal;
 
-use crate::figure::{Figure, Formula, Meaningless, Missing};
+use crate::figure::{Figure, Formula, Given, Meaningless, Missing};
 use crate::period::Period;
 
 /// Decimals of a result that has no last one. Reported numbers have fewer.
@@ -13,6 +13,10 @@ pub(crate) const PERCENT: &str = "percent";
 pub(crate) const SHARES: &str = "shares";
 /// End of the unit of an amount for each share.
 pub(crate) const PER_SHARE: &str = "/shares";
+/// Unit of a number of units of trade. A unit has several shares that are only traded together.
+pub(crate) const UNITS: &str = "units";
+/// End of the unit of an amount for each unit of trade.
+pub(crate) const PER_UNIT: &str = "/units";
 
 /// Calculates a figure from others. Without a number in each of them, or with different units in a sum,
 /// there is no result.
@@ -50,7 +54,10 @@ pub(crate) fn calculate(
             value.round_dp(QUOTIENT_DECIMALS),
             product_unit(unit, others),
         ),
-        Formula::Quotient => (value.round_dp(QUOTIENT_DECIMALS), unit),
+        Formula::Quotient => (
+            value.round_dp(QUOTIENT_DECIMALS),
+            quotient_unit(unit, &inputs),
+        ),
         Formula::Change => (value.round_dp(QUOTIENT_DECIMALS), PERCENT),
     };
     Figure::Calculated {
@@ -85,10 +92,18 @@ pub(crate) fn apply(formula: Formula, numbers: &[Decimal]) -> Option<Decimal> {
     }
 }
 
-/// Returns the currency of a unit such as `USD` or `USD/shares`, or nothing if the unit is not money.
+/// Returns the currency of a unit such as `USD`, `USD/shares` or `MXN/units`, or nothing if the unit is not money.
 fn currency_of(unit: &str) -> Option<&str> {
-    let code = unit.strip_suffix(PER_SHARE).unwrap_or(unit);
+    let code = unit
+        .strip_suffix(PER_SHARE)
+        .or_else(|| unit.strip_suffix(PER_UNIT))
+        .unwrap_or(unit);
     (code.len() == 3 && code.bytes().all(|byte| byte.is_ascii_uppercase())).then_some(code)
+}
+
+/// Tells whether a unit is an amount of money, such as `USD`.
+pub(crate) fn is_currency(unit: &str) -> bool {
+    currency_of(unit) == Some(unit)
 }
 
 /// Says why numbers with different units give no result. Two currencies have their own reason, because the
@@ -106,12 +121,35 @@ pub(crate) fn reason_of_units(first: &str, others: &[(Decimal, &str)]) -> Missin
     }
 }
 
-/// Returns the unit of a product. An amount for each share times a number of shares is an amount.
+/// Returns the unit of a product. An amount for each share times a number of shares is an amount, and so is
+/// an amount for each unit of trade times a number of units.
 pub(crate) fn product_unit<'a>(first: &'a str, others: &[(Decimal, &str)]) -> &'a str {
-    first
-        .strip_suffix(PER_SHARE)
-        .filter(|_| others.iter().any(|(_, unit)| *unit == SHARES))
+    [(PER_SHARE, SHARES), (PER_UNIT, UNITS)]
+        .into_iter()
+        .find_map(|(each, counted)| {
+            first
+                .strip_suffix(each)
+                .filter(|_| others.iter().any(|(_, unit)| *unit == counted))
+        })
         .unwrap_or(first)
+}
+
+/// Returns the unit of a quotient. Shares divided by the shares of one unit of trade are units.
+fn quotient_unit<'a>(first: &'a str, inputs: &[Figure]) -> &'a str {
+    let by_unit = |input: &Figure| {
+        matches!(
+            input,
+            Figure::Given {
+                origin: Given::SharesPerUnit,
+                ..
+            }
+        )
+    };
+    if first == SHARES && inputs.iter().skip(1).any(by_unit) {
+        UNITS
+    } else {
+        first
+    }
 }
 
 /// Returns the change of a number since an earlier period. If one of the numbers has no value, the result has
@@ -260,5 +298,23 @@ mod tests {
             reason_of(["USD", "shares"], Formula::Sum),
             Some(Missing::NotReported)
         );
+    }
+
+    #[test]
+    fn an_amount_for_each_unit_needs_a_number_of_units() {
+        let period = figure(1, 2025).period();
+        let unit_of = |units: [&str; 2]| {
+            let inputs = units.map(|unit| in_unit(100, unit)).to_vec();
+            match calculate(Formula::Product, inputs, period, None) {
+                Figure::Calculated { unit, .. } => unit,
+                other => panic!("no product: {other:?}"),
+            }
+        };
+        assert_eq!(unit_of(["MXN/units", "units"]), "MXN");
+        assert_eq!(unit_of(["MXN/shares", "shares"]), "MXN");
+        // A unit has several shares, so its price times a number of shares is not an amount.
+        assert_eq!(unit_of(["MXN/units", "shares"]), "MXN/units");
+        assert_eq!(unit_of(["MXN/shares", "units"]), "MXN/shares");
+        assert!(!is_currency("MXN/units"));
     }
 }

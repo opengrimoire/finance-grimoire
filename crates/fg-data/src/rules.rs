@@ -15,7 +15,7 @@ use thiserror::Error;
 use crate::hash::sha256;
 
 /// Form of the files that the app reads. An app refuses a file with a higher number.
-pub const RULES_VERSION: u32 = 3;
+pub const RULES_VERSION: u32 = 4;
 /// Names of the files that the app needs beside the numbers.
 pub const RULES: [&str; 3] = ["companies.toml", "measures.toml", "splits.toml"];
 /// The same files as they were when this app was built.

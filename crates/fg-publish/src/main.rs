@@ -105,8 +105,10 @@ fn run(words: &[&str]) -> Result<String, Box<dyn Error>> {
                     let reading = one.second_reading.map_or_else(String::new, |numbers| {
                         format!(", {numbers} numbers of a second reading")
                     });
+                    let prices = one.prices.iter().flat_map(|prices| prices.lines());
+                    let prices: String = prices.map(|line| format!("\n  {line}")).collect();
                     format!(
-                        "{}: {} filings of {}, {} numbers and texts, {} lines{reading}",
+                        "{}: {} filings of {}, {} numbers and texts, {} lines{reading}{prices}",
                         one.company,
                         one.filings,
                         one.source.name(),

@@ -1,13 +1,17 @@
 //! The prices, shares and splits are the real ones of the files and first pages of the SEC.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use jiff::civil::{Date, date};
 use rust_decimal::Decimal;
 
-use super::{MARKET_VALUE, Market, Price, PriceOrigin, Quote, ShareClass, TypedPriceError};
-use crate::fact::{Fact, FilingKey, Place, PlaceKind};
-use crate::figure::{Figure, Given, Missing, Note};
+use super::{
+    Currencies, DOLLARS, MARKET_VALUE, Market, Price, PriceOrigin, Quote, ShareClass,
+    TypedPriceError,
+};
+use crate::fact::{Fact, FilingKey, Place, PlaceKind, Source};
+use crate::figure::{Figure, Formula, Given, Missing, Note};
 use crate::split::Split;
 
 const COMPANY: &str = "acme";
@@ -24,6 +28,7 @@ fn class(name: &str, ticker: Option<&str>, price_of: Option<&str>, member: &str)
         class: name.to_owned(),
         ticker: ticker.map(str::to_owned),
         prices: true,
+        shares_per_unit: NonZeroU32::MIN,
         price_of: price_of.map(str::to_owned),
         member: (!member.is_empty()).then(|| member.to_owned()),
     }
@@ -70,6 +75,7 @@ fn price(ticker: &str, day: Date, value: &str) -> Price {
         ticker: ticker.to_owned(),
         day,
         value: number(value),
+        currency: DOLLARS.to_owned(),
         origin: PriceOrigin::Fails {
             address: "https://www.sec.gov/files/data/fails-deliver-data/cnsfails202008b.zip"
                 .to_owned(),
@@ -509,4 +515,179 @@ fn a_class_without_prices_takes_no_price() {
     assert!(worth.prices.is_empty());
     assert_eq!(worth.sec_day, None);
     assert_eq!(worth.value, None);
+}
+
+const PESOS: &str = "MXN";
+
+/// A fact of a report of Mexico, which has no first page.
+fn mexican(filed: Date, day: Date, tag: &str, unit: &str, value: &str) -> Fact {
+    let mut fact = count(filed, day, "", value);
+    fact.filing.source = Source::Cnbv;
+    fact.filing.cik = None;
+    fact.standard = "ifrs".to_owned();
+    tag.clone_into(&mut fact.tag);
+    fact.unit = Some(unit.to_owned());
+    fact
+}
+
+fn shares(filed: Date, day: Date, value: &str) -> Fact {
+    mexican(filed, day, "NumeroDeAccionesEnCirculacion", "shares", value)
+}
+
+fn revenue(filed: Date, day: Date, unit: &str) -> Fact {
+    mexican(filed, day, "Revenue", unit, "1000")
+}
+
+/// A price that funds reported, as the one of the units of FEMSA at the end of March 2025.
+fn reported_by_funds(day: Date, value: &str, currency: &str) -> Price {
+    Price {
+        ticker: "FEMSAUBD".to_owned(),
+        day,
+        value: number(value),
+        currency: currency.to_owned(),
+        origin: PriceOrigin::Funds {
+            address: "https://www.sec.gov/Archives/edgar/data/1/000000000125000001/".to_owned(),
+            reported: date(2025, 5, 28),
+            agreeing: 41,
+            funds: 44,
+        },
+    }
+}
+
+/// A company of Mexico whose shares are only traded as units of five.
+fn units_of_five(facts: &[Fact], prices: &[Price]) -> Market {
+    let mut units = class("common", Some("FEMSAUBD"), None, "");
+    units.shares_per_unit = NonZeroU32::new(5).expect("not zero");
+    Market::new(&[], COMPANY, &[units], facts, prices)
+}
+
+#[test]
+fn a_unit_of_several_shares_counts_its_shares_as_units() {
+    let filed = date(2025, 4, 28);
+    let end = date(2025, 3, 31);
+    let facts = [
+        // A report of Mexico also gives the number of the end of the year before, in any order.
+        shares(filed, end, "17891131350"),
+        shares(filed, date(2024, 12, 31), "17000000000"),
+        revenue(filed, end, PESOS),
+    ];
+    let prices = [reported_by_funds(date(2025, 4, 30), "190.5", PESOS)];
+    let market = units_of_five(&facts, &prices);
+    let value = since(&market, filed);
+    let Figure::Calculated {
+        value: amount,
+        unit,
+        formula,
+        inputs,
+        ..
+    } = &value
+    else {
+        panic!("not calculated: {value:?}");
+    };
+    // 17,891,131,350 shares are 3,578,226,270 units.
+    assert_eq!(*amount, number("681652104435"));
+    assert_eq!(unit, PESOS);
+    assert_eq!(*formula, Formula::Product);
+    assert!(matches!(&inputs[0], Figure::Price { unit, .. } if unit == "MXN/units"));
+    let Figure::Calculated {
+        value: units,
+        unit,
+        formula,
+        inputs,
+        ..
+    } = &inputs[1]
+    else {
+        panic!("the units are not calculated: {:?}", inputs[1]);
+    };
+    assert_eq!(*units, number("3578226270"));
+    assert_eq!(unit, "units");
+    assert_eq!(*formula, Formula::Quotient);
+    assert_eq!(inputs[0].number(), Some((number("17891131350"), "shares")));
+    assert!(matches!(
+        &inputs[1],
+        Figure::Given { value, origin: Given::SharesPerUnit, address: None, .. } if *value == number("5")
+    ));
+}
+
+#[test]
+fn the_newest_count_of_a_filing_counts_in_any_order() {
+    let filed = date(2025, 4, 28);
+    let facts = [
+        shares(filed, date(2024, 12, 31), "17000000000"),
+        shares(filed, date(2025, 3, 31), "17891131350"),
+    ];
+    let prices = [reported_by_funds(date(2025, 4, 30), "190.5", PESOS)];
+    let value = since(&units_of_five(&facts, &prices), filed);
+    assert_eq!(value.number(), Some((number("681652104435"), PESOS)));
+}
+
+#[test]
+fn a_class_that_is_traded_share_by_share_has_no_step_for_units() {
+    let company = Simple::new(
+        &[(date(2020, 2, 1), date(2020, 1, 20), "100")],
+        &[(date(2020, 2, 28), "10")],
+        Vec::new(),
+    );
+    let value = since(&company.market(), date(2020, 2, 1));
+    let Figure::Calculated { inputs, .. } = &value else {
+        panic!("not calculated: {value:?}");
+    };
+    assert!(matches!(inputs[1], Figure::Reported { .. }));
+}
+
+#[test]
+fn the_currency_of_the_statements_is_the_one_of_the_newest_public_filing() {
+    let first = date(2021, 4, 28);
+    let second = date(2022, 4, 27);
+    let mut facts = vec![
+        revenue(first, date(2021, 3, 31), PESOS),
+        revenue(first, date(2020, 3, 31), PESOS),
+        // One amount in another currency does not change the currency of a filing.
+        revenue(first, date(2021, 3, 31), DOLLARS),
+        revenue(second, date(2022, 3, 31), DOLLARS),
+        // An amount for each share and a number of shares are not amounts of money.
+        mexican(second, date(2022, 3, 31), "Earnings", "MXN/shares", "2"),
+        shares(second, date(2022, 3, 31), "100"),
+    ];
+    facts[5].value = Some(number("100"));
+    let currencies = Currencies::of(&facts);
+    assert_eq!(currencies.on(date(2021, 4, 27)), None);
+    assert_eq!(currencies.on(first), Some(PESOS));
+    assert_eq!(currencies.on(date(2022, 4, 26)), Some(PESOS));
+    assert_eq!(currencies.on(second), Some(DOLLARS));
+    assert_eq!(currencies.newest(), Some(DOLLARS));
+    assert_eq!(Currencies::of(&[]).newest(), None);
+}
+
+#[test]
+fn a_typed_price_has_the_currency_of_the_newest_statements() {
+    let filed = date(2025, 4, 28);
+    let end = date(2025, 3, 31);
+    let facts = [shares(filed, end, "1000"), revenue(filed, end, PESOS)];
+    let market = units_of_five(&facts, &[]);
+    let today = date(2025, 6, 2);
+    let values = BTreeMap::from([("FEMSAUBD".to_owned(), number("200"))]);
+    let typed = market.typed(today, &values, today).expect("a price");
+    assert_eq!(typed.prices()[0].currency, PESOS);
+    let worth = market.worth(Some(typed));
+    assert_eq!(worth.currency, PESOS);
+    let value = worth.value.expect("a value");
+    assert_eq!(value.number(), Some((number("40000"), PESOS)));
+
+    // A price that was typed in another currency does not count.
+    let mut dollars = reported_by_funds(today, "10", DOLLARS);
+    dollars.origin = PriceOrigin::Typed;
+    let worth = market.worth(Quote::new(vec![dollars]));
+    assert!(worth.prices.is_empty());
+    assert_eq!(worth.value, None);
+}
+
+#[test]
+fn a_company_without_statements_types_prices_in_dollars() {
+    let company = Simple::new(
+        &[(date(2020, 2, 1), date(2020, 1, 20), "100")],
+        &[],
+        Vec::new(),
+    );
+    assert_eq!(company.market().worth(None).currency, DOLLARS);
 }

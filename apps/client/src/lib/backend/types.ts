@@ -175,12 +175,23 @@ const cause = variant("state", {
 });
 export type Cause = Infer<typeof cause>;
 
-/** Where the closing price of a day comes from. */
+/** Where the price of a day comes from. */
 const priceOrigin = variant("name", {
   /** A file about shares that were not delivered, with the price of the day before each row. */
   fails: object({ name: oneOf("fails"), address: string, reported: date }),
   /** Reports of funds about what they own at the end of a quarter. The price is the middle one. */
   holdings: object({ name: oneOf("holdings"), address: string, reported: date, reports: integer }),
+  /**
+   * Reports of funds about what they held at the end of a month. The price is the one of the fund in the middle
+   * of those that agree, and `reported` is the day of its report. It is not a closing price of an exchange.
+   */
+  funds: object({
+    name: oneOf("funds"),
+    address: string,
+    reported: date,
+    agreeing: integer,
+    funds: integer,
+  }),
   typed: object({ name: oneOf("typed") }),
 });
 export type PriceOrigin = Infer<typeof priceOrigin>;
@@ -199,7 +210,7 @@ const simpleFigure = variant("state", {
     value: decimal,
     unit: string,
     period,
-    origin: oneOf("split", "mistaken_unit", "days"),
+    origin: oneOf("split", "mistaken_unit", "days", "shares_per_unit"),
     /** Page that proves it, if it needs one. */
     address: nullable(string),
   }),
@@ -353,6 +364,8 @@ const worth = object({
   sec_day: nullable(date),
   /** One for each symbol, or none without any price. */
   prices: array(figure),
+  /** Currency of a price that the user types. */
+  currency: string,
   /** Value of all shares, if there is a price. */
   value: nullable(figure),
 });

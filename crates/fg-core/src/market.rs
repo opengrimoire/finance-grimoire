@@ -1,18 +1,21 @@
 //! What a company is worth on the stock market: the price of each class of shares times its number of shares.
 //!
 //! Prices are never adjusted for splits, and no day between two prices is filled. A number of shares comes from
-//! the first page of a filing, and only the splits between that filing and the price change it.
+//! a filing, and only the splits between that filing and the price change it. A class that is traded as a unit of
+//! several shares has the price of one unit, so its shares are counted as units.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
 
 use jiff::civil::Date;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::calculate::calculate;
-use crate::fact::Fact;
-use crate::figure::{Figure, Formula, Missing, Note};
+use crate::calculate::{PER_SHARE, PER_UNIT, calculate, is_currency};
+use crate::fact::{Fact, Source};
+use crate::figure::{Figure, Formula, Given, Missing, Note};
 use crate::period::Period;
 use crate::split::Split;
 
@@ -22,8 +25,12 @@ pub const MARKET_VALUE: &str = "market_value";
 const COVER_TAG: &str = "EntityCommonStockSharesOutstanding";
 /// Axis that separates the classes of shares.
 const CLASS_AXIS: &str = "us-gaap:StatementClassOfStockAxis";
-/// Unit of a price.
-const PRICE_UNIT: &str = "USD/shares";
+/// Tag of the number of shares in the notes of a report of Mexico. It counts all series together.
+const NOTE_TAG: &str = "NumeroDeAccionesEnCirculacion";
+/// Currency of the prices of the SEC.
+pub const DOLLARS: &str = "USD";
+/// Unit of a number without one, such as the shares in one unit of trade.
+const RATIO: &str = "ratio";
 /// Decimals of a price, as in the files of the SEC and in every calculation.
 const PRICE_DECIMALS: u32 = 8;
 /// A typed price above this is a mistake. It also keeps every product small enough to be exact.
@@ -40,10 +47,13 @@ pub struct ShareClass {
     pub class: String,
     /// Symbol at the exchange, if the class is listed.
     pub ticker: Option<String>,
-    /// Whether the app reads prices of this class. A price is in US dollars for one share, so a class with
-    /// another currency or another unit of trade has none.
+    /// Whether the app has prices of this class.
     #[serde(default = "with_prices")]
     pub prices: bool,
+    /// Shares in one unit of trade. Some shares are only traded as a unit of several ones, and a price is then
+    /// for one unit.
+    #[serde(default = "one_share")]
+    pub shares_per_unit: NonZeroU32,
     /// Listed class whose price it uses.
     pub price_of: Option<String>,
     /// Name of the class in the first page of filings. A company with one class has none.
@@ -55,7 +65,24 @@ const fn with_prices() -> bool {
     true
 }
 
+/// A class is traded share by share unless the rules say that a unit has several.
+const fn one_share() -> NonZeroU32 {
+    NonZeroU32::MIN
+}
+
 impl ShareClass {
+    /// Shows how many shares one unit of trade has, if it has more than one. The rules of the app give the
+    /// number, so it has no page.
+    fn unit(&self, period: Period) -> Option<Figure> {
+        (self.shares_per_unit > NonZeroU32::MIN).then(|| Figure::Given {
+            value: Decimal::from(self.shares_per_unit.get()),
+            unit: RATIO.to_owned(),
+            period,
+            origin: Given::SharesPerUnit,
+            address: None,
+        })
+    }
+
     fn dimensions(&self) -> String {
         self.member
             .as_ref()
@@ -83,30 +110,44 @@ pub enum PriceOrigin {
         /// Number of reports. The price is the one in the middle.
         reports: u32,
     },
+    /// Reports of funds to the SEC about what they hold at the end of a month (Form N-PORT). A month has a price
+    /// only if most of its funds agree. The price is the one of the fund in the middle of those that agree. It is
+    /// not a closing price of an exchange.
+    Funds {
+        /// Address of the report of the fund in the middle, or of the data sets if the report has no address.
+        address: String,
+        /// Day on which the SEC got that report.
+        reported: Date,
+        /// Funds that agree on the price.
+        agreeing: u32,
+        /// Funds with a price on that day.
+        funds: u32,
+    },
     /// The user typed it.
     Typed,
 }
 
-/// A closing price, as it was on its day.
+/// The price of a share or of a unit of shares, as it was on its day.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Price {
     /// Symbol at the exchange.
     pub ticker: String,
-    /// Trading day.
+    /// Trading day, or the last day of a month for a price that funds reported.
     pub day: Date,
-    /// Dollars for one share.
+    /// Amount for one share, or for one unit of trade of the class.
     pub value: Decimal,
+    /// Currency of the amount, for example `USD`.
+    pub currency: String,
     /// Where it comes from.
     pub origin: PriceOrigin,
 }
 
 impl Price {
-    /// Shows the price with its day and its source.
-    #[must_use]
-    pub fn figure(&self) -> Figure {
+    /// Shows the price with its day and its source. `each` is the end of its unit: [`PER_SHARE`] or [`PER_UNIT`].
+    fn figure(&self, each: &str) -> Figure {
         Figure::Price {
             value: self.value.normalize(),
-            unit: PRICE_UNIT.to_owned(),
+            unit: format!("{}{each}", self.currency),
             period: moment(self.day),
             ticker: self.ticker.clone(),
             origin: self.origin.clone(),
@@ -171,17 +212,19 @@ pub struct Worth {
     pub sec_day: Option<Date>,
     /// The prices, one for each symbol. Without any price it is empty.
     pub prices: Vec<Figure>,
+    /// Currency of a price that the user types.
+    pub currency: String,
     /// Value of all shares, if there is a price.
     pub value: Option<Figure>,
 }
 
-/// The numbers of shares on the first page of a filing.
+/// The numbers of shares that a filing gives.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Cover {
     filed: Date,
     /// Day of the count.
     day: Date,
-    /// One for each class, in the order of the classes. The page can leave one out.
+    /// One for each class, in the order of the classes. The filing can leave one out.
     counts: Vec<Option<Figure>>,
 }
 
@@ -198,9 +241,61 @@ impl Cover {
     }
 }
 
+/// Tells whether a text is the code of a currency, such as `USD`.
+#[must_use]
+pub fn is_currency_code(text: &str) -> bool {
+    is_currency(text)
+}
+
 /// Tells whether a value can be the price of a share.
 fn is_price(value: Decimal) -> bool {
     value > Decimal::ZERO && value <= HIGHEST_PRICE && value.normalize().scale() <= PRICE_DECIMALS
+}
+
+/// The currency of the statements of a company, from filing to filing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Currencies {
+    /// The day of each filing that has amounts of money, with its currency, from old to new.
+    filings: Vec<(Date, String)>,
+}
+
+impl Currencies {
+    /// Reads the currency of each filing: the one that most of its amounts have.
+    #[must_use]
+    pub fn of(facts: &[Fact]) -> Self {
+        let mut amounts: BTreeMap<(Date, &str), BTreeMap<&str, usize>> = BTreeMap::new();
+        for fact in facts {
+            let unit = fact.unit.as_deref().filter(|unit| is_currency(unit));
+            let (Some(unit), Some(_)) = (unit, fact.value) else {
+                continue;
+            };
+            let filing = (fact.filing.filed, fact.filing.accession.as_str());
+            *amounts.entry(filing).or_default().entry(unit).or_default() += 1;
+        }
+        let filings = amounts
+            .into_iter()
+            .filter_map(|((filed, _), units)| {
+                let units = units.into_iter();
+                let (unit, _) = units.max_by_key(|(unit, amounts)| (*amounts, Reverse(*unit)))?;
+                Some((filed, unit.to_owned()))
+            })
+            .collect();
+        Self { filings }
+    }
+
+    /// Returns the currency of the newest filing that was public on a day.
+    #[must_use]
+    pub fn on(&self, day: Date) -> Option<&str> {
+        let known = self.filings.iter().rev();
+        let (_, currency) = known.into_iter().find(|(filed, _)| *filed <= day)?;
+        Some(currency)
+    }
+
+    /// Returns the currency of the newest filing.
+    #[must_use]
+    pub fn newest(&self) -> Option<&str> {
+        self.filings.last().map(|(_, currency)| currency.as_str())
+    }
 }
 
 /// The shares and prices of one company. It has everything that a value needs, so it can be stored.
@@ -211,6 +306,7 @@ pub struct Market {
     splits: Vec<Split>,
     /// Days on which each listed class has a price.
     quotes: BTreeMap<Date, Quote>,
+    currencies: Currencies,
 }
 
 impl Market {
@@ -240,6 +336,7 @@ impl Market {
             })
             .collect();
         Self {
+            currencies: Currencies::of(facts),
             covers: covers(classes, facts),
             splits: splits
                 .iter()
@@ -287,9 +384,17 @@ impl Market {
             ticker: ticker.clone(),
             day,
             value: value.normalize(),
+            currency: self.typed_currency().to_owned(),
             origin: PriceOrigin::Typed,
         });
         Quote::new(prices.collect()).ok_or(TypedPriceError::Shares)
+    }
+
+    /// Returns the currency of a price that the user types: the one of the newest statements, so that the value
+    /// of the shares can be compared with them. Without statements it is the dollar.
+    #[must_use]
+    pub fn typed_currency(&self) -> &str {
+        self.currencies.newest().unwrap_or(DOLLARS)
     }
 
     /// Returns the prices that count now: the ones that the user typed if they are of a later day than the
@@ -306,7 +411,10 @@ impl Market {
                 let priced: BTreeSet<&str> =
                     typed.prices.iter().map(|one| one.ticker.as_str()).collect();
                 priced == tickers(&self.classes)
-                    && typed.prices.iter().all(|one| is_price(one.value))
+                    && typed
+                        .prices
+                        .iter()
+                        .all(|one| is_price(one.value) && one.currency == self.typed_currency())
             })
             .or_else(|| last.cloned())
     }
@@ -322,7 +430,8 @@ impl Market {
         });
         Worth {
             sec_day: self.last_quote().map(Quote::day),
-            prices: prices.map(Price::figure).collect(),
+            currency: self.typed_currency().to_owned(),
+            prices: prices.map(|price| self.price_figure(price)).collect(),
             value: quote.as_ref().map(|quote| self.value(quote)),
             tickers,
         }
@@ -379,7 +488,12 @@ impl Market {
                 .iter()
                 .filter(|split| split.date > since && split.date <= quote.day)
                 .map(|split| split.figure());
-            let inputs = [price.figure(), count.clone()]
+            // A price is for one unit of trade, so the shares count as units.
+            let count = match class.unit(period) {
+                Some(unit) => calculate(Formula::Quotient, vec![count.clone(), unit], period, None),
+                None => count.clone(),
+            };
+            let inputs = [self.price_figure(price), count]
                 .into_iter()
                 .chain(splits)
                 .collect();
@@ -398,6 +512,17 @@ impl Market {
         } else {
             calculate(Formula::Sum, values, period, Some(MARKET_VALUE))
         }
+    }
+
+    /// Shows a price with its day and its source. The price of a class that trades in units of several shares is
+    /// for one unit. A class without a symbol that uses such a price gets no value, because the price says nothing
+    /// about one share.
+    fn price_figure(&self, price: &Price) -> Figure {
+        let in_units = self.classes.iter().any(|class| {
+            class.ticker.as_deref() == Some(price.ticker.as_str())
+                && class.shares_per_unit > NonZeroU32::MIN
+        });
+        price.figure(if in_units { PER_UNIT } else { PER_SHARE })
     }
 
     /// Returns the price of a class, or the one of the listed class that stands for it.
@@ -420,13 +545,22 @@ fn tickers(classes: &[ShareClass]) -> BTreeSet<&str> {
         .collect()
 }
 
-/// Reads the numbers of shares on the first pages of all filings.
+/// Returns the tag of the number of shares in the filings of a source.
+const fn count_tag(source: Source) -> &'static str {
+    match source {
+        Source::Sec => COVER_TAG,
+        Source::Cnbv => NOTE_TAG,
+    }
+}
+
+/// Reads the numbers of shares of all filings. A filing can also give the number of an earlier day, and only
+/// its newest one counts.
 fn covers(classes: &[ShareClass], facts: &[Fact]) -> Vec<Cover> {
     let mut covers: BTreeMap<&str, Cover> = BTreeMap::new();
     for (place, class) in classes.iter().enumerate() {
         let dimensions = class.dimensions();
         for fact in facts {
-            if fact.tag != COVER_TAG || fact.dimensions != dimensions {
+            if fact.tag != count_tag(fact.filing.source) || fact.dimensions != dimensions {
                 continue;
             }
             let Some(count) = Figure::reported(fact, false, None) else {
@@ -440,7 +574,13 @@ fn covers(classes: &[ShareClass], facts: &[Fact]) -> Vec<Cover> {
                     counts: vec![None; classes.len()],
                 });
             cover.day = cover.day.max(fact.period_end);
-            cover.counts[place].get_or_insert(count);
+            let known = &mut cover.counts[place];
+            if known
+                .as_ref()
+                .is_none_or(|known| known.period().end < fact.period_end)
+            {
+                *known = Some(count);
+            }
         }
     }
     covers.into_values().collect()
