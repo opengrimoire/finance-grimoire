@@ -1,15 +1,16 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** The list of the companies to compare. */
 export const companyList = (page: Page): Locator =>
   page.getByRole("combobox", { name: /^(Companies|Empresas) \(/u });
 
-/** The company of the fixtures that follows other accounting rules and changed its currency. It is among the first three. */
-const OTHER_RULES = "Cemex";
-/** The company of the fixtures that is not among the first three. */
-const FOURTH = "Netflix";
+/** The companies of the fixtures with one country and one currency. */
+const SAME_RULES = ["Apple", "Boeing", "Netflix"];
 
-/** Opens the comparison. It starts with the first three companies of the fixtures: Apple, Boeing and Cemex. */
+/**
+ * Opens the comparison. A page that opened no company starts with the first three of the fixtures: Apple, Boeing
+ * and Cemex.
+ */
 export async function openCompareFirst(page: Page): Promise<void> {
   await page.goto("/");
   const entry = page.getByRole("button", { name: /^(Compare|Comparar)$/u });
@@ -24,8 +25,31 @@ export async function openCompareFirst(page: Page): Promise<void> {
 /** Opens the comparison with the companies of one country and one currency: Apple, Boeing and Netflix. */
 export async function openCompare(page: Page): Promise<void> {
   await openCompareFirst(page);
-  await toggleCompanies(page, OTHER_RULES, FOURTH);
-  await page.getByRole("rowheader", { name: FOURTH }).waitFor();
+  await chooseCompanies(page, SAME_RULES);
+}
+
+/**
+ * Leaves exactly these companies in the comparison. The comparison starts with the companies that the user opened
+ * last, so a test that opened a company before does not know the start.
+ */
+async function chooseCompanies(page: Page, wanted: readonly string[]): Promise<void> {
+  await companyList(page).click();
+  const options = page.getByRole("option");
+  await options.first().waitFor();
+  const chosen = (await page.getByRole("option", { selected: true }).allInnerTexts()).map((name) =>
+    name.trim(),
+  );
+  const added = wanted.filter((name) => !chosen.includes(name));
+  const removed = chosen.filter((name) => !wanted.includes(name));
+  // It removes before it adds, so the list is never full.
+  for (const name of [...removed, ...added]) await page.getByRole("option", { name, exact: true }).click();
+  await expect(page.getByRole("option", { selected: true })).toHaveCount(wanted.length);
+  for (const name of wanted)
+    await expect(page.getByRole("option", { name, exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  // A company whose numbers cannot be read has no row, so only the changes say that the table followed.
+  for (const name of added) await page.getByRole("rowheader", { name }).waitFor();
+  for (const name of removed) await page.getByRole("rowheader", { name }).waitFor({ state: "detached" });
 }
 
 /** Adds companies to the comparison, or removes the ones that are in it. */
