@@ -14,7 +14,7 @@ test("the settings tell where the data comes from and what the app is", async ({
   );
   await expect(main).toContainText("Finance Grimoire 0.1.0");
   await expect(main).toContainText("not investment advice");
-  await expect(main).toContainText("Securities and Exchange Commission");
+  await expect(main).toContainText("the SEC in the United States and the CNBV in Mexico");
 });
 
 test("the licenses of all parts of the app can be read with the keyboard", async ({ page }) => {
