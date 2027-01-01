@@ -74,6 +74,20 @@ const LINE: [&str; 14] = [
     "negated",
     "total",
 ];
+const SECOND_READING: [&str; 10] = [
+    "source",
+    FILING[0],
+    FILING[1],
+    FILING[2],
+    "taxonomy",
+    "tag",
+    "unit",
+    "period_start",
+    "period_end",
+    "value",
+];
+/// What stands for the accounting standard in a number of a second reading. The reader does not say the standard.
+pub const SECOND_READING_STANDARD: &str = "second-reading";
 const PRICE: [&str; 7] = [
     "ticker", "day", "value", "source", "address", "reported", "reports",
 ];
@@ -104,6 +118,47 @@ pub fn read_facts(path: &Path) -> Result<Vec<Fact>, RowError> {
                 accession: row.text("place_accession")?,
                 document: row.text("place_document")?,
                 anchor: row.optional_text("place_anchor")?,
+            },
+        })
+    })
+}
+
+/// Reads the numbers that another reader published for the reports of a company, as Scriptorium writes them.
+///
+/// Each number becomes a fact of the whole company. Such a reader gives no place in a document and no precision,
+/// and it names a taxonomy without its version.
+///
+/// # Errors
+///
+/// Fails if the file is not a complete file of such numbers. It never skips a row.
+pub fn read_second_reading(path: &Path) -> Result<Vec<Fact>, RowError> {
+    read(path, &SECOND_READING, &[], |row| {
+        let accession = row.text("accession")?;
+        Ok(Fact {
+            filing: FilingKey {
+                source: row.named("source", Source::from_name)?,
+                cik: None,
+                accession: accession.clone(),
+                form: row.text("form")?,
+                filed: row.date("filed")?,
+            },
+            standard: SECOND_READING_STANDARD.to_owned(),
+            namespace: row.text("taxonomy")?,
+            tag: row.text("tag")?,
+            dimensions: String::new(),
+            unit: Some(row.text("unit")?),
+            period_start: row.optional_date("period_start")?,
+            period_end: row.date("period_end")?,
+            value: Some(row.required("value", as_decimal)?),
+            text: None,
+            decimals: None,
+            scale: 0,
+            statement: None,
+            place: Place {
+                kind: PlaceKind::Statement,
+                accession,
+                document: String::new(),
+                anchor: None,
             },
         })
     })

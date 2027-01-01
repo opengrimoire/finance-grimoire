@@ -3,12 +3,13 @@
 # country: the country of the stock exchange, with the two letters of ISO 3166.
 # ciks: identifiers at the SEC. `from` and `until` are filing dates. A company that does not file there has none.
 # cnbv: the key of the company at the CNBV of Mexico. Scriptorium names the folder of its reports with it.
+# annual_reading: the source that also publishes what it read from the annual reports of the company. Only `sec` exists: a Mexican company with shares in the United States sends its annual report there (form 20-F).
 # fiscal_year_end_month: month near which the fiscal year ends. A 52 or 53 week year can end some days before or after it.
 # industry: the name comes from the code of the SEC (SIC). Only the Spanish name is a translation of ours. A company without a code has a name of ours in both languages.
 # shares: classes of common stock. A class without a ticker is not listed, and `price_of` names the class whose price it uses. `member` names the class on the first page of filings, when there are several. `prices = false` marks a listed class without prices in the app: a price is in US dollars for one share, and the shares of Mexico trade in pesos and often in units of several shares.
 
 # version: the form of this file. An app refuses a higher number.
-version = 2
+version = 3
 
 # The first fiscal year with all reports. The annual report before it gives the opening balances.
 first_fiscal_year = 2016
@@ -240,6 +241,7 @@ id = "amx"
 name = "América Móvil"
 country = "MX"
 cnbv = "AMX"
+annual_reading = "sec"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Telecommunications", es = "Telecomunicaciones" }
@@ -250,6 +252,7 @@ id = "femsa"
 name = "FEMSA"
 country = "MX"
 cnbv = "FEMSA"
+annual_reading = "sec"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Beverages and convenience stores", es = "Bebidas y tiendas de conveniencia" }
@@ -260,6 +263,7 @@ id = "kof"
 name = "Coca-Cola FEMSA"
 country = "MX"
 cnbv = "KOF"
+annual_reading = "sec"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Soft drinks", es = "Refrescos" }
@@ -290,6 +294,7 @@ id = "asur"
 name = "Grupo Aeroportuario del Sureste"
 country = "MX"
 cnbv = "ASUR"
+annual_reading = "sec"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Airports", es = "Aeropuertos" }
@@ -310,6 +315,7 @@ id = "cemex"
 name = "Cemex"
 country = "MX"
 cnbv = "CEMEX"
+annual_reading = "sec"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Cement", es = "Cemento" }

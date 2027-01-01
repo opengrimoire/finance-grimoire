@@ -299,6 +299,36 @@ fn the_fourth_quarter_is_the_year_without_nine_months() {
     assert_eq!(sources, ["year", "q3"]);
 }
 
+/// Files a plain year whose annual report also gives these numbers for the fourth quarter.
+fn year_with_fourth_quarter(fourth: &[(&str, i64)]) -> Company {
+    let mut company = plain_year(2020);
+    let annual =
+        Company::default().file("year", date(2021, 2, 1), &[(months(2020, 10, 12), fourth)]);
+    company.facts.extend(annual.facts);
+    company
+}
+
+#[test]
+fn a_report_with_the_whole_fourth_quarter_is_read_like_the_other_quarters() {
+    // The year without nine months is 400, 240 and 120. The company restated the year, so it says more.
+    let company = year_with_fourth_quarter(&numbers(405, 245, 125));
+    let result = company.known_at(&measures(), &[], None);
+    let fourth = Span::Quarter(4);
+    assert_eq!(value(&result, 2020, fourth, "revenue"), Some(405));
+    assert_eq!(value(&result, 2020, fourth, "costs"), Some(245));
+    assert!(matches!(
+        figure(&result, 2020, fourth, "revenue"),
+        Figure::Reported { .. }
+    ));
+}
+
+#[test]
+fn a_fourth_quarter_of_only_some_lines_leaves_the_other_lines_derived() {
+    let company = year_with_fourth_quarter(&[(REVENUE, 405)]);
+    let result = company.known_at(&measures(), &[], None);
+    let fourth = Span::Quarter(4);
+    assert_eq!(value(&result, 2020, fourth, "costs"), Some(240));
+}
 #[test]
 fn twelve_months_are_four_quarters_or_the_year_itself() {
     let mut company = plain_year(2020);

@@ -8,7 +8,7 @@
   import type { Companies } from "$lib/data/companies.svelte";
   import type { SourcePanel } from "$lib/source/panel.svelte";
   import Term from "$lib/explain/Term.svelte";
-  import { standardName, standardTopic } from "$lib/explain/topics";
+  import { comparisonTopic, standardName, standardTopic } from "$lib/explain/topics";
   import { words } from "$lib/texts/index.svelte";
   import { type Choices, TABS } from "./choices.svelte";
   import Filings from "./Filings.svelte";
@@ -114,6 +114,10 @@
               <span>{standardName(standard, words.t)}</span>
             {/if}
           {/if}
+          <Term
+            label={t.comparisons[profile.comparison]}
+            topic={comparisonTopic(profile.comparison, words.t)}
+          />
         </p>
       {/if}
     </PageHeader>

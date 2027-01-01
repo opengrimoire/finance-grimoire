@@ -1,4 +1,4 @@
-import type { MethodName, SourceName } from "$lib/backend";
+import type { Comparison, MethodName, SourceName } from "$lib/backend";
 import type { Form } from "$lib/filing/names";
 import type { Texts } from "$lib/texts/en";
 import type { Topic } from "./explainer.svelte";
@@ -56,6 +56,18 @@ export function standardTopic(standard: string, { explanations }: Texts): Topic 
 /** Names an accounting standard. One that this version of the app does not know keeps the name of the rules. */
 export const standardName = (standard: string, { company }: Texts): string =>
   company.standards[standard] ?? standard;
+
+/** The explanation of each thing that the numbers of a company can be compared with. */
+const COMPARISONS: Readonly<Record<Comparison, keyof Words["words"]>> = {
+  second_reading: "second_reading",
+  annual_reading: "annual_reading",
+  own_numbers: "own_numbers",
+};
+
+/** Explains what the numbers of a company were compared with. */
+export const comparisonTopic = (comparison: Comparison, { explanations }: Texts): Topic => ({
+  text: explanations.words[COMPARISONS[comparison]],
+});
 
 /** Names of the parts in the forms of the regulator. Companies write their contents in English. */
 const SECTIONS: readonly (readonly [RegExp, keyof Words["sections"]])[] = [

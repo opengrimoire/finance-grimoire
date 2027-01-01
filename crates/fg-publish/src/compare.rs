@@ -1,4 +1,5 @@
-//! Compares our numbers with the ones that the SEC read from the same filings, and with each other.
+//! Compares our numbers with the ones that the SEC read from the same filings or from other reports of the company,
+//! and with each other.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -6,7 +7,7 @@ use fg_core::fact::{Fact, Statement};
 use fg_core::figure::{Figure, Given, Missing};
 use fg_core::measures::{Kind, Quantity};
 use fg_core::period::Period;
-use fg_core::standard::{Span, Standardized};
+use fg_core::standard::{Column, Span, Standardized};
 use jiff::civil::Date;
 use rust_decimal::Decimal;
 use serde::Deserialize;
@@ -24,10 +25,23 @@ const CENT: Decimal = Decimal::from_parts(1, 0, 0, false, 2);
 const SPLIT_ROUNDING: Decimal = Decimal::from_parts(1, 0, 0, false, 6);
 /// A statement in millions is rounded to this many zeros at most.
 const MOST_ZEROS: i32 = 6;
+/// A report in millions adds numbers that it rounded, so a total can differ by one of its last digit.
+const ROUNDED_SUM: Decimal = Decimal::TWO;
+/// Two numbers of opposite signs are the same number with a wrong sign if their sizes differ by less than this part.
+const SAME_SIZE: Decimal = Decimal::from_parts(1, 0, 0, false, 2);
 /// Part of the earnings per share that rounded shares can change.
 const SHARE_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 2);
 /// The quarters of an amount for each share may differ from the year by this part of all numbers together.
 const PER_SHARE_SLACK: Decimal = Decimal::from_parts(5, 0, 0, false, 2);
+/// The filings of a fiscal year added up before a later filing changed a part of them.
+const RESTATED_IN_PART: &str = "a later filing restates only some of the periods";
+/// The first filings of a fiscal year already disagree with each other.
+const NOT_ADDITIVE: &str =
+    "the quarters of the company do not add up to its own amount since the start of the year";
+/// The lines of a derived quarter come from more filings than its total, or from other ones.
+const OTHER_FILINGS: &str = "the lines of this quarter come from other filings than their total";
+/// Two filings disagree about a part of a fiscal year.
+const TWO_VALUES: &str = "the filings give two values for a part of the year";
 
 /// What a comparison looks at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -77,6 +91,8 @@ pub struct Comparison {
     pub counts: BTreeMap<&'static str, usize>,
     /// Everything that is not equal.
     pub differences: Vec<Difference>,
+    /// Numbers that another report of the company gives differently. Both are as their reports say.
+    pub apart: Vec<Difference>,
 }
 
 impl Comparison {
@@ -103,8 +119,15 @@ struct Concept {
 
 impl Concept {
     fn new(namespace: &str, tag: &str, unit: &str) -> Self {
-        // For example `http://fasb.org/us-gaap/2025`. The service has only the name in the middle.
-        let taxonomy = namespace.rsplit('/').nth(1).unwrap_or(namespace);
+        // For example `http://fasb.org/us-gaap/2025` or `http://xbrl.ifrs.org/taxonomy/2017-03-09/ifrs-full`.
+        // The service has only the name, which is before or after the version.
+        let is_version = |part: &&str| part.starts_with(|first: char| first.is_ascii_digit());
+        let mut parts = namespace.rsplit('/');
+        let taxonomy = match (parts.next(), parts.next()) {
+            (Some(name), Some(version)) if is_version(&version) && !is_version(&name) => name,
+            (_, Some(name)) => name,
+            _ => namespace,
+        };
         Self {
             taxonomy: taxonomy.to_owned(),
             tag: tag.to_owned(),
@@ -133,23 +156,45 @@ fn service_period(period: Period) -> Period {
     }
 }
 
-/// Compares everything of one company. `reference` has the numbers that the SEC read.
+/// The numbers that another reader published for the reports of a company.
+#[derive(Clone, Copy, Debug)]
+pub enum Reference<'a> {
+    /// No other reader publishes its numbers.
+    None,
+    /// The other reader read the same filings as we did.
+    SameFilings(&'a [Fact]),
+    /// The other reader read other reports of the company, which cover some of the same periods.
+    OtherFilings(&'a [Fact]),
+}
+
+/// Compares everything of one company. Without the numbers of another reader, the numbers are only compared with
+/// each other.
 #[must_use]
-pub fn compare(source: &Source, reference: &[Fact]) -> Comparison {
+pub fn compare(source: &Source, reference: Reference<'_>) -> Comparison {
     let mut result = Comparison::default();
-    raw(source, reference, &mut result);
+    if let Reference::SameFilings(reference) = reference {
+        raw(source, reference, &mut result);
+    }
     let standardizer = source.standardizer();
     let mut standardized = standardizer.known_at(None);
     standardized
         .columns
         .retain(|column| column.year >= source.first_fiscal_year);
-    newest(source, reference, &standardized, &mut result);
-    identities(source, &standardized, &mut result);
     let history: Vec<Standardized> = standardizer
         .dates()
         .into_iter()
         .map(|day| standardizer.known_at(Some(day)))
         .collect();
+    match reference {
+        Reference::None => {}
+        Reference::SameFilings(numbers) => {
+            newest(source, numbers, None, &standardized, &mut result)
+        }
+        Reference::OtherFilings(numbers) => {
+            newest(source, numbers, Some(&history), &standardized, &mut result);
+        }
+    }
+    identities(source, &standardized, &mut result);
     quarters(source, &standardized, &history, &mut result);
     result
 }
@@ -311,6 +356,17 @@ fn concepts(figure: &Figure) -> BTreeSet<Concept> {
         .collect()
 }
 
+/// Lists the filings that a figure comes from.
+fn filings(figure: &Figure) -> BTreeSet<&str> {
+    leaves(figure)
+        .into_iter()
+        .filter_map(|leaf| match leaf {
+            Figure::Reported { source, .. } => Some(source.filing.accession.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Returns the day of the newest filing that a figure comes from.
 fn newest_filing(figure: &Figure) -> Option<Date> {
     leaves(figure)
@@ -405,16 +461,135 @@ fn mistaken_factor(figure: &Figure) -> Decimal {
     }
 }
 
+/// What the comparison says when another report of the company gives another number for the same tag and period.
+pub const ANOTHER_NUMBER: &str = "the other report gives another number";
+
+/// A number of ours, with what our filings also say about its tag and period.
+struct Ours<'a> {
+    value: Decimal,
+    /// How much rounding can change the number.
+    slack: Decimal,
+    /// The numbers that our filings gave before.
+    earlier: Vec<Decimal>,
+    /// The numbers of parts of the company.
+    parts: &'a [Decimal],
+}
+
+/// What a number of ours is beside the numbers that other reports of the company give for the same tag and period.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Beside {
+    /// Equal, because the other report rounds more than ours, or adds rounded numbers.
+    Rounded,
+    /// The other report has a number that our filings gave before.
+    Earlier,
+    /// The difference looks like a mistake of a reading.
+    Suspect(&'static str),
+    /// The other report gives another number.
+    Apart,
+}
+
+impl Ours<'_> {
+    /// Sorts the number by the numbers of the other reports, which have our sign.
+    fn beside(&self, others: &[Decimal]) -> Beside {
+        let within = |ours: Decimal, other: Decimal| {
+            (ours - other).abs() <= self.slack + ROUNDED_SUM * last_digit(other) + SPLIT_ROUNDING
+        };
+        let any = |is: &dyn Fn(Decimal) -> bool| others.iter().any(|other| is(*other));
+        if any(&|other| within(self.value, other)) {
+            Beside::Rounded
+        } else if any(&|other| self.earlier.iter().any(|ours| within(*ours, other))) {
+            Beside::Earlier
+        } else if any(&|other| opposite(self.value, other, within(self.value, -other)))
+            && !any(&|other| same_size(self.value, other))
+        {
+            Beside::Suspect("the other report has the opposite sign")
+        } else if any(&|other| by_power_of_ten(self.value, other)) {
+            Beside::Suspect("the other report differs by a power of ten")
+        } else if any(&|other| !other.is_zero() && self.parts.contains(&other)) {
+            Beside::Suspect("the other report has the number of a part of the company")
+        } else {
+            Beside::Apart
+        }
+    }
+}
+
+/// Tells whether two numbers have the same sign and nearly the same size. A report that gives our number this way
+/// shows that a wrong sign in another report was corrected.
+fn same_size(ours: Decimal, other: Decimal) -> bool {
+    ours.is_sign_negative() == other.is_sign_negative()
+        && !other.is_zero()
+        && (ours - other).abs() <= ours.abs() * SAME_SIZE
+}
+
+/// Tells whether two numbers have opposite signs and nearly the same size, as a wrong sign gives them. `is_rounded`
+/// says that the sizes are equal within the rounding of the other report.
+fn opposite(ours: Decimal, other: Decimal, is_rounded: bool) -> bool {
+    ours.is_sign_negative() != other.is_sign_negative()
+        && !ours.is_zero()
+        && !other.is_zero()
+        && (is_rounded || same_size(ours, -other))
+}
+
+/// Returns half of the last digit that a number of another report gives.
+fn last_digit(other: Decimal) -> Decimal {
+    let places = other.normalize().scale();
+    let places = i32::try_from(places).ok().filter(|places| *places > 0);
+    rounding(other, places)
+}
+
+/// Tells whether two numbers have the same digits at another place, as a wrong unit of thousands gives them.
+fn by_power_of_ten(ours: Decimal, other: Decimal) -> bool {
+    !ours.is_zero()
+        && !other.is_zero()
+        && (1..=MOST_ZEROS).map(power_of_ten).any(|factor| {
+            ours.checked_mul(factor) == Some(other) || other.checked_mul(factor) == Some(ours)
+        })
+}
+
+/// Returns the numbers that our filings gave before for a measure of a column.
+fn earlier(history: &[Standardized], column: &Column, position: usize) -> Vec<Decimal> {
+    history
+        .iter()
+        .filter_map(|known| {
+            let then = known
+                .columns
+                .iter()
+                .find(|then| then.year == column.year && then.span == column.span)?;
+            Some(then.figures.get(position)?.number()?.0)
+        })
+        .collect()
+}
+
+/// Lists the numbers of parts of the company by their concept and period, with the sign of the filing.
+fn parts(facts: &[Fact]) -> BTreeMap<(Concept, Period), Vec<Decimal>> {
+    let mut parts: BTreeMap<(Concept, Period), Vec<Decimal>> = BTreeMap::new();
+    for fact in facts.iter().filter(|fact| !fact.dimensions.is_empty()) {
+        if let (Some(key), Some(value)) = (Key::of(fact), fact.value) {
+            parts
+                .entry((key.concept, key.period))
+                .or_default()
+                .push(value);
+        }
+    }
+    parts
+}
+
 /// A number of the SEC, with the day and the name of its filing.
 type Entry<'a> = (Date, &'a str, Decimal);
 
 fn newest(
     source: &Source,
     reference: &[Fact],
+    history: Option<&[Standardized]>,
     standardized: &Standardized,
     result: &mut Comparison,
 ) {
     let whole = Whole::new(&source.facts);
+    let parts = if history.is_some() {
+        parts(&source.facts)
+    } else {
+        BTreeMap::new()
+    };
     let mut known: BTreeMap<(Concept, Period), Vec<Entry>> = BTreeMap::new();
     for fact in reference {
         if let (Some(key), Some(value)) = (Key::of(fact), fact.value) {
@@ -429,7 +604,8 @@ fn newest(
         if matches!(column.span, Span::LastTwelveMonths(_)) {
             continue;
         }
-        for (measure, figure) in source.measures.measures.iter().zip(&column.figures) {
+        let measures = source.measures.measures.iter().zip(&column.figures);
+        for (position, (measure, figure)) in measures.enumerate() {
             let Some((value, _)) = figure.number() else {
                 continue;
             };
@@ -447,13 +623,16 @@ fn newest(
                 result.count("newest: skipped, the SEC has no number for the same tag and period");
                 continue;
             };
-            let near = |filed: Date, other: Decimal| {
+            let in_our_shares = |filed: Date, other: Decimal| {
                 let shares = split_factor(source, filed);
-                let other = match measure.quantity {
+                match measure.quantity {
                     Quantity::Money => other,
                     Quantity::Shares => other * shares,
                     Quantity::PerShare => other / shares,
-                };
+                }
+            };
+            let near = |filed: Date, other: Decimal| {
+                let other = in_our_shares(filed, other);
                 let tolerance = slack(figure) + rounding(other, None) + SPLIT_ROUNDING;
                 (value - sign * other).abs() <= tolerance
                     || (value - sign * other * mistaken_factor(figure)).abs() <= tolerance
@@ -473,6 +652,58 @@ fn newest(
                         period,
                     };
                     let agrees = entries.iter().any(|(filed, _, other)| near(*filed, *other));
+                    if let Some(history) = history {
+                        if agrees {
+                            // Reports of another source restate a period at other moments than ours.
+                            result.count("newest: equal to an earlier number of the other reports");
+                            continue;
+                        }
+                        let others: Vec<Decimal> = entries
+                            .iter()
+                            .map(|(filed, _, other)| sign * in_our_shares(*filed, *other))
+                            .collect();
+                        let ours = Ours {
+                            value,
+                            slack: slack(figure),
+                            earlier: earlier(history, column, position),
+                            parts: parts
+                                .get(&(key.concept.clone(), period))
+                                .map_or(&[], Vec::as_slice),
+                        };
+                        let suspect = match ours.beside(&others) {
+                            Beside::Rounded => {
+                                result.count(
+                                    "newest: equal within the rounding of the other reports",
+                                );
+                                continue;
+                            }
+                            Beside::Earlier => {
+                                result.count(
+                                    "newest: the other reports have an earlier number of ours",
+                                );
+                                continue;
+                            }
+                            Beside::Suspect(what) => Some(what),
+                            Beside::Apart => None,
+                        };
+                        let difference = Difference {
+                            check: Check::Newest,
+                            item: measure.id.clone(),
+                            period: name(column),
+                            ours: value,
+                            other: sign * in_our_shares(*filed, *other),
+                            note: format!(
+                                "{accession} of {filed}, {}",
+                                suspect.unwrap_or(ANOTHER_NUMBER)
+                            ),
+                            settled: false,
+                        };
+                        match suspect {
+                            Some(_) => result.differences.push(difference),
+                            None => result.apart.push(difference),
+                        }
+                        continue;
+                    }
                     let reason = if newest_filing(figure).is_some_and(|ours| ours > *filed) {
                         Some("our number comes from a newer filing")
                     } else if agrees && !whole.is_on(&key, measure.statement) {
@@ -629,14 +860,20 @@ fn identities(source: &Source, standardized: &Standardized, result: &mut Compari
             };
             let mut sum = Decimal::ZERO;
             let mut tolerance = slack(total);
+            let mut sources = vec![filings(total)];
             for (id, minus) in parts {
                 if let Some((figure, (part, _))) =
                     find(id).and_then(|figure| Some((figure, figure.number()?)))
                 {
                     sum += if minus { -part } else { part };
                     tolerance += slack(figure);
+                    sources.push(filings(figure));
                 }
             }
+            // A quarter that is the difference of two filings can have lines from other filings. Then a
+            // later filing restated some of the lines, and they do not add up.
+            let apart = sources.iter().any(|filings| filings.len() > 1)
+                && sources.iter().any(|filings| *filings != sources[0]);
             if (sum - value).abs() <= tolerance {
                 result.count("identity: equal");
             } else {
@@ -646,8 +883,13 @@ fn identities(source: &Source, standardized: &Standardized, result: &mut Compari
                     period: name(column),
                     ours: value,
                     other: sum,
-                    note: "sum of its lines".to_owned(),
-                    settled: false,
+                    note: if apart {
+                        OTHER_FILINGS
+                    } else {
+                        "sum of its lines"
+                    }
+                    .to_owned(),
+                    settled: apart,
                 });
             }
         }
@@ -687,6 +929,8 @@ struct FiscalYear<'a> {
     value: Decimal,
     sum: Decimal,
     figures: Vec<&'a Figure>,
+    /// A company that changes its currency has years with quarters in two currencies. They have no sum.
+    one_unit: bool,
 }
 
 impl<'a> FiscalYear<'a> {
@@ -701,9 +945,12 @@ impl<'a> FiscalYear<'a> {
         let whole = find(Span::Year)?;
         let mut figures = Vec::new();
         let mut sum = Decimal::ZERO;
+        let mut units = BTreeSet::from([whole.number()?.1]);
         for quarter in 1..=4 {
             let figure = find(Span::Quarter(quarter))?;
-            sum += figure.number()?.0;
+            let (value, unit) = figure.number()?;
+            sum += value;
+            units.insert(unit);
             figures.push(figure);
         }
         figures.push(whole);
@@ -711,6 +958,7 @@ impl<'a> FiscalYear<'a> {
             value: whole.number()?.0,
             sum,
             figures,
+            one_unit: units.len() == 1,
         })
     }
 
@@ -731,12 +979,132 @@ impl<'a> FiscalYear<'a> {
     }
 }
 
+/// Looks in the filings for a reason why the quarters of a fiscal year cannot add up to the year.
+///
+/// Every number of the year must come from the same lines, apart from lines that are zero in the whole year.
+/// Then the filings contradict each other in one of
+/// two ways. The quarters of the company do not add up to its own amount since the start of the year: a
+/// company does this when it restates the earlier quarters for inflation. Or two filings give different
+/// values for the same part of the year.
+fn contradiction(numbers: &Numbers<'_>, year: &FiscalYear<'_>) -> Option<&'static str> {
+    let (quarters, whole) = year.figures.split_at(year.figures.len().checked_sub(1)?);
+    let whole = whole.first()?.period();
+    let start = whole.start?;
+    let lines = year.concepts();
+    let mut used: BTreeMap<&Concept, BTreeMap<Period, Vec<&Fact>>> = BTreeMap::new();
+    for concept in lines.iter().flatten() {
+        used.entry(concept)
+            .or_insert_with(|| parts_of_year(numbers, concept, start, whole.end));
+    }
+    // A line that is zero in the whole year is in some filings and not in others. It changes no number.
+    used.retain(|_, parts| {
+        (parts.values().flatten()).any(|fact| fact.value.is_some_and(|value| !value.is_zero()))
+    });
+    if (lines.iter()).any(|line| used.keys().any(|concept| !line.contains(*concept))) {
+        return None;
+    }
+    let mut restated = false;
+    for parts in used.values() {
+        if !adds_up_at_first(parts, quarters, start) {
+            return Some(NOT_ADDITIVE);
+        }
+        restated |= parts.values().any(|facts| {
+            facts.windows(2).any(|pair| {
+                let (older, newer) = (amount(pair[0]), amount(pair[1]));
+                (older.0 - newer.0).abs() > older.1.max(newer.1)
+            })
+        });
+    }
+    restated.then_some(TWO_VALUES)
+}
+
+/// Collects the numbers of one line inside a fiscal year, by period, from the oldest filing to the newest.
+fn parts_of_year<'a>(
+    numbers: &Numbers<'a>,
+    concept: &Concept,
+    start: Date,
+    end: Date,
+) -> BTreeMap<Period, Vec<&'a Fact>> {
+    let mut parts: BTreeMap<Period, Vec<&Fact>> = BTreeMap::new();
+    for fact in numbers.get(concept).into_iter().flatten() {
+        if fact.period_start.is_some_and(|first| first >= start) && fact.period_end <= end {
+            let period = Period {
+                end: fact.period_end,
+                start: fact.period_start,
+            };
+            parts.entry(period).or_default().push(fact);
+        }
+    }
+    for facts in parts.values_mut() {
+        facts.sort_by_key(|fact| fact.filing.filed);
+    }
+    parts
+}
+
+/// Returns the value of a fact and how much rounding can change it.
+fn amount(fact: &Fact) -> (Decimal, Decimal) {
+    let value = fact.value.unwrap_or_default();
+    (value, rounding(value, fact.decimals))
+}
+
+/// Tells whether the first values that the filings gave for the quarters add up to the first values for the
+/// time since the start of the year. A part that no filing gives is not compared.
+fn adds_up_at_first(
+    parts: &BTreeMap<Period, Vec<&Fact>>,
+    quarters: &[&Figure],
+    start: Date,
+) -> bool {
+    let first = |period: Period| Some(amount(parts.get(&period)?.first()?));
+    let mut sum = Some((Decimal::ZERO, Decimal::ZERO));
+    let mut before: Option<(Decimal, Decimal)> = None;
+    for (position, quarter) in quarters.iter().enumerate() {
+        let alone = first(quarter.period());
+        let since_start = first(Period {
+            end: quarter.period().end,
+            start: Some(start),
+        });
+        sum = sum
+            .zip(alone)
+            .map(|(sum, alone)| (sum.0 + alone.0, sum.1 + alone.1));
+        let from_before = before
+            .zip(alone)
+            .map(|(before, alone)| (before.0 + alone.0, before.1 + alone.1));
+        if position > 0 {
+            for other in [sum, from_before].into_iter().flatten() {
+                if since_start.is_some_and(|total| (total.0 - other.0).abs() > total.1 + other.1) {
+                    return false;
+                }
+            }
+        }
+        before = since_start;
+    }
+    true
+}
+
+/// The numbers of all filings for each line, without the parts of a line.
+type Numbers<'a> = BTreeMap<Concept, Vec<&'a Fact>>;
+
+/// Sorts the numbers of all filings by their line.
+fn numbers(source: &Source) -> Numbers<'_> {
+    let mut numbers = Numbers::new();
+    for fact in &source.facts {
+        if let (true, Some(_), Some(unit)) =
+            (fact.dimensions.is_empty(), fact.value, fact.unit.as_deref())
+        {
+            let concept = Concept::new(&fact.namespace, &fact.tag, unit);
+            numbers.entry(concept).or_default().push(fact);
+        }
+    }
+    numbers
+}
+
 fn quarters(
     source: &Source,
     standardized: &Standardized,
     history: &[Standardized],
     result: &mut Comparison,
 ) {
+    let numbers = numbers(source);
     for column in &standardized.columns {
         if column.span != Span::Year {
             continue;
@@ -756,28 +1124,33 @@ fn quarters(
                 result.count("quarters: skipped, a period is missing");
                 continue;
             };
+            if !year.one_unit {
+                result.count("quarters: skipped, the periods have different units");
+                continue;
+            }
             if year.adds_up() || (rough && year.nearly_adds_up()) {
                 result.count("quarters: equal");
                 continue;
             }
-            // They added up before a later filing restated only some of them, with the same lines.
+            // They added up before a later filing restated only some of them, with the same lines. Or the
+            // filings themselves contradict each other.
             let restated = history.iter().any(|known| {
                 FiscalYear::of(known, column.year, position)
                     .is_some_and(|older| older.adds_up() && older.concepts() == year.concepts())
             });
+            let settled = if restated {
+                Some(RESTATED_IN_PART)
+            } else {
+                contradiction(&numbers, &year)
+            };
             result.differences.push(Difference {
                 check: Check::Quarters,
                 item: measure.id.clone(),
                 period: name(column),
                 ours: year.value,
                 other: year.sum,
-                note: if restated {
-                    "a later filing restates only some of the periods"
-                } else {
-                    "sum of the quarters"
-                }
-                .to_owned(),
-                settled: restated,
+                note: settled.unwrap_or("sum of the quarters").to_owned(),
+                settled: settled.is_some(),
             });
         }
     }
@@ -839,12 +1212,21 @@ mod tests {
         }
     }
 
-    fn source(facts: Vec<Fact>) -> Source {
-        let measure = |id: &str, tag: &str| Measure {
+    /// A number that the service of the SEC gives for another report of the same period.
+    fn read_elsewhere(tag: &str, value: i64, report: &str, filed: Date) -> Fact {
+        let mut fact = served(tag, value, "USD");
+        fact.filing.accession = report.to_owned();
+        fact.filing.form = "20-F".to_owned();
+        fact.filing.filed = filed;
+        fact
+    }
+
+    fn measure(id: &str, tag: &str, statement: Statement, kind: Kind) -> Measure {
+        Measure {
             id: id.to_owned(),
-            statement: Statement::Balance,
+            statement,
             also_in: None,
-            kind: Kind::Balance,
+            kind,
             quantity: Quantity::Money,
             tags: BTreeMap::from([(
                 STANDARD.to_owned(),
@@ -862,7 +1244,10 @@ mod tests {
             )]),
             none_when_absent: false,
             formula: None,
-        };
+        }
+    }
+
+    fn source(facts: Vec<Fact>) -> Source {
         let lines = (0..)
             .zip(&facts)
             .map(|(position, fact)| Line {
@@ -890,8 +1275,13 @@ mod tests {
                     namespaces: vec!["/us-gaap/".to_owned()],
                 }],
                 measures: vec![
-                    measure("assets", ASSETS),
-                    measure("liabilities_and_equity", TOTAL),
+                    measure("assets", ASSETS, Statement::Balance, Kind::Balance),
+                    measure(
+                        "liabilities_and_equity",
+                        TOTAL,
+                        Statement::Balance,
+                        Kind::Balance,
+                    ),
                 ],
                 exceptions: Vec::new(),
             },
@@ -918,11 +1308,168 @@ mod tests {
             fact(TOTAL, 101, "USD", ""),
         ]);
         let reference = [served(ASSETS, 101, "USD"), served(TOTAL, 101, "USD")];
-        let result = compare(&source, &reference);
+        let result = compare(&source, Reference::SameFilings(&reference));
         assert_eq!(found(&result), []);
         assert_eq!(result.counts.get("raw: equal"), Some(&2));
         assert_eq!(result.counts.get("newest: equal"), Some(&4));
         assert_eq!(result.counts.get("identity: equal"), Some(&3));
+    }
+
+    #[test]
+    fn a_reading_of_other_reports_is_compared_by_period_and_not_by_filing() {
+        let source = source(vec![
+            fact(ASSETS, 101, "USD", ""),
+            fact(TOTAL, 101, "USD", ""),
+        ]);
+        let day = date(2021, 4, 1);
+        let reference = [
+            read_elsewhere(ASSETS, 101, "other", day),
+            read_elsewhere(TOTAL, 101, "other", day),
+        ];
+        let result = compare(&source, Reference::OtherFilings(&reference));
+        assert_eq!(found(&result), []);
+        assert_eq!(result.counts.get("newest: equal"), Some(&4));
+        assert!(result.counts.keys().all(|name| !name.starts_with("raw")));
+    }
+
+    #[test]
+    fn an_earlier_number_of_the_other_reports_is_enough() {
+        let source = source(vec![
+            fact(ASSETS, 101, "USD", ""),
+            fact(TOTAL, 101, "USD", ""),
+        ]);
+        let reference = [
+            read_elsewhere(ASSETS, 101, "other", date(2021, 4, 1)),
+            read_elsewhere(ASSETS, 107, "later", date(2022, 4, 1)),
+            read_elsewhere(TOTAL, 101, "other", date(2021, 4, 1)),
+        ];
+        let result = compare(&source, Reference::OtherFilings(&reference));
+        assert_eq!(found(&result), []);
+        assert_eq!(
+            result
+                .counts
+                .get("newest: equal to an earlier number of the other reports"),
+            Some(&2)
+        );
+    }
+
+    /// Compares our assets with the numbers that other reports give for them. The total agrees in both.
+    fn beside_other_reports(ours: i64, others: &[i64]) -> Comparison {
+        let source = source(vec![
+            fact(ASSETS, ours, "USD", ""),
+            fact(ASSETS, 60, "USD", "Segment=North"),
+            fact(TOTAL, ours, "USD", ""),
+        ]);
+        let mut reference = vec![read_elsewhere(TOTAL, ours, "other", date(2021, 4, 1))];
+        for (year, other) in (2021..).zip(others) {
+            let report = format!("other-{year}");
+            reference.push(read_elsewhere(ASSETS, *other, &report, date(year, 4, 1)));
+        }
+        compare(&source, Reference::OtherFilings(&reference))
+    }
+
+    /// Returns the notes of the differences of the comparison with the other reports, for the assets.
+    fn suspects(result: &Comparison) -> Vec<&str> {
+        result
+            .differences
+            .iter()
+            .filter(|difference| difference.check == Check::Newest && difference.item == "assets")
+            .map(|difference| {
+                assert!(!difference.settled, "{difference:?}");
+                let (_, what) = difference
+                    .note
+                    .split_once(", ")
+                    .expect("a filing and a note");
+                what
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_number_that_another_report_gives_differently_is_no_problem() {
+        let result = beside_other_reports(101, &[107]);
+        assert_eq!(suspects(&result), [""; 0]);
+        let apart: Vec<_> = result
+            .apart
+            .iter()
+            .map(|difference| {
+                (
+                    difference.item.as_str(),
+                    difference.note.ends_with(ANOTHER_NUMBER),
+                )
+            })
+            .collect();
+        assert_eq!(apart, [("assets", true), ("assets", true)]);
+    }
+
+    #[test]
+    fn a_number_that_another_report_rounds_is_equal() {
+        // The other report is in thousands and adds rounded numbers, so its total is one thousand away.
+        let result = beside_other_reports(1_012_800, &[1_012_000]);
+        assert_eq!(suspects(&result), [""; 0]);
+        assert_eq!(result.apart.len(), 0);
+        assert_eq!(
+            result
+                .counts
+                .get("newest: equal within the rounding of the other reports"),
+            Some(&2)
+        );
+    }
+
+    #[test]
+    fn an_earlier_number_of_ours_in_the_other_reports_is_equal() {
+        let restated = |tag: &str| {
+            let mut fact = fact(tag, 101, "USD", "");
+            fact.filing.accession = "two".to_owned();
+            fact.filing.filed = date(2022, 2, 1);
+            fact.place.accession = "two".to_owned();
+            fact
+        };
+        let source = source(vec![
+            fact(ASSETS, 107, "USD", ""),
+            fact(TOTAL, 107, "USD", ""),
+            restated(ASSETS),
+            restated(TOTAL),
+        ]);
+        let day = date(2021, 4, 1);
+        let reference = [
+            read_elsewhere(ASSETS, 107, "other", day),
+            read_elsewhere(TOTAL, 107, "other", day),
+        ];
+        let result = compare(&source, Reference::OtherFilings(&reference));
+        assert_eq!(suspects(&result), [""; 0]);
+        assert_eq!(result.apart.len(), 0);
+        assert_eq!(
+            result
+                .counts
+                .get("newest: the other reports have an earlier number of ours"),
+            Some(&4)
+        );
+    }
+
+    #[test]
+    fn the_mark_of_a_reading_mistake_stays_open() {
+        let sign = "the other report has the opposite sign";
+        assert_eq!(suspects(&beside_other_reports(101, &[-101])), [sign; 2]);
+        assert_eq!(
+            suspects(&beside_other_reports(1_012_345, &[-1_012_000])),
+            [sign; 2]
+        );
+        assert_eq!(
+            suspects(&beside_other_reports(1_012_345, &[-1_011_000])),
+            [sign; 2]
+        );
+        let unit = "the other report differs by a power of ten";
+        assert_eq!(suspects(&beside_other_reports(101_000, &[101])), [unit; 2]);
+        let part = "the other report has the number of a part of the company";
+        assert_eq!(suspects(&beside_other_reports(101, &[60])), [part; 2]);
+    }
+
+    #[test]
+    fn a_sign_that_a_later_report_corrects_is_no_mistake() {
+        let result = beside_other_reports(1_402_116, &[-1_401_184, 1_401_184]);
+        assert_eq!(suspects(&result), [""; 0]);
+        assert_eq!(result.apart.len(), 2);
     }
 
     #[test]
@@ -935,7 +1482,7 @@ mod tests {
         let ten = Decimal::TEN;
         // The balance of a year is also the one of its last quarter and of the last 12 months.
         assert_eq!(
-            found(&compare(&source, &reference)),
+            found(&compare(&source, Reference::SameFilings(&reference))),
             [
                 (Check::Raw, ASSETS, ten),
                 (Check::Newest, "assets", ten),
@@ -959,7 +1506,7 @@ mod tests {
             served("Price", 3, "USD"),
             served("Goodwill", 7, "USD"),
         ];
-        let result = compare(&source(facts), &reference);
+        let result = compare(&source(facts), Reference::SameFilings(&reference));
         // The service repeats a price without its shares, which is not a missing number.
         assert_eq!(found(&result), [(Check::Raw, "Goodwill", Decimal::from(7))]);
     }
@@ -971,6 +1518,154 @@ mod tests {
             fact("Backlog", 60, "USD", "Axis=Member"),
         ];
         let reference = [served(ASSETS, 101, "USD"), served("Backlog", 60, "USD")];
-        assert_eq!(found(&compare(&source(facts), &reference)), []);
+        assert_eq!(
+            found(&compare(&source(facts), Reference::SameFilings(&reference))),
+            []
+        );
+    }
+
+    #[test]
+    fn without_a_second_reading_the_numbers_are_compared_with_each_other() {
+        let source = source(vec![
+            fact(ASSETS, 111, "USD", ""),
+            fact(TOTAL, 101, "USD", ""),
+        ]);
+        let result = compare(&source, Reference::None);
+        assert!(
+            found(&result)
+                .iter()
+                .all(|(check, ..)| *check == Check::Identity)
+        );
+        assert_eq!(found(&result).len(), 3);
+        assert_eq!(result.counts.get("raw: equal"), None);
+        assert_eq!(result.counts.get("newest: equal"), None);
+    }
+
+    #[test]
+    fn a_concept_has_the_name_of_its_taxonomy_in_every_version() {
+        let named = |namespace: &str| Concept::new(namespace, REVENUE, "USD").taxonomy;
+        assert_eq!(named("http://fasb.org/us-gaap/2025"), "us-gaap");
+        assert_eq!(named("us-gaap"), "us-gaap");
+        assert_eq!(
+            named("http://xbrl.ifrs.org/taxonomy/2014-03-05/ifrs-full"),
+            named("http://xbrl.ifrs.org/taxonomy/2017-03-09/ifrs-full"),
+        );
+        assert_eq!(
+            named("http://xbrl.ifrs.org/taxonomy/2017-03-09/ifrs-full"),
+            "ifrs-full"
+        );
+    }
+
+    const REVENUE: &str = "Revenues";
+    const SALES: &str = "SalesRevenueNet";
+
+    /// One amount of revenue of 2020, from the first month to the last one, in a report of its own.
+    fn revenue(months: (i8, i8), value: i64, unit: &str, report: &str, filed: Date) -> Fact {
+        let last = date(2020, months.1, 1).last_of_month();
+        let form = if months == (1, 12) { "10-K" } else { "10-Q" };
+        let mut fact = fact(REVENUE, value, unit, "");
+        fact.filing.accession = report.to_owned();
+        fact.filing.form = form.to_owned();
+        fact.filing.filed = filed;
+        fact.place.accession = report.to_owned();
+        fact.statement = Some(Statement::Income);
+        fact.period_start = Some(date(2020, months.0, 1));
+        fact.period_end = last;
+        fact
+    }
+
+    /// The reports of a year of revenue. Each report of a quarter gives the quarter and the amount since the
+    /// start of the year.
+    fn reports_of_a_year(nine_months: i64, first_unit: &str) -> Vec<Fact> {
+        vec![
+            revenue((1, 3), 101, first_unit, "first", date(2020, 5, 1)),
+            revenue((4, 6), 102, "USD", "second", date(2020, 8, 1)),
+            revenue((1, 6), 203, "USD", "second", date(2020, 8, 1)),
+            revenue((7, 9), 103, "USD", "third", date(2020, 11, 1)),
+            revenue((1, 9), nine_months, "USD", "third", date(2020, 11, 1)),
+            revenue((1, 12), 451, "USD", "year", date(2021, 2, 1)),
+        ]
+    }
+
+    /// A company with revenue, which has two possible lines.
+    fn with_revenue(facts: Vec<Fact>) -> Source {
+        let mut source = source(facts);
+        let mut revenue = measure("revenue", REVENUE, Statement::Income, Kind::Flow);
+        let other = measure("revenue", SALES, Statement::Income, Kind::Flow);
+        for (standard, alternatives) in other.tags {
+            revenue
+                .tags
+                .entry(standard)
+                .or_default()
+                .extend(alternatives);
+        }
+        source.measures.measures.push(revenue);
+        source
+    }
+
+    fn year_of_revenue(nine_months: i64, first_unit: &str) -> Source {
+        with_revenue(reports_of_a_year(nine_months, first_unit))
+    }
+
+    fn notes(result: &Comparison) -> Vec<(&str, bool)> {
+        result
+            .differences
+            .iter()
+            .filter(|difference| difference.check == Check::Quarters)
+            .map(|difference| (&*difference.note, difference.settled))
+            .collect()
+    }
+
+    #[test]
+    fn quarters_that_add_up_leave_nothing_to_explain() {
+        let result = compare(&year_of_revenue(306, "USD"), Reference::None);
+        assert_eq!(notes(&result), []);
+        assert_eq!(result.counts.get("quarters: equal"), Some(&1));
+    }
+
+    #[test]
+    fn quarters_that_the_company_does_not_add_up_are_settled_by_its_filings() {
+        // The third report says 339 since the start of the year, and its own quarters give 306.
+        let result = compare(&year_of_revenue(339, "USD"), Reference::None);
+        assert_eq!(notes(&result), [(NOT_ADDITIVE, true)]);
+    }
+
+    #[test]
+    fn quarters_in_two_currencies_have_no_sum() {
+        let result = compare(&year_of_revenue(306, "MXN"), Reference::None);
+        assert_eq!(notes(&result), []);
+        assert_eq!(
+            result
+                .counts
+                .get("quarters: skipped, the periods have different units"),
+            Some(&1)
+        );
+    }
+
+    #[test]
+    fn two_values_for_a_part_of_the_year_are_settled_by_the_filings() {
+        // The quarters add up in the first reports. Then a corrected report changes the nine months.
+        let mut facts = reports_of_a_year(306, "USD");
+        facts.push(revenue(
+            (1, 9),
+            339,
+            "USD",
+            "third again",
+            date(2020, 12, 1),
+        ));
+        let result = compare(&with_revenue(facts), Reference::None);
+        assert_eq!(notes(&result), [(TWO_VALUES, true)]);
+    }
+
+    #[test]
+    fn a_quarter_from_another_line_stays_open() {
+        let mut facts = reports_of_a_year(339, "USD");
+        for fact in &mut facts {
+            if fact.filing.accession == "first" {
+                fact.tag = SALES.to_owned();
+            }
+        }
+        let result = compare(&with_revenue(facts), Reference::None);
+        assert_eq!(notes(&result), [("sum of the quarters", false)]);
     }
 }

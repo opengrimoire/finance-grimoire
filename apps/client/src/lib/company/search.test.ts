@@ -14,6 +14,7 @@ const company = (id: string, name?: string, ...tickers: readonly string[]): Comp
           exchange: "NYSE",
           fiscal_year_end_month: 12,
           industry: { en: "", es: "" },
+          comparison: "second_reading",
         },
   ready: false,
   size: 0,

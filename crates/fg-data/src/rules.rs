@@ -8,14 +8,14 @@ use fg_core::market::ShareClass;
 use fg_core::measures::Measures;
 use fg_core::split::Split;
 use jiff::civil::Date;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::hash::sha256;
 
 /// Form of the files that the app reads. An app refuses a file with a higher number.
-pub const RULES_VERSION: u32 = 2;
+pub const RULES_VERSION: u32 = 3;
 /// Names of the files that the app needs beside the numbers.
 pub const RULES: [&str; 3] = ["companies.toml", "measures.toml", "splits.toml"];
 /// The same files as they were when this app was built.
@@ -75,6 +75,19 @@ pub struct Companies {
     pub companies: Vec<Company>,
 }
 
+/// What the numbers of a company are compared with before the maintainer signs them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Comparison {
+    /// With the numbers that the SEC read from each filing, and with each other.
+    SecondReading,
+    /// With each other, and each year also with the numbers that the SEC read from the annual report that the
+    /// company sends there.
+    AnnualReading,
+    /// Only with each other: each total with its lines, and each year with its quarters.
+    OwnNumbers,
+}
+
 /// A company, with what no filing states in one place.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -91,6 +104,10 @@ pub struct Company {
     /// Key of the company at the CNBV of Mexico, if it files there.
     #[serde(default)]
     pub cnbv: Option<String>,
+    /// The source that also publishes what it read from the annual reports of the company. A company of another
+    /// country with shares in the United States sends its annual report to the SEC.
+    #[serde(default)]
+    pub annual_reading: Option<Source>,
     /// Stock exchange.
     pub exchange: String,
     /// Month near whose end the fiscal year ends, from 1 to 12.
@@ -129,6 +146,18 @@ impl Company {
     #[must_use]
     pub fn has_second_reading(&self) -> bool {
         !self.ciks.is_empty()
+    }
+
+    /// Returns what the numbers of the company are compared with.
+    #[must_use]
+    pub fn comparison(&self) -> Comparison {
+        if self.has_second_reading() {
+            Comparison::SecondReading
+        } else if self.annual_reading.is_some() {
+            Comparison::AnnualReading
+        } else {
+            Comparison::OwnNumbers
+        }
     }
 }
 
@@ -294,8 +323,11 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
+    use fg_core::fact::Source;
+
     use super::{
-        BUILT_IN, RULES_VERSION, Rules, RulesError, read_companies, read_measures, read_splits,
+        BUILT_IN, Comparison, RULES_VERSION, Rules, RulesError, read_companies, read_measures,
+        read_splits,
     };
 
     fn rules(name: &str) -> std::path::PathBuf {
@@ -367,16 +399,29 @@ mod tests {
     #[test]
     fn only_a_company_of_the_sec_has_a_second_reading() {
         let companies = read_companies(&rules("companies.toml")).expect("valid companies");
-        let has = |id: &str| {
+        let comparison = |id: &str| {
             companies
                 .companies
                 .iter()
                 .find(|company| company.id == id)
                 .expect("a company")
-                .has_second_reading()
+                .comparison()
         };
-        assert!(has("aapl"));
-        assert!(!has("walmex"));
+        assert_eq!(comparison("aapl"), Comparison::SecondReading);
+        assert_eq!(comparison("amx"), Comparison::AnnualReading);
+        assert_eq!(comparison("walmex"), Comparison::OwnNumbers);
+    }
+
+    #[test]
+    fn a_reading_of_the_annual_reports_is_only_for_a_company_of_another_source() {
+        let companies = read_companies(&rules("companies.toml")).expect("valid companies");
+        for company in &companies.companies {
+            if let Some(reading) = company.annual_reading {
+                assert_eq!(reading, Source::Sec, "{}", company.id);
+                assert!(company.ciks.is_empty(), "{}", company.id);
+                assert!(company.cnbv.is_some(), "{}", company.id);
+            }
+        }
     }
 
     #[test]

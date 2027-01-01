@@ -2,7 +2,7 @@
 #
 # `check` is the comparison: `raw` (each number with the service of the SEC), `newest` (each value with the newest filing), `identity` (each total with its lines) or `quarters` (each year with its quarters).
 # `largest` is the largest difference that the reason covers, in the unit of the measure. A larger one, a new one and a reason that nothing needs stop the build.
-# Correct the rules first. Write a reason only after you read the filing.
+# Correct the rules first. Write a reason only after you read the filing. For a number of the annual report that a Mexican company sends to the SEC, the other numbers that the SEC read from that report can show the mistake.
 
 [[explanation]]
 company = "aapl"
@@ -291,3 +291,21 @@ periods = ["2024Q2", "2024Q3"]
 largest = 10000000
 reason = "The change in cash leaves out the cash of a business that was held for sale. The statement shows it in a separate line."
 filing = "https://www.sec.gov/Archives/edgar/data/1090727/000109072724000045/ups-20240630.htm"
+
+[[explanation]]
+company = "kof"
+check = "newest"
+items = ["income_before_tax"]
+periods = ["2016", "2017", "2018", "2019"]
+largest = 36556213000
+reason = "The annual report at the SEC gives the profit before tax with the wrong sign. In the same report, the profit from continuing operations is this number less the tax only with our sign. A later annual report corrects the sign for 2020."
+filing = "https://www.sec.gov/Archives/edgar/data/910631/000162828022008868/"
+
+[[explanation]]
+company = "cemex"
+check = "newest"
+items = ["income_of_minority_owners"]
+periods = ["2020", "2021", "2022", "2024"]
+largest = 53173000
+reason = "The annual report at the SEC gives the profit of the minority owners with the wrong sign. In the same report, the profit of the year is the profit of the owners of the parent plus this number only with our sign."
+filing = "https://www.sec.gov/Archives/edgar/data/1076378/000119312525097693/"
