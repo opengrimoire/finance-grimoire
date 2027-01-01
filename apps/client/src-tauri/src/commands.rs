@@ -774,7 +774,8 @@ mod tests {
         let summary = index.summary(rules, company).await.expect("a summary");
         let market = index.market(rules, company).await.expect("a market");
         let (day, values) = typed_values(&market);
-        let quote = market.typed(day, &values, day).expect("prices");
+        // A company whose classes have no prices takes no typed price, so its typed answers are the plain ones.
+        let quote = (!values.is_empty()).then(|| market.typed(day, &values, day).expect("prices"));
         let columns = columns(library, rules, company);
         let valuations = async |typed: Option<&Quote>| {
             let mut tables = BTreeMap::new();
@@ -794,7 +795,7 @@ mod tests {
             }
         };
         let valuation = valuations(None).await;
-        let typed_valuation = valuations(Some(&quote)).await;
+        let typed_valuation = valuations(quote.as_ref()).await;
         index.close().await;
         fs::remove_dir_all(&folder).expect("the folder is removed");
         let mut by_filing: BTreeMap<String, BTreeMap<_, _>> = BTreeMap::new();
@@ -809,7 +810,7 @@ mod tests {
             typed: Typed {
                 day,
                 values,
-                worth: market.worth(Some(quote)),
+                worth: market.worth(quote),
                 valuation: typed_valuation,
             },
             statements,

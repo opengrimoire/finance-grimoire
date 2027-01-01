@@ -5,7 +5,7 @@
 # cnbv: the key of the company at the CNBV of Mexico. Scriptorium names the folder of its reports with it.
 # fiscal_year_end_month: month near which the fiscal year ends. A 52 or 53 week year can end some days before or after it.
 # industry: the name comes from the code of the SEC (SIC). Only the Spanish name is a translation of ours. A company without a code has a name of ours in both languages.
-# shares: classes of common stock. A class without a ticker is not listed, and `price_of` names the class whose price it uses. `member` names the class on the first page of filings, when there are several.
+# shares: classes of common stock. A class without a ticker is not listed, and `price_of` names the class whose price it uses. `member` names the class on the first page of filings, when there are several. `prices = false` marks a listed class without prices in the app: a price is in US dollars for one share, and the shares of Mexico trade in pesos and often in units of several shares.
 
 # version: the form of this file. An app refuses a higher number.
 version = 2
@@ -233,7 +233,7 @@ cnbv = "WALMEX"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Retail stores", es = "Tiendas de autoservicio" }
-shares = [{ class = "common", ticker = "WALMEX" }]
+shares = [{ class = "common", ticker = "WALMEX", prices = false }]
 
 [[company]]
 id = "amx"
@@ -243,7 +243,7 @@ cnbv = "AMX"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Telecommunications", es = "Telecomunicaciones" }
-shares = [{ class = "common", ticker = "AMX" }]
+shares = [{ class = "common", ticker = "AMX", prices = false }]
 
 [[company]]
 id = "femsa"
@@ -253,7 +253,7 @@ cnbv = "FEMSA"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Beverages and convenience stores", es = "Bebidas y tiendas de conveniencia" }
-shares = [{ class = "common", ticker = "FEMSA" }]
+shares = [{ class = "common", ticker = "FEMSA", prices = false }]
 
 [[company]]
 id = "kof"
@@ -263,7 +263,7 @@ cnbv = "KOF"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Soft drinks", es = "Refrescos" }
-shares = [{ class = "common", ticker = "KOF" }]
+shares = [{ class = "common", ticker = "KOF", prices = false }]
 
 [[company]]
 id = "bimbo"
@@ -273,7 +273,7 @@ cnbv = "BIMBO"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Bakery products", es = "Productos de panadería" }
-shares = [{ class = "common", ticker = "BIMBO" }]
+shares = [{ class = "common", ticker = "BIMBO", prices = false }]
 
 [[company]]
 id = "kimber"
@@ -283,7 +283,7 @@ cnbv = "KIMBER"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Paper and personal care products", es = "Productos de papel y cuidado personal" }
-shares = [{ class = "common", ticker = "KIMBER" }]
+shares = [{ class = "common", ticker = "KIMBER", prices = false }]
 
 [[company]]
 id = "asur"
@@ -293,7 +293,7 @@ cnbv = "ASUR"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Airports", es = "Aeropuertos" }
-shares = [{ class = "common", ticker = "ASUR" }]
+shares = [{ class = "common", ticker = "ASUR", prices = false }]
 
 [[company]]
 id = "gmexico"
@@ -303,7 +303,7 @@ cnbv = "GMEXICO"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Mining, railroads and infrastructure", es = "Minería, ferrocarriles e infraestructura" }
-shares = [{ class = "common", ticker = "GMEXICO" }]
+shares = [{ class = "common", ticker = "GMEXICO", prices = false }]
 
 [[company]]
 id = "cemex"
@@ -313,7 +313,7 @@ cnbv = "CEMEX"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Cement", es = "Cemento" }
-shares = [{ class = "common", ticker = "CEMEX" }]
+shares = [{ class = "common", ticker = "CEMEX", prices = false }]
 
 [[company]]
 id = "gruma"
@@ -323,4 +323,4 @@ cnbv = "GRUMA"
 exchange = "BMV"
 fiscal_year_end_month = 12
 industry = { en = "Corn flour and tortillas", es = "Harina de maíz y tortillas" }
-shares = [{ class = "common", ticker = "GRUMA" }]
+shares = [{ class = "common", ticker = "GRUMA", prices = false }]
