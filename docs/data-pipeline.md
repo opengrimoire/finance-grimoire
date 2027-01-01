@@ -16,7 +16,7 @@ The command runs these steps, and each one stops the build when something is wro
 | `extract` | Reads each new filing with Arelle, and writes the facts, the lines of the statements and the places of the numbers. |
 | `reference` | Downloads the numbers that the SEC itself read from the same filings. Only the next step uses them. |
 | `prices` | Downloads the price files of the SEC that are missing, and writes the closing prices of each company. It prints one line about each share, and every change that a person must look at. |
-| `compare` | Compares our numbers with those of the SEC, each total with its lines, and each year with its quarters. A company without a second reading at the SEC has only the last two. Amounts for each share only need to be close, because the number of shares changes. |
+| `compare` | Compares our numbers with those of the SEC, each total with its lines, and each year with its quarters. A company without a second reading at the SEC has only the last two. Some Mexican companies also have their years compared with their annual reports at the SEC. See "Data of Scriptorium". Amounts for each share only need to be close, because the number of shares changes. |
 | `pack` | Cleans the pages of the new filings, and writes them with their numbers as a new batch. |
 
 - To build only some companies, name them: `pnpm run data:build aapl msft`.
@@ -105,21 +105,53 @@ cargo run --release -p fg-publish -- compare data $data aapl
 
 **Proposed:** this whole section.
 
-Scriptorium collects and checks the reports of the CNBV. It writes one folder for each company, under the key of the company at the source, with the files `facts.parquet`, `lines.parquet` and `filings.json`. This repository sends no request for these companies.
+Scriptorium collects and checks the reports of the CNBV. It writes one folder for each company, under the key of the company at the source, with the files `facts.parquet`, `lines.parquet` and `filings.json`. Some companies also send annual reports to the SEC. For them, Scriptorium also writes `second-reading.parquet` with the numbers that the SEC read from those reports. This repository sends no request for these companies.
 
 ```sh
 cargo run --release -p fg-publish -- import data <extracted data of Scriptorium> <folder of all companies> [company]...
 ```
 
-The command reads the files of a company with the rules of this app. It copies them only if every row fits, every filing has the form of its source, and every row names a listed filing. A company whose files do not fit keeps the files that it had. Without names, the command brings every company that has a key at a source of Scriptorium.
+The command reads the files of a company with the rules of this app. It copies them only if every row fits, every filing has the form of its source, and every row names a listed filing. For a company with `annual_reading` in the rules, it also reads and copies `second-reading.parquet`, if Scriptorium wrote one. A company whose files do not fit keeps the files that it had. Without names, the command brings every company that has a key at a source of Scriptorium.
 
 After the import, `fg-publish table`, `gaps` and `pack` work as for a company of the SEC. A Mexican company has no pages and no prices, so its batch has only `facts` and `lines`.
 
-`compare` checks our numbers against the ones that the SEC read. Only the SEC publishes such a second reading. So the command compares a Mexican company only with itself: each total with its lines, and each year with its quarters. The report says so under the name of the company. Without names, `compare` takes the companies that have files on this device and names the other ones.
+`compare` checks our numbers against the ones that the SEC read. The SEC reads only the reports that a company sends to it. So the command has three levels, and the report names the level under each Mexican company. Without names, `compare` takes the companies that have files on this device and names the other ones.
+
+| Level | Companies | What the command compares |
+| --- | --- | --- |
+| Second reading | The companies of the United States | Each number with the number that the SEC read from the same filing, each total with its lines, and each year with its quarters |
+| Years with the SEC | A Mexican company with `annual_reading = "sec"` in `data/companies.toml` | Each total with its lines, each year with its quarters, and each year with the numbers that the SEC read from the annual reports (form 20-F) that the company sends there |
+| Only with itself | The other Mexican companies | Each total with its lines, and each year with its quarters |
+
+### Years with the SEC
+
+Scriptorium writes `second-reading.parquet` in the folder of such a company, and `import` copies it. The annual report at the SEC is another document than the report at the CNBV. The company writes both, and they do not always give the same number for a line. So a difference alone does not stop the build. The command sorts each number of ours that has one tag:
+
+| Result | Meaning |
+| --- | --- |
+| equal | An annual report at the SEC gives the same number for the same tag and period. |
+| equal within the rounding of the other reports | The other report has fewer digits. A total there can also differ by one of its last digit, because it adds rounded numbers. |
+| equal to an earlier number of the other reports | A later annual report at the SEC gives another number, and an earlier one gives ours. |
+| the other reports have an earlier number of ours | A later report at the CNBV restated our number, and the annual report at the SEC still has the first one. |
+| without a reason | The difference has the mark of a reading mistake: the opposite sign, a power of ten, or the number of a part of the company. It stops the build as every other difference does. |
+| stated differently in the other reports of the company | Every other difference. The report lists each one with both numbers. It is not a problem and needs no reason. |
+
+A wrong sign that a later annual report corrects is not a mark of a mistake.
+
+The first comparison of the five companies found these kinds of difference in the last group:
+
+- The annual report at the SEC uses the same tag for another line. For example, a cost of sales without depreciation.
+- The report at the CNBV is a fixed form. It has a zero where the annual report has a number in another line.
+- The fourth quarter at the CNBV is not audited. The annual report comes later and has the audited numbers.
+- One of the two reports states an old year again, and the other one does not.
+
+The same comparison found wrong signs in two annual reports at the SEC. `data/differences.toml` has a reason for each one, and the other numbers of the same report prove it.
+
+A check of this kind finds a number that we read wrongly. It does not choose between the two reports of a company. The app shows the number of the report at the CNBV.
 
 Without names, `pack` takes the companies that have files on this device and names the other ones. So `pnpm run data:build` still works on a device that has only the companies of the United States.
 
-**Proposed:** `sign` takes a company that is compared only with itself, and names each one before it asks for the approval. The app shows the kind of comparison on the page of each company.
+**Proposed:** `sign` takes a company of each level. Before it asks for the approval, it names each company that is compared only with itself, and each company that has a second reading only of its years. The app shows the level on the page of each company.
 
 To see them in the app, use the folder for trials as the data folder:
 
@@ -135,7 +167,7 @@ FG_DATA_DIR=<folder for trials> pnpm run data:rehearse --app
 
 | File | Content |
 | --- | --- |
-| `data/companies.toml` | Companies, their country, their identifiers at the SEC or their key at the CNBV, and their classes of shares |
+| `data/companies.toml` | Companies, their country, their identifiers at the SEC or their key at the CNBV, the second reading of their annual reports, and their classes of shares |
 | `data/measures.toml` | Lines of the statements, their tags and formulas, and the exceptions of single companies |
 | `data/splits.toml` | Share splits |
 | `data/market.toml` | Identifiers of the shares in the price files, and the days on which the exchanges were closed outside their usual holidays |
