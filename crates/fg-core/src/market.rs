@@ -212,6 +212,9 @@ pub struct Worth {
     pub sec_day: Option<Date>,
     /// The prices, one for each symbol. Without any price it is empty.
     pub prices: Vec<Figure>,
+    /// Shares in one unit of trade of each symbol, in the order of `tickers`. It is 1 for a class that trades
+    /// share by share. A price is for one unit.
+    pub shares_per_unit: Vec<NonZeroU32>,
     /// Currency of a price that the user types.
     pub currency: String,
     /// Value of all shares, if there is a price.
@@ -424,6 +427,12 @@ impl Market {
     pub fn worth(&self, typed: Option<Quote>) -> Worth {
         let quote = self.current(typed);
         let tickers: Vec<String> = self.listed().map(|(_, ticker)| ticker.to_owned()).collect();
+        let shares_per_unit = self
+            .classes
+            .iter()
+            .filter(|one| one.prices && one.ticker.is_some())
+            .map(|one| one.shares_per_unit)
+            .collect();
         let prices = tickers.iter().filter_map(|ticker| {
             let prices = &quote.as_ref()?.prices;
             prices.iter().find(|price| price.ticker == *ticker)
@@ -431,6 +440,7 @@ impl Market {
         Worth {
             sec_day: self.last_quote().map(Quote::day),
             currency: self.typed_currency().to_owned(),
+            shares_per_unit,
             prices: prices.map(|price| self.price_figure(price)).collect(),
             value: quote.as_ref().map(|quote| self.value(quote)),
             tickers,

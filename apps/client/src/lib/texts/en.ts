@@ -332,6 +332,7 @@ export const en = {
     none: "The app has no price of this company.",
     another: "Type a newer price",
     newer: (ticker: string): string => `Newer price of ${ticker}`,
+    unitOf: (shares: number): string => `For one unit of ${String(shares)} shares`,
     day: "Day",
     use: "Use this price",
     remove: "Remove the typed price",
@@ -573,7 +574,7 @@ export const en = {
       holdings: (reports: number, reported: string): string =>
         `This is the closing price of the day, as it was then. It comes from ${reports === 1 ? "the report of one fund" : `the reports of ${String(reports)} funds`} to the SEC about the shares that they owned on ${reported}. The price is the value of the shares divided by their number${reports === 1 ? "" : ", and the app takes the middle one"}.`,
       funds: (agreeing: number, funds: number, reported: string): string =>
-        `Funds tell the SEC what they held on the last day of each month. This price is the value of the holding of one fund divided by its number of shares or units. A value in US dollars uses the exchange rate of the same report. ${String(agreeing)} of ${String(funds)} funds have this price or one very close to it, and this fund is the one in the middle. The SEC got its report on ${reported}. It is not a closing price of an exchange.`,
+        `Funds tell the SEC what they held on the last day of each month. Funds give the value of a holding in US dollars. This price is the value of the holding of one fund divided by its number of shares or units. A price in another currency uses the exchange rate of the same report. ${String(agreeing)} of ${String(funds)} funds have this price or one very close to it, and this fund is the one in the middle. The SEC got its report on ${reported}. It is not a closing price of an exchange.`,
       typed: "You typed this price. It is only on this device.",
     },
     versions: "Other filings give another number:",

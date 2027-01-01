@@ -310,6 +310,7 @@ export const es: Texts = {
     none: "La aplicación no tiene un precio de esta empresa.",
     another: "Escribir un precio más reciente",
     newer: (ticker) => `Precio más reciente de ${ticker}`,
+    unitOf: (shares) => `Por una unidad de ${String(shares)} acciones`,
     day: "Día",
     use: "Usar este precio",
     remove: "Quitar el precio escrito",
@@ -525,7 +526,7 @@ export const es: Texts = {
       holdings: (reports, reported) =>
         `Es el precio de cierre del día, sin ajustes posteriores. Viene ${reports === 1 ? "del reporte de un fondo" : `de los reportes de ${String(reports)} fondos`} a la SEC sobre las acciones que tenían el ${reported}. El precio es el valor de las acciones entre su número${reports === 1 ? "" : ", y la aplicación toma el de en medio"}.`,
       funds: (agreeing, funds, reported) =>
-        `Los fondos informan a la SEC lo que tenían el último día de cada mes. Este precio es el valor de la posición de un fondo entre su número de acciones o de unidades. Un valor en dólares usa el tipo de cambio del mismo reporte. ${String(agreeing)} de ${String(funds)} fondos tienen este precio o uno muy cercano, y este fondo es el de en medio. La SEC recibió su reporte el ${reported}. No es un precio de cierre de una bolsa.`,
+        `Los fondos informan a la SEC lo que tenían el último día de cada mes. Los fondos dan el valor de una posición en dólares. Este precio es el valor de la posición de un fondo entre su número de acciones o de unidades. Un precio en otra moneda usa el tipo de cambio del mismo reporte. ${String(agreeing)} de ${String(funds)} fondos tienen este precio o uno muy cercano, y este fondo es el de en medio. La SEC recibió su reporte el ${reported}. No es un precio de cierre de una bolsa.`,
       typed: "Tú escribiste este precio. Solo está en este dispositivo.",
     },
     versions: "Otros reportes dan otro número:",

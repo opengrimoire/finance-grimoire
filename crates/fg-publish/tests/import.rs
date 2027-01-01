@@ -272,6 +272,26 @@ fn the_reports_of_funds_become_the_prices_of_the_listed_class() {
 }
 
 #[test]
+fn prices_of_an_earlier_run_do_not_stay_without_the_reports_of_funds() {
+    let scene = Scene::new("import-prices-gone").with_fund_holdings();
+    scene.import(&[]).expect("the example fits");
+    let before = read_prices(&scene.to().join(PRICES)).expect("a file of prices");
+    assert!(!before.is_empty());
+    // Scriptorium removes the reports of a company whose share was wrong in its list.
+    fs::remove_file(scene.from().join(FUND_HOLDINGS)).expect("the reports go away");
+    let done = scene.import(&[]).expect("the example fits");
+    let found = done[0]
+        .prices
+        .as_ref()
+        .expect("the earlier prices are named");
+    assert_eq!(found.lines(), ["Prices that funds reported: none"]);
+    assert_eq!(
+        read_prices(&scene.to().join(PRICES)).expect("a file of prices"),
+        []
+    );
+}
+
+#[test]
 fn a_class_without_prices_in_the_rules_gets_none() {
     let scene = Scene::new("import-no-prices").with_fund_holdings();
     let rules = RULES.replace("ticker = \"ALFA\" }", "ticker = \"ALFA\", prices = false }");

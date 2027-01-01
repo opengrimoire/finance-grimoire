@@ -278,12 +278,67 @@ fn a_holding_without_a_price_of_shares_is_left_out() {
 }
 
 #[test]
-fn a_report_stands_for_a_fund_without_a_number() {
+fn the_registrant_stands_for_a_fund_without_a_series() {
     let mut holdings = march();
     for holding in &mut holdings {
         holding.series = None;
     }
     assert_eq!(in_pesos(&holdings).prices, in_pesos(&march()).prices);
+}
+
+#[test]
+fn a_corrected_report_of_a_fund_without_a_series_counts_once() {
+    // Four funds agree. One of them has no series and sent its report again.
+    let mut holdings = march();
+    holdings.truncate(4);
+    holdings[3].series = None;
+    holdings.push(FundHolding {
+        accession: "0000000004-24-000009".to_owned(),
+        filed: date(2024, 6, 15),
+        series: None,
+        ..fund(4, "100.3")
+    });
+    let found = in_pesos(&holdings);
+    assert_eq!(found.prices, []);
+    let refused = &found.refused[0];
+    assert_eq!(
+        (refused.refusal, refused.agreeing, refused.funds),
+        (Refusal::FewFunds, 4, 4)
+    );
+    assert_eq!(found.left_out, left_out(&[(LeftOut::Corrected, 1)]));
+}
+
+#[test]
+fn a_report_that_names_no_fund_is_left_out() {
+    let mut holdings = march();
+    holdings[5].series = None;
+    holdings[5].registrant_cik = Some(" ".to_owned());
+    let found = in_pesos(&holdings);
+    assert_eq!((found.prices[0].agreeing, found.prices[0].funds), (5, 5));
+    assert_eq!(found.left_out, left_out(&[(LeftOut::NoFund, 1)]));
+}
+
+#[test]
+fn a_later_report_without_a_price_still_replaces_the_earlier_one() {
+    // The fund first reported shares. Its correction counts the holding in another unit.
+    let mut holdings = march();
+    holdings.push(FundHolding {
+        accession: "0000000003-24-000009".to_owned(),
+        filed: date(2024, 6, 15),
+        unit: Some("PA".to_owned()),
+        ..fund(3, "100.2")
+    });
+    let found = in_pesos(&holdings);
+    assert_eq!(found.prices, []);
+    let refused = &found.refused[0];
+    assert_eq!(
+        (refused.refusal, refused.agreeing, refused.funds),
+        (Refusal::FewFunds, 4, 5)
+    );
+    assert_eq!(
+        found.left_out,
+        left_out(&[(LeftOut::Corrected, 1), (LeftOut::NotShares, 1)])
+    );
 }
 
 #[test]

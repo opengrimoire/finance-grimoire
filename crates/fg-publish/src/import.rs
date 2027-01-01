@@ -230,14 +230,27 @@ fn import_one(
             source,
         })
     })?;
+    // Scriptorium removes the reports of a company whose share was wrong in its list. The prices of an earlier
+    // run are then of the wrong share, so they do not stay.
+    let kept = to.prices();
+    let had_prices = kept.try_exists().map_err(|source| {
+        file(PrepareError::File {
+            path: kept.clone(),
+            source,
+        })
+    })?;
     let mut priced = company
         .shares
         .iter()
         .filter(|class| class.prices)
         .filter_map(|class| class.ticker.as_deref());
     let prices = match (priced.next(), priced.next()) {
-        (Some(ticker), None) if has_reports => {
-            let holdings = read_fund_holdings(&reports).map_err(rows(reports.clone()))?;
+        (Some(ticker), None) if has_reports || had_prices => {
+            let holdings = if has_reports {
+                read_fund_holdings(&reports).map_err(rows(reports.clone()))?
+            } else {
+                Vec::new()
+            };
             let currencies = Currencies::of(&facts);
             let found = month_prices(&holdings, |day| currencies.on(day));
             let prices: Vec<Price> = found.prices.iter().map(|one| one.price(ticker)).collect();
@@ -260,7 +273,7 @@ fn import_one(
     // The prices replace the ones of an earlier run, also when no month has a price now.
     let prices = match prices {
         Some((found, content)) => {
-            write(&to.prices(), &content).map_err(file)?;
+            write(&kept, &content).map_err(file)?;
             Some(found)
         }
         None => None,

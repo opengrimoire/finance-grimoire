@@ -56,6 +56,9 @@ test("the valuation takes a price for one unit of shares, in the currency of the
 }) => {
   await openValuation(page, COMPANY);
   await expect(page.getByText("The app has no price of this company.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Price of CEMEX" })).toHaveAccessibleDescription(
+    "For one unit of 3 shares",
+  );
   await typePrice(page);
   const price = page.getByRole("button", { name: "Price of CEMEX 123.45" });
   // A CPO of Cemex has three shares, so the price is not for one share.

@@ -50,6 +50,8 @@ pub enum LeftOut {
     AnotherDay,
     /// The fund gave no exchange rate to the currency of the statements.
     NoRate,
+    /// The data set names neither the series nor the registrant of the report.
+    NoFund,
 }
 
 impl LeftOut {
@@ -64,6 +66,7 @@ impl LeftOut {
             Self::SmallerHolding => "the report has a larger holding of the share",
             Self::AnotherDay => "most funds of the month reported another day",
             Self::NoRate => "the fund gave no exchange rate to the currency of the statements",
+            Self::NoFund => "the data set does not name the fund of the report",
         }
     }
 }
@@ -216,11 +219,37 @@ impl MonthPrices {
     }
 }
 
+/// The fund of a report.
+///
+/// The data sets name the series of a fund. A registrant with only one fund has no series, so the registrant
+/// stands for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Fund<'a> {
+    Series(&'a str),
+    Registrant(&'a str),
+}
+
+impl<'a> Fund<'a> {
+    /// Returns the fund of a holding, or nothing if its row names neither a series nor a registrant.
+    ///
+    /// A report never stands for a fund: a fund that corrects a report sends another one, and the two would
+    /// count as two funds.
+    fn of(holding: &'a FundHolding) -> Option<Self> {
+        let named = |text: &'a Option<String>| {
+            text.as_deref()
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+        };
+        named(&holding.series)
+            .map(Self::Series)
+            .or_else(|| named(&holding.registrant_cik).map(Self::Registrant))
+    }
+}
+
 /// What one fund says about the share on one day.
 #[derive(Clone, Debug)]
 struct Observation<'a> {
-    /// The fund, or its report if the data set does not name the fund.
-    fund: &'a str,
+    fund: Fund<'a>,
     accession: &'a str,
     filed: Date,
     reported: Date,
@@ -234,20 +263,15 @@ struct Observation<'a> {
 }
 
 impl<'a> Observation<'a> {
-    fn of(holding: &'a FundHolding) -> Result<Self, LeftOut> {
+    fn of(holding: &'a FundHolding, fund: Fund<'a>) -> Result<Self, LeftOut> {
         if holding.unit.as_deref() != Some(NUMBER_OF_SHARES) {
             return Err(LeftOut::NotShares);
         }
         let balance = positive(holding.balance.as_deref()).ok_or(LeftOut::NoNumber)?;
         let value = positive(holding.value.as_deref()).ok_or(LeftOut::NoNumber)?;
         let dollars = value.checked_div(balance).ok_or(LeftOut::NoNumber)?;
-        let series = holding
-            .series
-            .as_deref()
-            .filter(|series| !series.is_empty());
         Ok(Self {
-            // A report is of one fund, so it stands for a fund without a number.
-            fund: series.unwrap_or(&holding.accession),
+            fund,
             accession: &holding.accession,
             filed: holding.filed,
             reported: holding.reported,
@@ -307,6 +331,18 @@ pub fn month_prices<'c>(
     let mut left_out: BTreeMap<LeftOut, usize> = BTreeMap::new();
     let mut leave = |reason| *left_out.entry(reason).or_default() += 1;
 
+    // A fund that corrects a report sends a new one for the same day. Only the newest one counts, also when
+    // its holding gives no price.
+    let mut newest: BTreeMap<(Fund<'_>, Date), (Date, &str)> = BTreeMap::new();
+    for holding in holdings {
+        let Some(fund) = Fund::of(holding) else {
+            continue;
+        };
+        let report = (holding.filed, holding.accession.as_str());
+        let known = newest.entry((fund, holding.reported)).or_insert(report);
+        *known = report.max(*known);
+    }
+
     let mut seen = BTreeSet::new();
     let mut observed = Vec::new();
     for holding in holdings {
@@ -314,26 +350,24 @@ pub fn month_prices<'c>(
             leave(LeftOut::Repeated);
             continue;
         }
-        match Observation::of(holding) {
+        let Some(fund) = Fund::of(holding) else {
+            leave(LeftOut::NoFund);
+            continue;
+        };
+        let report = (holding.filed, holding.accession.as_str());
+        if newest.get(&(fund, holding.reported)) != Some(&report) {
+            leave(LeftOut::Corrected);
+            continue;
+        }
+        match Observation::of(holding, fund) {
             Ok(observation) => observed.push(observation),
             Err(reason) => leave(reason),
         }
     }
 
-    // A fund that corrects a report sends a new one for the same day. Only the newest one counts.
-    let mut newest: BTreeMap<(&str, Date), (Date, &str)> = BTreeMap::new();
-    for one in &observed {
-        let report = (one.filed, one.accession);
-        let known = newest.entry((one.fund, one.reported)).or_insert(report);
-        *known = report.max(*known);
-    }
     // A report can have the share in several holdings. The largest one stands for the fund.
-    let mut funds: BTreeMap<(Date, &str), Observation<'_>> = BTreeMap::new();
+    let mut funds: BTreeMap<(Date, Fund<'_>), Observation<'_>> = BTreeMap::new();
     for one in observed {
-        if newest.get(&(one.fund, one.reported)) != Some(&(one.filed, one.accession)) {
-            leave(LeftOut::Corrected);
-            continue;
-        }
         // Between equal holdings, the first one of the report counts.
         let is_largest = funds.get(&(one.reported, one.fund)).is_none_or(|other| {
             (one.balance, Reverse(one.holding)) > (other.balance, Reverse(other.holding))
