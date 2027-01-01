@@ -125,7 +125,8 @@ class Company:
 def load_companies(path: Path = COMPANIES_FILE) -> dict[str, Company]:
     """Read the companies that file with the SEC.
 
-    The list also has companies of other countries. Their reports come from Scriptorium, so this pipeline leaves them out and never asks the SEC for them.
+    The list also has companies of other countries. Their reports come from Scriptorium, so this pipeline
+    leaves them out and never asks the SEC for them.
 
     Parameters
     ----------
