@@ -124,7 +124,7 @@ impl<'a> Standardizer<'a> {
         lines: &'a [Line],
     ) -> Self {
         let resolved = measures.resolve(company);
-        let (reports, readings) = read(&resolved, calendar, facts, lines);
+        let (reports, readings) = read(&resolved, &measures.standards, calendar, facts, lines);
         Self {
             order: order(measures, &resolved),
             measures: resolved,

@@ -81,7 +81,8 @@ fn millions(amount: Decimal, period: Period) -> Figure {
             namespace: "http://fasb.org/us-gaap/2025".to_owned(),
             negated: false,
             filing: FilingKey {
-                cik: 1,
+                source: crate::fact::Source::Sec,
+                cik: Some(1),
                 accession: accession.clone(),
                 form: "10-K".to_owned(),
                 filed: date(2026, 2, 1),

@@ -123,7 +123,9 @@ class Company:
 
 
 def load_companies(path: Path = COMPANIES_FILE) -> dict[str, Company]:
-    """Read the list of companies.
+    """Read the companies that file with the SEC.
+
+    The list also has companies of other countries. Their reports come from Scriptorium, so this pipeline leaves them out and never asks the SEC for them.
 
     Parameters
     ----------
@@ -133,18 +135,24 @@ def load_companies(path: Path = COMPANIES_FILE) -> dict[str, Company]:
     Returns
     -------
     dict
-        The companies by their `id`, in the order of the file.
+        The companies with an identifier at the SEC by their `id`, in the order of the file.
 
     Raises
     ------
     CompanyError
-        If a company appears twice.
+        If a company appears twice, or if a company of the SEC has no industry code.
     """
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
     companies: dict[str, Company] = {}
+    seen: set[str] = set()
     for item in raw["company"]:
-        if item["id"] in companies:
+        if item["id"] in seen:
             raise CompanyError(f"{item['id']} appears twice")
+        seen.add(item["id"])
+        if not item.get("ciks"):
+            continue
+        if "sic" not in item["industry"]:
+            raise CompanyError(f"{item['id']} has no industry code of the SEC")
         companies[item["id"]] = Company(
             id=item["id"],
             name=item["name"],

@@ -9,7 +9,7 @@ use rust_decimal::Decimal;
 
 use crate::calendar::{Calendar, Slot};
 use crate::fact::{Fact, FilingKey, Line, Statement};
-use crate::measures::{Alternative, Kind, Origin, Resolved, Term};
+use crate::measures::{AccountingStandard, Alternative, Kind, Origin, Resolved, Term};
 use crate::period::Period;
 
 /// Largest power of ten that a precision may have. The numbers themselves have fewer digits.
@@ -56,9 +56,11 @@ impl Report<'_> {
     }
 }
 
-/// How a number was read. Two numbers with the same recipe have the same meaning.
+/// How a number was read. Two numbers with the same recipe have the same meaning. Each accounting standard
+/// has its own alternatives, so the standard is a part of the recipe.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Recipe {
+pub(crate) struct Recipe<'a> {
+    standard: &'a str,
     alternative: usize,
     present: Vec<bool>,
 }
@@ -83,7 +85,7 @@ pub(crate) struct Reading<'a> {
     pub value: Decimal,
     /// Largest difference that rounding explains.
     pub tolerance: Decimal,
-    pub recipe: Recipe,
+    pub recipe: Recipe<'a>,
     /// Facts that make the value.
     pub parts: Vec<Part<'a>>,
     /// No line of the statement has it.
@@ -96,6 +98,7 @@ pub(crate) type Readings<'a> = BTreeMap<(usize, Slot), Vec<Reading<'a>>>;
 /// Reads all measures from all filings of a company.
 pub(crate) fn read<'a>(
     measures: &[Resolved],
+    standards: &[AccountingStandard],
     calendar: Calendar,
     facts: &'a [Fact],
     lines: &'a [Line],
@@ -114,16 +117,12 @@ pub(crate) fn read<'a>(
                 .insert((statement, &line.namespace, line.tag.as_str()));
         }
     }
-    let needed: BTreeSet<&str> = measures
-        .iter()
-        .flat_map(|entry| &entry.measure.tags)
-        .flat_map(|alternative| &alternative.0)
-        .flat_map(Term::names)
-        .collect();
+    let needed: BTreeSet<&str> = measures.iter().flat_map(Resolved::names).collect();
     for fact in facts {
         let Some(content) = by_filing.get_mut(fact.filing.accession.as_str()) else {
             continue;
         };
+        content.standard.get_or_insert(&fact.standard);
         if fact.value.is_none() || fact.unit.is_none() {
             continue;
         }
@@ -148,9 +147,12 @@ pub(crate) fn read<'a>(
             .filter(|(statement, ..)| *statement == Statement::Balance)
             .map(|(_, _, period)| period.end)
             .max();
+        let standard = standards
+            .iter()
+            .find(|standard| content.standard == Some(standard.id.as_str()));
         for (index, entry) in measures.iter().enumerate() {
             for (slot, period) in periods(&report, entry) {
-                if let Some(reading) = content.read(entry, filing, slot, period) {
+                if let Some(reading) = content.read(entry, standard, filing, slot, period) {
                     readings.entry((index, slot)).or_default().push(reading);
                 }
             }
@@ -178,12 +180,24 @@ fn periods(report: &Report, entry: &Resolved) -> Vec<(Slot, Period)> {
     ends.into_iter().collect()
 }
 
+/// One way to read a measure from a filing.
+#[derive(Clone, Copy)]
+struct Way<'m> {
+    entry: &'m Resolved,
+    /// Accounting standard of the filing, if the rules know it.
+    standard: Option<&'m AccountingStandard>,
+    /// Position of the alternative among those of the measure for this standard.
+    index: usize,
+}
+
 /// The facts and lines of one filing.
 struct Content<'a> {
     key: &'a FilingKey,
     /// Statement, taxonomy and tag of each line.
     face: BTreeSet<(Statement, &'a String, &'a str)>,
     facts: HashMap<&'a str, Vec<&'a Fact>>,
+    /// Accounting standard that its numbers name. A filing without numbers has none.
+    standard: Option<&'a str>,
     /// Last day of the balance sheet, which is the day that the report is about.
     end: Option<Date>,
 }
@@ -194,6 +208,7 @@ impl<'a> Content<'a> {
             key,
             face: BTreeSet::new(),
             facts: HashMap::new(),
+            standard: None,
             end: None,
         }
     }
@@ -262,6 +277,7 @@ impl<'a> Content<'a> {
     fn read(
         &self,
         entry: &Resolved,
+        standard: Option<&AccountingStandard>,
         filing: usize,
         slot: Slot,
         period: Period,
@@ -269,31 +285,37 @@ impl<'a> Content<'a> {
         if entry.is_wrong(&self.key.accession, slot) {
             return None;
         }
-        let mut reading = entry
-            .measure
-            .tags
-            .iter()
-            .enumerate()
-            .find_map(|(index, alternative)| self.sum(entry, index, alternative, slot, period))?;
+        let mut reading =
+            entry
+                .alternatives(self.standard?)
+                .enumerate()
+                .find_map(|(index, alternative)| {
+                    let way = Way {
+                        entry,
+                        standard,
+                        index,
+                    };
+                    self.sum(&way, alternative, slot, period)
+                })?;
         reading.filing = filing;
         Some(reading)
     }
 
     fn sum(
         &self,
-        entry: &Resolved,
-        index: usize,
+        way: &Way<'_>,
         Alternative(terms): &Alternative,
         slot: Slot,
         period: Period,
     ) -> Option<Reading<'a>> {
+        let Way { entry, index, .. } = *way;
         let mut parts = Vec::new();
         let mut present = Vec::new();
         let mut value = Decimal::ZERO;
         let mut tolerance = Decimal::ZERO;
         let mut apart = true;
         for term in terms {
-            let found = self.find(entry, index, term, period);
+            let found = self.find(way, term, period);
             present.push(found.is_some());
             let Some((fact, number)) = found else {
                 if term.optional {
@@ -322,6 +344,7 @@ impl<'a> Content<'a> {
             value,
             tolerance,
             recipe: Recipe {
+                standard: self.standard?,
                 alternative: index,
                 present,
             },
@@ -332,13 +355,13 @@ impl<'a> Content<'a> {
 
     /// Finds the fact of a term. A note can repeat a number of the statement, sometimes rounded, so the
     /// one in the statement goes first, and then the most precise one.
-    fn find(
-        &self,
-        entry: &Resolved,
-        alternative: usize,
-        term: &Term,
-        period: Period,
-    ) -> Option<(&'a Fact, Decimal)> {
+    fn find(&self, way: &Way<'_>, term: &Term, period: Period) -> Option<(&'a Fact, Decimal)> {
+        let Way {
+            entry,
+            standard,
+            index,
+        } = *way;
+        let shared = |fact: &Fact| standard.is_some_and(|known| known.shares(&fact.namespace));
         let statement = entry.measure.statement;
         let named = |name| self.facts.get(name).into_iter().flatten().copied();
         term.names().find_map(|name| {
@@ -347,7 +370,7 @@ impl<'a> Content<'a> {
                     fact.dimensions == term.dimensions
                         && term.since.is_none_or(|day| fact.period_end >= day)
                         && term.filed_before.is_none_or(|day| fact.filing.filed < day)
-                        && entry.accepts(alternative, term, &fact.namespace)
+                        && entry.accepts(index, term, shared(fact))
                         && fact
                             .unit
                             .as_deref()

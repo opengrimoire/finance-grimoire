@@ -33,7 +33,8 @@ fn count(filed: Date, day: Date, member: &str, shares: &str) -> Fact {
     let accession = filed.to_string();
     Fact {
         filing: FilingKey {
-            cik: 1,
+            source: crate::fact::Source::Sec,
+            cik: Some(1),
             accession: accession.clone(),
             form: "10-Q".to_owned(),
             filed,

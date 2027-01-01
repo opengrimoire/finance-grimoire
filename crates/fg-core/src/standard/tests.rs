@@ -4,7 +4,12 @@ use jiff::civil::date;
 
 use super::*;
 use crate::fact::{FilingKey, Place, PlaceKind};
-use crate::measures::{Alternative, Exception, MistakenUnit, Origin, Term, WrongQuarter};
+use crate::measures::{
+    AccountingStandard, Alternative, Exception, MistakenUnit, Origin, Term, WrongQuarter,
+};
+
+/// The accounting standard of the made-up filings.
+const STANDARD: &str = "us-gaap";
 
 /// Lines of the income statement that only make it long enough to be a column.
 const REVENUE: &str = "Revenues";
@@ -34,13 +39,24 @@ fn measure(id: &str, kind: Kind, tags: &[&str]) -> Measure {
         also_in: None,
         kind,
         quantity: Quantity::Money,
-        tags: tags
-            .iter()
-            .map(|tag| Alternative(vec![term(tag)]))
-            .collect(),
+        tags: usual(
+            tags.iter()
+                .map(|tag| Alternative(vec![term(tag)]))
+                .collect(),
+        ),
         none_when_absent: false,
         formula: None,
     }
+}
+
+/// Makes the alternatives of a measure for the standard of the made-up filings.
+fn usual(alternatives: Vec<Alternative>) -> BTreeMap<String, Vec<Alternative>> {
+    BTreeMap::from([(STANDARD.to_owned(), alternatives)])
+}
+
+/// Returns the alternatives of a measure for the standard of the made-up filings.
+fn usual_of(measure: &mut Measure) -> &mut Vec<Alternative> {
+    measure.tags.entry(STANDARD.to_owned()).or_default()
 }
 
 fn exception(measure: &str) -> Exception {
@@ -70,6 +86,10 @@ fn measures() -> Measures {
     };
     Measures {
         version: 1,
+        standards: vec![AccountingStandard {
+            id: STANDARD.to_owned(),
+            namespaces: vec!["/us-gaap/".to_owned()],
+        }],
         measures: vec![
             measure("revenue", Kind::Flow, &[REVENUE, "SalesRevenueNet"]),
             measure("costs", Kind::Flow, &[COSTS]),
@@ -107,7 +127,8 @@ impl Company {
     /// Adds an income statement: for each period, its numbers by tag.
     fn file(mut self, accession: &str, filed: Date, periods: &[(Period, &[(&str, i64)])]) -> Self {
         let filing = FilingKey {
-            cik: 1,
+            source: crate::fact::Source::Sec,
+            cik: Some(1),
             accession: accession.to_owned(),
             form: "10-Q".to_owned(),
             filed,
@@ -163,7 +184,7 @@ fn fact(filing: &FilingKey, tag: &str, value: i64, period: Period) -> Fact {
     };
     Fact {
         filing: filing.clone(),
-        standard: "us-gaap".to_owned(),
+        standard: STANDARD.to_owned(),
         namespace: namespace(tag),
         tag: tag.to_owned(),
         dimensions: String::new(),
@@ -589,9 +610,7 @@ fn an_exception_can_use_an_own_tag_or_say_that_there_is_no_such_item() {
         )],
     );
     let mut measures = measures();
-    measures.measures[0]
-        .tags
-        .push(Alternative(vec![term("OwnSales")]));
+    usual_of(&mut measures.measures[0]).push(Alternative(vec![term("OwnSales")]));
     let result = company.known_at(&measures, &[], None);
     // A tag that a company invented has no known meaning, so only an exception may name it.
     assert_eq!(
@@ -619,7 +638,7 @@ fn an_exception_can_use_an_own_tag_or_say_that_there_is_no_such_item() {
 #[test]
 fn a_sum_needs_its_parts_and_may_miss_the_optional_ones() {
     let mut measures = measures();
-    measures.measures[0].tags = vec![Alternative(vec![
+    *usual_of(&mut measures.measures[0]) = vec![Alternative(vec![
         term("Goods"),
         Term {
             optional: true,
@@ -648,7 +667,7 @@ fn a_sum_needs_its_parts_and_may_miss_the_optional_ones() {
 #[test]
 fn a_line_can_change_its_name_and_its_sign() {
     let mut measures = measures();
-    measures.measures[1].tags = vec![Alternative(vec![Term {
+    *usual_of(&mut measures.measures[1]) = vec![Alternative(vec![Term {
         also: vec!["CostsOfSales".to_owned()],
         either_sign: true,
         ..term(COSTS)
@@ -957,11 +976,11 @@ fn a_name_with_a_first_day_counts_from_the_period_that_ends_on_it() {
     };
     let first = Span::Quarter(1);
     let second = Span::Quarter(2);
-    rules.measures[0].tags = vec![since(date(2024, 6, 30))];
+    *usual_of(&mut rules.measures[0]) = vec![since(date(2024, 6, 30))];
     let result = company.known_at(&rules, &[], None);
     assert_eq!(value(&result, 2024, first, "revenue"), None);
     assert!(value(&result, 2024, second, "revenue").is_some());
-    rules.measures[0].tags = vec![since(date(2024, 3, 31))];
+    *usual_of(&mut rules.measures[0]) = vec![since(date(2024, 3, 31))];
     let result = company.known_at(&rules, &[], None);
     assert!(value(&result, 2024, first, "revenue").is_some());
 }
@@ -970,7 +989,7 @@ fn a_name_with_a_first_day_counts_from_the_period_that_ends_on_it() {
 fn a_name_with_a_last_filing_does_not_count_from_the_filing_of_that_day() {
     let company = plain_year(2024);
     let mut rules = measures();
-    rules.measures[0].tags = vec![Alternative(vec![Term {
+    *usual_of(&mut rules.measures[0]) = vec![Alternative(vec![Term {
         filed_before: Some(date(2024, 8, 1)),
         ..term(REVENUE)
     }])];
@@ -1074,7 +1093,7 @@ fn a_balance_keeps_its_own_filing_and_shows_the_number_that_a_later_note_gives()
         ..measure(id, Kind::Balance, &[tag])
     };
     let mut equity = balance("research", EQUITY);
-    equity.tags.push(Alternative(vec![Term {
+    usual_of(&mut equity).push(Alternative(vec![Term {
         origin: Origin::Note,
         ..term(EQUITY)
     }]));

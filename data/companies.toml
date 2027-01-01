@@ -1,12 +1,14 @@
-# The companies of the app. The pipeline checks each identifier, ticker, exchange and industry code against the SEC.
+# The companies of the app. The pipeline checks each identifier, ticker, exchange and industry code of a company of the United States against the SEC.
 #
-# ciks: identifiers at the SEC. `from` and `until` are filing dates.
+# country: the country of the stock exchange, with the two letters of ISO 3166.
+# ciks: identifiers at the SEC. `from` and `until` are filing dates. A company that does not file there has none.
+# cnbv: the key of the company at the CNBV of Mexico. Scriptorium names the folder of its reports with it.
 # fiscal_year_end_month: month near which the fiscal year ends. A 52 or 53 week year can end some days before or after it.
-# industry: the name comes from the code of the SEC (SIC). Only the Spanish name is a translation of ours.
+# industry: the name comes from the code of the SEC (SIC). Only the Spanish name is a translation of ours. A company without a code has a name of ours in both languages.
 # shares: classes of common stock. A class without a ticker is not listed, and `price_of` names the class whose price it uses. `member` names the class on the first page of filings, when there are several.
 
 # version: the form of this file. An app refuses a higher number.
-version = 1
+version = 2
 
 # The first fiscal year with all reports. The annual report before it gives the opening balances.
 first_fiscal_year = 2016
@@ -14,6 +16,7 @@ first_fiscal_year = 2016
 [[company]]
 id = "aapl"
 name = "Apple"
+country = "US"
 ciks = [{ cik = 320193 }]
 exchange = "Nasdaq"
 fiscal_year_end_month = 9
@@ -23,6 +26,7 @@ shares = [{ class = "common", ticker = "AAPL" }]
 [[company]]
 id = "msft"
 name = "Microsoft"
+country = "US"
 ciks = [{ cik = 789019 }]
 exchange = "Nasdaq"
 fiscal_year_end_month = 6
@@ -32,6 +36,7 @@ shares = [{ class = "common", ticker = "MSFT" }]
 [[company]]
 id = "nvda"
 name = "Nvidia"
+country = "US"
 ciks = [{ cik = 1045810 }]
 exchange = "Nasdaq"
 fiscal_year_end_month = 1
@@ -41,6 +46,7 @@ shares = [{ class = "common", ticker = "NVDA" }]
 [[company]]
 id = "googl"
 name = "Alphabet"
+country = "US"
 ciks = [{ cik = 1652044 }]
 exchange = "Nasdaq"
 fiscal_year_end_month = 12
@@ -54,6 +60,7 @@ shares = [
 [[company]]
 id = "nflx"
 name = "Netflix"
+country = "US"
 ciks = [{ cik = 1065280 }]
 exchange = "Nasdaq"
 fiscal_year_end_month = 12
@@ -63,6 +70,7 @@ shares = [{ class = "common", ticker = "NFLX" }]
 [[company]]
 id = "dis"
 name = "Walt Disney"
+country = "US"
 ciks = [{ cik = 1001039, until = "2019-03-19" }, { cik = 1744489, from = "2019-03-20" }]
 exchange = "NYSE"
 fiscal_year_end_month = 9
@@ -72,6 +80,7 @@ shares = [{ class = "common", ticker = "DIS" }]
 [[company]]
 id = "amzn"
 name = "Amazon"
+country = "US"
 ciks = [{ cik = 1018724 }]
 exchange = "Nasdaq"
 fiscal_year_end_month = 12
@@ -81,6 +90,7 @@ shares = [{ class = "common", ticker = "AMZN" }]
 [[company]]
 id = "wmt"
 name = "Walmart"
+country = "US"
 ciks = [{ cik = 104169 }]
 exchange = "Nasdaq"
 fiscal_year_end_month = 1
@@ -90,6 +100,7 @@ shares = [{ class = "common", ticker = "WMT" }]
 [[company]]
 id = "ko"
 name = "Coca-Cola"
+country = "US"
 ciks = [{ cik = 21344 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
@@ -99,6 +110,7 @@ shares = [{ class = "common", ticker = "KO" }]
 [[company]]
 id = "mcd"
 name = "McDonald's"
+country = "US"
 ciks = [{ cik = 63908 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
@@ -108,6 +120,7 @@ shares = [{ class = "common", ticker = "MCD" }]
 [[company]]
 id = "nke"
 name = "Nike"
+country = "US"
 ciks = [{ cik = 320187 }]
 exchange = "NYSE"
 fiscal_year_end_month = 5
@@ -120,6 +133,7 @@ shares = [
 [[company]]
 id = "tsla"
 name = "Tesla"
+country = "US"
 ciks = [{ cik = 1318605 }]
 exchange = "Nasdaq"
 fiscal_year_end_month = 12
@@ -129,6 +143,7 @@ shares = [{ class = "common", ticker = "TSLA" }]
 [[company]]
 id = "jnj"
 name = "Johnson & Johnson"
+country = "US"
 ciks = [{ cik = 200406 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
@@ -138,6 +153,7 @@ shares = [{ class = "common", ticker = "JNJ" }]
 [[company]]
 id = "pfe"
 name = "Pfizer"
+country = "US"
 ciks = [{ cik = 78003 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
@@ -147,6 +163,7 @@ shares = [{ class = "common", ticker = "PFE" }]
 [[company]]
 id = "ba"
 name = "Boeing"
+country = "US"
 ciks = [{ cik = 12927 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
@@ -156,6 +173,7 @@ shares = [{ class = "common", ticker = "BA" }]
 [[company]]
 id = "ups"
 name = "United Parcel Service"
+country = "US"
 ciks = [{ cik = 1090727 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
@@ -168,6 +186,7 @@ shares = [
 [[company]]
 id = "xom"
 name = "Exxon Mobil"
+country = "US"
 ciks = [{ cik = 34088, until = "2026-08-03" }, { cik = 2115436, from = "2026-08-03" }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
@@ -177,6 +196,7 @@ shares = [{ class = "common", ticker = "XOM" }]
 [[company]]
 id = "nee"
 name = "NextEra Energy"
+country = "US"
 ciks = [{ cik = 753308 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
@@ -186,6 +206,7 @@ shares = [{ class = "common", ticker = "NEE" }]
 [[company]]
 id = "dal"
 name = "Delta Air Lines"
+country = "US"
 ciks = [{ cik = 27904 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
@@ -195,8 +216,111 @@ shares = [{ class = "common", ticker = "DAL" }]
 [[company]]
 id = "fcx"
 name = "Freeport-McMoRan"
+country = "US"
 ciks = [{ cik = 831259 }]
 exchange = "NYSE"
 fiscal_year_end_month = 12
 industry = { sic = 1000, en = "Metal mining", es = "Minería de metales" }
 shares = [{ class = "common", ticker = "FCX" }]
+
+# Mexico. The reports come from the CNBV through Scriptorium, in IFRS. The ticker is the key of the company at the exchange. The series of each class of shares waits for the source of Mexican prices.
+
+[[company]]
+id = "walmex"
+name = "Walmart de México"
+country = "MX"
+cnbv = "WALMEX"
+exchange = "BMV"
+fiscal_year_end_month = 12
+industry = { en = "Retail stores", es = "Tiendas de autoservicio" }
+shares = [{ class = "common", ticker = "WALMEX" }]
+
+[[company]]
+id = "amx"
+name = "América Móvil"
+country = "MX"
+cnbv = "AMX"
+exchange = "BMV"
+fiscal_year_end_month = 12
+industry = { en = "Telecommunications", es = "Telecomunicaciones" }
+shares = [{ class = "common", ticker = "AMX" }]
+
+[[company]]
+id = "femsa"
+name = "FEMSA"
+country = "MX"
+cnbv = "FEMSA"
+exchange = "BMV"
+fiscal_year_end_month = 12
+industry = { en = "Beverages and convenience stores", es = "Bebidas y tiendas de conveniencia" }
+shares = [{ class = "common", ticker = "FEMSA" }]
+
+[[company]]
+id = "kof"
+name = "Coca-Cola FEMSA"
+country = "MX"
+cnbv = "KOF"
+exchange = "BMV"
+fiscal_year_end_month = 12
+industry = { en = "Soft drinks", es = "Refrescos" }
+shares = [{ class = "common", ticker = "KOF" }]
+
+[[company]]
+id = "bimbo"
+name = "Grupo Bimbo"
+country = "MX"
+cnbv = "BIMBO"
+exchange = "BMV"
+fiscal_year_end_month = 12
+industry = { en = "Bakery products", es = "Productos de panadería" }
+shares = [{ class = "common", ticker = "BIMBO" }]
+
+[[company]]
+id = "kimber"
+name = "Kimberly-Clark de México"
+country = "MX"
+cnbv = "KIMBER"
+exchange = "BMV"
+fiscal_year_end_month = 12
+industry = { en = "Paper and personal care products", es = "Productos de papel y cuidado personal" }
+shares = [{ class = "common", ticker = "KIMBER" }]
+
+[[company]]
+id = "asur"
+name = "Grupo Aeroportuario del Sureste"
+country = "MX"
+cnbv = "ASUR"
+exchange = "BMV"
+fiscal_year_end_month = 12
+industry = { en = "Airports", es = "Aeropuertos" }
+shares = [{ class = "common", ticker = "ASUR" }]
+
+[[company]]
+id = "gmexico"
+name = "Grupo México"
+country = "MX"
+cnbv = "GMEXICO"
+exchange = "BMV"
+fiscal_year_end_month = 12
+industry = { en = "Mining, railroads and infrastructure", es = "Minería, ferrocarriles e infraestructura" }
+shares = [{ class = "common", ticker = "GMEXICO" }]
+
+[[company]]
+id = "cemex"
+name = "Cemex"
+country = "MX"
+cnbv = "CEMEX"
+exchange = "BMV"
+fiscal_year_end_month = 12
+industry = { en = "Cement", es = "Cemento" }
+shares = [{ class = "common", ticker = "CEMEX" }]
+
+[[company]]
+id = "gruma"
+name = "Gruma"
+country = "MX"
+cnbv = "GRUMA"
+exchange = "BMV"
+fiscal_year_end_month = 12
+industry = { en = "Corn flour and tortillas", es = "Harina de maíz y tortillas" }
+shares = [{ class = "common", ticker = "GRUMA" }]

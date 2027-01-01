@@ -9,9 +9,6 @@ use serde::Deserialize;
 use crate::calendar::Slot;
 use crate::fact::Statement;
 
-/// Taxonomy of the tags that all companies share. Every year has its own version of it.
-const SHARED_TAXONOMY: &str = "/us-gaap/";
-
 /// How a measure behaves over time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -211,9 +208,9 @@ pub struct Measure {
     /// What it counts.
     #[serde(default)]
     pub quantity: Quantity,
-    /// Ways to read it from a filing, with the best one first.
+    /// Ways to read it from a filing, by the accounting standard of the filing, with the best one first.
     #[serde(default)]
-    pub tags: Vec<Alternative>,
+    pub tags: BTreeMap<String, Vec<Alternative>>,
     /// A statement without this line says that there was none of it, for example a dividend.
     #[serde(default)]
     pub none_when_absent: bool,
@@ -276,12 +273,35 @@ pub struct Exception {
     pub filing: String,
 }
 
+/// An accounting standard, with the lists of tags that all its companies share.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AccountingStandard {
+    /// Name that the numbers give, for example `us-gaap` or `ifrs`.
+    pub id: String,
+    /// A part of the namespace of each shared list. Every version of a list has its own namespace.
+    pub namespaces: Vec<String>,
+}
+
+impl AccountingStandard {
+    /// Tells whether a namespace is one of the shared lists of tags.
+    #[must_use]
+    pub fn shares(&self, namespace: &str) -> bool {
+        self.namespaces
+            .iter()
+            .any(|part| namespace.contains(part.as_str()))
+    }
+}
+
 /// The file with all measures.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Measures {
     /// Form of the file. An older app refuses a higher number.
     pub version: u32,
+    /// The accounting standards that the measures can read.
+    #[serde(rename = "standard")]
+    pub standards: Vec<AccountingStandard>,
     /// The measures in the order of the statements.
     #[serde(rename = "measure")]
     pub measures: Vec<Measure>,
@@ -296,8 +316,10 @@ pub(crate) struct Resolved {
     pub measure: Measure,
     /// The company has no such item.
     pub absent: bool,
-    /// How many of the first alternatives may use tags that the company invented.
-    pub own: usize,
+    /// Alternatives of the company. They go first, and they may use tags that the company invented.
+    pub own: Vec<Alternative>,
+    /// The company does not use the usual alternatives.
+    pub only: bool,
     /// Mistake of some filings, with the address of one that shows it.
     pub mistaken_unit: Option<(MistakenUnit, String)>,
     /// Numbers that are not used.
@@ -320,15 +342,36 @@ impl Resolved {
         })
     }
 
-    /// Tells whether an alternative may read a tag of a taxonomy.
-    pub fn accepts(&self, alternative: usize, term: &Term, namespace: &str) -> bool {
-        alternative < self.own
-            || namespace.contains(SHARED_TAXONOMY)
-            || term.origin == Origin::Cover
+    /// Lists the ways to read the measure from a filing of an accounting standard, with the best one first.
+    /// A standard without a list leaves only the alternatives of the company.
+    pub fn alternatives(&self, standard: &str) -> impl Iterator<Item = &Alternative> {
+        let usual = self.measure.tags.get(standard).filter(|_| !self.only);
+        self.own.iter().chain(usual.into_iter().flatten())
+    }
+
+    /// Lists every tag that some alternative reads, in any standard.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.own
+            .iter()
+            .chain(self.measure.tags.values().flatten())
+            .flat_map(|alternative| &alternative.0)
+            .flat_map(Term::names)
+    }
+
+    /// Tells whether an alternative may read a tag. `shared` says that all companies of the standard have
+    /// the tag. Only an alternative of the company reads a tag that the company invented.
+    pub fn accepts(&self, alternative: usize, term: &Term, shared: bool) -> bool {
+        alternative < self.own.len() || shared || term.origin == Origin::Cover
     }
 }
 
 impl Measures {
+    /// Returns an accounting standard by the name that the numbers give.
+    #[must_use]
+    pub fn standard(&self, id: &str) -> Option<&AccountingStandard> {
+        self.standards.iter().find(|standard| standard.id == id)
+    }
+
     /// Returns the position of a measure in the list.
     #[must_use]
     pub fn position(&self, id: &str) -> Option<usize> {
@@ -347,8 +390,28 @@ impl Measures {
             if !names.insert(measure.id.as_str()) {
                 mistakes.push(format!("{} is there twice", measure.id));
             }
-            if measure.tags.is_empty() && measure.formula.is_none() {
+            if measure.tags.values().all(Vec::is_empty) && measure.formula.is_none() {
                 mistakes.push(format!("{} has neither tags nor a formula", measure.id));
+            }
+            for standard in measure.tags.keys() {
+                if self.standard(standard).is_none() {
+                    mistakes.push(format!(
+                        "{} has tags of {standard}, which is not a standard of the file",
+                        measure.id
+                    ));
+                }
+            }
+        }
+        let mut standards = BTreeSet::new();
+        for standard in &self.standards {
+            if !standards.insert(standard.id.as_str()) {
+                mistakes.push(format!("the standard {} is there twice", standard.id));
+            }
+            if standard.namespaces.iter().any(String::is_empty) {
+                mistakes.push(format!(
+                    "the standard {} has an empty namespace, which accepts every tag",
+                    standard.id
+                ));
             }
         }
         let formulas = self
@@ -428,7 +491,8 @@ impl Measures {
                 let mut entry = Resolved {
                     measure: measure.clone(),
                     absent: false,
-                    own: 0,
+                    own: Vec::new(),
+                    only: false,
                     mistaken_unit: None,
                     wrong: Vec::new(),
                 };
@@ -437,12 +501,8 @@ impl Measures {
                         continue;
                     }
                     entry.absent |= exception.absent;
-                    entry.own = exception.tags.len();
-                    let usual = std::mem::take(&mut entry.measure.tags);
-                    entry.measure.tags.clone_from(&exception.tags);
-                    if !exception.only {
-                        entry.measure.tags.extend(usual);
-                    }
+                    entry.own.splice(0..0, exception.tags.iter().cloned());
+                    entry.only |= exception.only;
                     if let Some(mistake) = &exception.mistaken_unit {
                         entry.mistaken_unit = Some((mistake.clone(), exception.filing.clone()));
                     }

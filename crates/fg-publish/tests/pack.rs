@@ -129,7 +129,7 @@ fn a_new_filing_makes_a_new_batch_and_leaves_the_old_files() {
     let all_files = content(&folder.join("published"));
     assert_eq!(
         all_files.len(),
-        old_files.len() + FileKind::OF_FILINGS.len(),
+        old_files.len() + FileKind::of_filings(&second.filings).len(),
         "the same prices are not published again"
     );
     for (path, old) in &old_files {

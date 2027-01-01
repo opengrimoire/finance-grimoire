@@ -193,7 +193,7 @@ impl Published {
         }
         let mut kinds = Vec::new();
         if !new.is_empty() {
-            kinds.extend(FileKind::OF_FILINGS);
+            kinds.extend(FileKind::of_filings(new.iter().map(|entry| &entry.filing)));
         }
         if has_new_prices {
             kinds.push(FileKind::Prices);

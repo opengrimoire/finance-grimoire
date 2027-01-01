@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::Url;
 
-use crate::company::{Filing, is_accession, is_file_name};
+use crate::company::{Filing, is_file_name};
 use crate::hash::sha256_of;
 
 /// Form of the files of a batch. An app does not read files with a higher number.
@@ -45,8 +45,15 @@ pub enum FileKind {
 impl FileKind {
     /// Every kind.
     pub const ALL: [Self; 4] = [Self::Facts, Self::Lines, Self::Pages, Self::Prices];
-    /// The kinds that every batch with filings has.
-    pub const OF_FILINGS: [Self; 3] = [Self::Facts, Self::Lines, Self::Pages];
+    /// The kinds that a batch with these filings has. Only a source with pages gives the file of pages.
+    #[must_use]
+    pub fn of_filings<'a>(filings: impl IntoIterator<Item = &'a Filing>) -> Vec<Self> {
+        let mut kinds = vec![Self::Facts, Self::Lines];
+        if filings.into_iter().any(|filing| filing.source.has_pages()) {
+            kinds.push(Self::Pages);
+        }
+        kinds
+    }
 
     /// Returns the end of the file name.
     #[must_use]
@@ -119,7 +126,7 @@ impl Batch {
             expect(is_hash(&file.sha256), &file.sha256)?;
         }
         for filing in &self.filings {
-            expect(is_accession(&filing.accession), &filing.accession)?;
+            expect(filing.is_named_by_its_source(), &filing.accession)?;
             for document in &filing.documents {
                 expect(is_file_name(&document.name), &document.name)?;
                 expect(is_hash(&document.sha256), &document.sha256)?;
@@ -137,7 +144,7 @@ impl Batch {
         let needed = if self.filings.is_empty() {
             vec![FileKind::Prices]
         } else {
-            FileKind::OF_FILINGS.to_vec()
+            FileKind::of_filings(&self.filings)
         };
         let kinds: BTreeSet<FileKind> = self.files.iter().map(|file| file.kind).collect();
         let pages = self.page_names();
@@ -176,6 +183,7 @@ impl Batch {
     pub fn page_names(&self) -> Vec<String> {
         self.filings
             .iter()
+            .filter(|filing| filing.source.has_pages())
             .flat_map(|filing| {
                 filing
                     .documents

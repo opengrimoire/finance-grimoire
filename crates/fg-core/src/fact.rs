@@ -75,6 +75,75 @@ impl PlaceKind {
     }
 }
 
+/// Where a filing was published.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    /// The Securities and Exchange Commission of the United States.
+    #[default]
+    Sec,
+    /// The Comisión Nacional Bancaria y de Valores of Mexico.
+    Cnbv,
+}
+
+impl Source {
+    /// All sources.
+    pub const ALL: [Self; 2] = [Self::Sec, Self::Cnbv];
+
+    /// Longest identifier that the CNBV gives to a report.
+    const LONGEST_CNBV_NUMBER: usize = 12;
+
+    /// Returns the name in the data files.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sec => "sec",
+            Self::Cnbv => "cnbv",
+        }
+    }
+
+    /// Reads a name of the data files.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|source| source.name() == name)
+    }
+
+    /// Tells whether the text has the form of the identifiers that the source gives to its filings.
+    ///
+    /// The identifier is also the name of a folder, so it has only digits and hyphens.
+    #[must_use]
+    pub fn names_filing(self, text: &str) -> bool {
+        match self {
+            Self::Sec => {
+                text.len() == 20
+                    && text
+                        .bytes()
+                        .enumerate()
+                        .all(|(position, byte)| match position {
+                            10 | 13 => byte == b'-',
+                            _ => byte.is_ascii_digit(),
+                        })
+            }
+            Self::Cnbv => {
+                (1..=Self::LONGEST_CNBV_NUMBER).contains(&text.len())
+                    && text.bytes().all(|byte| byte.is_ascii_digit())
+            }
+        }
+    }
+
+    /// Tells whether the documents of a filing are pages that the app shows. The other sources publish a file
+    /// of data without a page.
+    #[must_use]
+    pub fn has_pages(self) -> bool {
+        match self {
+            Self::Sec => true,
+            Self::Cnbv => false,
+        }
+    }
+}
+
 /// Where a document shows a fact.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Place {
@@ -92,11 +161,13 @@ pub struct Place {
 /// The filing that a row comes from.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FilingKey {
-    /// Identifier of the filer at the SEC.
-    pub cik: i64,
-    /// Identifier of the filing.
+    /// Where it was published.
+    pub source: Source,
+    /// Identifier of the filer at the SEC. A filing of another source has none.
+    pub cik: Option<i64>,
+    /// Identifier that the source gives to the filing.
     pub accession: String,
-    /// For example `10-K`.
+    /// For example `10-K`, or `4D` for an audited fourth quarter in Mexico.
     pub form: String,
     /// Day on which the numbers became public.
     pub filed: Date,

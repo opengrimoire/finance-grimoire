@@ -187,7 +187,8 @@ mod tests {
                 })
                 .to_vec(),
             filings: vec![Filing {
-                cik: 1,
+                source: fg_data::company::Source::Sec,
+                cik: Some(1),
                 accession: accession.to_owned(),
                 form: "10-K".to_owned(),
                 filed: date(2026, 2, 1),

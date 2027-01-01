@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+pub use fg_core::fact::Source;
 use fg_core::fact::{Fact, Line};
 use fg_core::market::Price;
 use serde::{Deserialize, Serialize};
@@ -59,8 +60,12 @@ pub struct Document {
 /// A filing with the documents that the app can show.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Filing {
-    /// Identifier of the filer at the SEC.
-    pub cik: i64,
+    /// Where it was published. A list from before the second source has only filings of the SEC.
+    #[serde(default)]
+    pub source: Source,
+    /// Identifier of the filer at the SEC. A filing of another source has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cik: Option<i64>,
     /// Identifier of the filing.
     pub accession: String,
     /// For example `10-K`.
@@ -71,6 +76,15 @@ pub struct Filing {
     pub period: jiff::civil::Date,
     /// The main document comes first.
     pub documents: Vec<Document>,
+}
+
+impl Filing {
+    /// Tells whether the filing has the identifiers that its source gives. The SEC also numbers the filer.
+    #[must_use]
+    pub fn is_named_by_its_source(&self) -> bool {
+        self.source.names_filing(&self.accession)
+            && (self.source != Source::Sec || self.cik.is_some())
+    }
 }
 
 /// Content of `installed.json`.
@@ -272,19 +286,6 @@ impl Company {
     }
 }
 
-/// Tells whether a text has the form `0000320193-26-000026`.
-#[must_use]
-pub fn is_accession(name: &str) -> bool {
-    name.len() == 20
-        && name
-            .bytes()
-            .enumerate()
-            .all(|(position, byte)| match position {
-                10 | 13 => byte == b'-',
-                _ => byte.is_ascii_digit(),
-            })
-}
-
 /// Tells whether a text is a plain file name on every system.
 #[must_use]
 pub fn is_file_name(name: &str) -> bool {
@@ -304,8 +305,14 @@ mod tests {
 
     #[test]
     fn a_name_stays_inside_the_folder() {
-        assert!(is_accession("0000320193-26-000026"));
-        assert!(!is_accession("..") && !is_accession("0000320193-26-00002/"));
+        assert!(Source::Sec.names_filing("0000320193-26-000026"));
+        assert!(Source::Cnbv.names_filing("477391"));
+        for name in ["..", "0000320193-26-00002/", "477391"] {
+            assert!(!Source::Sec.names_filing(name), "{name}");
+        }
+        for name in ["", "..", "47739/", "0000320193-26-000026"] {
+            assert!(!Source::Cnbv.names_filing(name), "{name}");
+        }
         assert!(is_file_name("aapl-20260926.htm"));
         for name in [
             "",
