@@ -393,4 +393,30 @@ describe("a file of a company that files with the CNBV", () => {
       en.export.archives.cnbv.name,
     );
   });
+
+  it("says the unit of each number of a comparison when a company changed its currency", async () => {
+    const contents = await Promise.all(
+      (["ba", "cemex"] as const).map(async (company): Promise<Content> => ({
+        company,
+        name: NAMES[company],
+        statement: await fixtureBackend.statement(company, "income", "years"),
+      })),
+    );
+    const wanted = { measure: "revenue", periods: "years", years: undefined, isIndexed: false } as const;
+    const comparable = compare(contents, wanted, en, ENGLISH.format);
+    const line = measureLabel("revenue", en);
+    const source = { comparable, line, title: `Compare, ${line}`, remarks: [], hasPrices: false };
+    const table = await comparedExport(fixtureBackend, source, ENGLISH);
+    expectAllowed(excelOf(table.title, [table], DAY, ENGLISH));
+
+    const [names, ...rows] = csvOf(table, ENGLISH).sheets[0]?.rows.map(readRow) ?? [];
+    const unitOf = (company: Company, year: string): string | undefined => {
+      const ending = `${year}, ${en.export.unit.toLowerCase()}`;
+      const column = names?.findIndex((name) => name?.endsWith(ending)) ?? -1;
+      return rows.find(([name]) => name === NAMES[company])?.[column];
+    };
+    expect(unitOf("cemex", "2017")).toBe("MXN");
+    expect(unitOf("cemex", "2019")).toBe("USD");
+    expect(unitOf("ba", "2019")).toBe("USD");
+  });
 });

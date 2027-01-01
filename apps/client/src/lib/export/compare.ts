@@ -31,40 +31,49 @@ async function explainRow(
   });
 }
 
-/** Prepares a comparison for a file. Companies end their periods on other days, so each number has its days beside it. */
+/**
+ * Prepares a comparison for a file. Companies end their periods on other days, so each number has its days beside
+ * it. A company can change the currency of its filings, and then each number has its unit beside it too.
+ */
 export async function comparedExport(
   backend: Backend,
   { comparable, line, title, remarks, hasPrices }: ComparedSource,
   language: Language,
 ): Promise<ExportTable> {
   const { t } = language;
+  const explained = await Promise.all(
+    comparable.rows.map(async (row) => ({ row, figures: await explainRow(backend, row.key, row.figures) })),
+  );
+  const hasMixedUnits = explained.some(({ figures }) => unitCell(figures).units.length > 1);
   const columns = comparable.columns.flatMap(({ over, name }) => {
     const period = t.compare.period(over ?? "", name);
-    const days = [t.compare.end, ...(hasPrices ? [t.valuation.priceDay] : [])];
+    const beside = [
+      ...(hasMixedUnits ? [{ head: t.export.unit, width: WIDTHS.unit }] : []),
+      { head: t.compare.end, width: WIDTHS.day },
+      ...(hasPrices ? [{ head: t.valuation.priceDay, width: WIDTHS.day }] : []),
+    ];
     return [
       namedColumn(period, WIDTHS.number),
-      ...days.map((day) => ({
-        heads: [textCell(day)],
-        name: `${period}, ${day.toLowerCase()}`,
-        width: WIDTHS.day,
+      ...beside.map(({ head, width }) => ({
+        heads: [textCell(head)],
+        name: `${period}, ${head.toLowerCase()}`,
+        width,
       })),
     ];
   });
-  const rows = await Promise.all(
-    comparable.rows.map(async ({ key, label, figures: shown, days }) => {
-      const figures = await explainRow(backend, key, shown);
-      const cells = figures.flatMap((figure, index): TableCell[] => [
-        figure ? { kind: "figure", figure, company: label, line } : EMPTY,
-        dateCell(shown[index]?.period.end),
-        ...(hasPrices ? [dateCell(days?.[index])] : []),
-      ]);
-      return {
-        kind: "line",
-        depth: 0,
-        cells: [textCell(label), textCell(line), unitCell(figures), ...cells],
-      } as const;
-    }),
-  );
+  const rows = explained.map(({ row: { label, figures: shown, days }, figures }) => {
+    const cells = figures.flatMap((figure, index): TableCell[] => [
+      figure ? { kind: "figure", figure, company: label, line } : EMPTY,
+      ...(hasMixedUnits ? [unitCell([figure])] : []),
+      dateCell(shown[index]?.period.end),
+      ...(hasPrices ? [dateCell(days?.[index])] : []),
+    ]);
+    return {
+      kind: "line",
+      depth: 0,
+      cells: [textCell(label), textCell(line), unitCell(figures), ...cells],
+    } as const;
+  });
   return {
     sheet: t.export.sheets.compare,
     title,
