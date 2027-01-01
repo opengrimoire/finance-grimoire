@@ -23,9 +23,9 @@ use fg_publish::table::Table;
 use fg_publish::verify::Public;
 use jiff::Timestamp;
 
-/// Why a company of another source than the SEC has no comparison.
-const NO_SECOND_READING: &str =
-    "only the SEC publishes a second reading of the numbers to compare with";
+/// What the comparison says about a company of another source than the SEC.
+const ONLY_WITH_ITSELF: &str =
+    "compared only with itself, because only the SEC publishes a second reading of the numbers";
 
 const USAGE: &str = "Usage:
   fg-publish table <folder of the rules> <folder of all companies> <company> <income|balance|cash_flow|ratios|valuation> <year|quarter|last_twelve_months>
@@ -111,19 +111,15 @@ fn run(words: &[&str]) -> Result<String, Box<dyn Error>> {
             Ok(lines.join("\n"))
         }
         ["compare", rules, companies, wanted @ ..] => {
-            let rules = Path::new(rules);
-            let selection = by_second_reading(rules, chosen(rules, wanted)?)?;
-            if !wanted.is_empty() && !selection.left_out.is_empty() {
-                return Err(
-                    format!("{}: {NO_SECOND_READING}", selection.left_out.join(", ")).into(),
-                );
-            }
-            let mut text = compare_all(rules, Path::new(companies), &selection.taken)?;
-            if !selection.left_out.is_empty() {
-                text.push_str(&format!(
-                    "Not compared ({NO_SECOND_READING}): {}",
-                    selection.left_out.join(", ")
-                ));
+            let (rules, companies) = (Path::new(rules), Path::new(companies));
+            // A company that the maintainer named must be here. Without names, the rules can have more companies
+            // than this device.
+            let (here, absent): (Vec<String>, Vec<String>) = chosen(rules, wanted)?
+                .into_iter()
+                .partition(|company| !wanted.is_empty() || companies.join(company).is_dir());
+            let mut text = compare_all(rules, companies, &by_second_reading(rules, here)?)?;
+            if !absent.is_empty() {
+                text.push_str(&format!("No files on this device: {}", absent.join(", ")));
             }
             Ok(text)
         }
@@ -224,22 +220,37 @@ fn server<'a, 'b>(words: &'b [&'a str]) -> (Option<&'a str>, &'b [&'a str]) {
     }
 }
 
-/// Compares some companies with the numbers of the SEC. A difference without a reason is an error.
+/// Compares the numbers of some companies. A company with a second reading is compared with the numbers of the
+/// SEC, and every company with itself. A difference without a reason is an error.
 fn compare_all(
     rules: &Path,
     companies: &Path,
-    wanted: &[String],
+    selection: &Selection,
 ) -> Result<String, Box<dyn Error>> {
     let explanations: Explanations = read_rules(&rules.join("differences.toml"))?;
     let mut text = String::new();
     let mut problems = 0;
-    for company in wanted {
+    let with_reading = selection.with_reading.iter().map(|company| (company, true));
+    let alone = selection.alone.iter().map(|company| (company, false));
+    for (company, has_reading) in with_reading.chain(alone) {
         let source =
             Source::read(rules, companies, company).map_err(|error| of_company(company, error))?;
-        let reference = read_facts(&companies.join(company).join("reference.parquet"))
-            .map_err(|error| of_company(company, error))?;
-        let one = report(company, &compare(&source, &reference), &explanations);
+        let reference = if has_reading {
+            let facts = read_facts(&companies.join(company).join("reference.parquet"))
+                .map_err(|error| of_company(company, error))?;
+            Some(facts)
+        } else {
+            None
+        };
+        let one = report(
+            company,
+            &compare(&source, reference.as_deref()),
+            &explanations,
+        );
         text.push_str(&one.text);
+        if !has_reading {
+            text.push_str(&format!("  {ONLY_WITH_ITSELF}\n"));
+        }
         problems += one.problems;
     }
     if problems > 0 {
@@ -297,29 +308,22 @@ fn sign(
         }
     }
     let selection = by_second_reading(rules, review.unchecked.clone())?;
-    if !review.test && !selection.left_out.is_empty() {
-        return Err(format!(
-            "{}: {NO_SECOND_READING}. Only a list for tests takes these companies, because nobody decided yet who signs their data.",
-            selection.left_out.join(", ")
-        )
-        .into());
-    }
-    compare_all(rules, companies, &selection.taken)?;
+    compare_all(rules, companies, &selection)?;
     println!("{review}");
-    match selection.taken.len() {
-        0 if selection.left_out.is_empty() => {
-            println!("Comparison with the SEC: not needed, because all numbers were signed before")
-        }
-        0 => {}
-        count => println!(
-            "Comparison with the SEC: every difference has a reason, in {count} of {} companies",
-            catalog.companies.len()
-        ),
+    if review.unchecked.is_empty() {
+        println!("Comparison: not needed, because all numbers were signed before");
     }
-    if !selection.left_out.is_empty() {
+    if !selection.with_reading.is_empty() {
         println!(
-            "Not compared ({NO_SECOND_READING}): {}",
-            selection.left_out.join(", ")
+            "Comparison with the SEC: every difference has a reason, in {} of {} companies",
+            selection.with_reading.len(),
+            catalog.companies.len()
+        );
+    }
+    if !selection.alone.is_empty() {
+        println!(
+            "Every difference has a reason, but these companies are {ONLY_WITH_ITSELF}: {}",
+            selection.alone.join(", ")
         );
     }
     if !review.withdrawn.is_empty() && !withdraw {
@@ -352,22 +356,25 @@ fn of_company(company: &str, error: impl Error) -> String {
     format!("{company}: {error}")
 }
 
-/// Companies that a step works on, and the ones that it leaves out.
+/// Companies by what their numbers are compared with: the second reading of the SEC, or only each other.
 #[derive(Debug, PartialEq, Eq)]
 struct Selection {
-    taken: Vec<String>,
-    left_out: Vec<String>,
+    with_reading: Vec<String>,
+    alone: Vec<String>,
 }
 
-/// Takes the companies that have a second reading of their numbers, and leaves out the other ones.
+/// Sorts companies by whether a second reading of their numbers exists.
 fn by_second_reading(rules: &Path, companies: Vec<String>) -> Result<Selection, RulesError> {
     let list = read_companies(&rules.join("companies.toml"))?;
-    let (taken, left_out) = companies.into_iter().partition(|id| {
+    let (with_reading, alone) = companies.into_iter().partition(|id| {
         list.companies
             .iter()
             .any(|one| one.id == *id && one.has_second_reading())
     });
-    Ok(Selection { taken, left_out })
+    Ok(Selection {
+        with_reading,
+        alone,
+    })
 }
 
 /// Returns the wanted companies, or all of them.
@@ -457,7 +464,7 @@ mod tests {
     use super::{Selection, by_second_reading};
 
     #[test]
-    fn only_companies_of_the_sec_are_compared() {
+    fn companies_without_a_second_reading_are_compared_alone() {
         let rules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let names = ["aapl", "walmex", "msft", "unknown"]
             .map(str::to_owned)
@@ -465,8 +472,8 @@ mod tests {
         assert_eq!(
             by_second_reading(&rules, names).expect("valid rules"),
             Selection {
-                taken: vec!["aapl".to_owned(), "msft".to_owned()],
-                left_out: vec!["walmex".to_owned(), "unknown".to_owned()],
+                with_reading: vec!["aapl".to_owned(), "msft".to_owned()],
+                alone: vec!["walmex".to_owned(), "unknown".to_owned()],
             }
         );
     }

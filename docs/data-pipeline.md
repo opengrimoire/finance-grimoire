@@ -16,7 +16,7 @@ The command runs these steps, and each one stops the build when something is wro
 | `extract` | Reads each new filing with Arelle, and writes the facts, the lines of the statements and the places of the numbers. |
 | `reference` | Downloads the numbers that the SEC itself read from the same filings. Only the next step uses them. |
 | `prices` | Downloads the price files of the SEC that are missing, and writes the closing prices of each company. It prints one line about each share, and every change that a person must look at. |
-| `compare` | Compares our numbers with those of the SEC, each total with its lines, and each year with its quarters. Amounts for each share only need to be close, because the number of shares changes. |
+| `compare` | Compares our numbers with those of the SEC, each total with its lines, and each year with its quarters. A company without a second reading at the SEC has only the last two. Amounts for each share only need to be close, because the number of shares changes. |
 | `pack` | Cleans the pages of the new filings, and writes them with their numbers as a new batch. |
 
 - To build only some companies, name them: `pnpm run data:build aapl msft`.
@@ -45,6 +45,17 @@ Run the build. The new filing goes into a new batch, and old files stay as they 
 1. Look at the numbers with the commands below, and read the filing.
 2. Usually a rule needs a change. For example, the company uses a new tag for a line. Correct `data/measures.toml`.
 3. Only if our number is right, write the reason in `data/differences.toml` with a link to the filing.
+
+The command does not ask for a reason when the filings themselves prove the difference. It lists such a difference as "settled by the filings", with its size and one of these notes:
+
+| Note | What the filings show |
+| --- | --- |
+| a later filing restates only some of the periods | The quarters added up to the year before a later filing changed some of them. |
+| the quarters of the company do not add up to its own amount since the start of the year | The first values that the company gave for its quarters differ from the first value that it gave for the six or nine months. A company does this when it states earlier quarters again. |
+| the filings give two values for a part of the year | Two filings give different values for the same period and the same line. |
+| the lines of this quarter come from other filings than their total | A quarter is the difference of two filings, and a line of the sum comes from other filings than the total. |
+
+The last three notes need the same lines in every period of the year. A line that is zero in the whole year does not count. A year with quarters in two currencies has no sum, so the command counts it as skipped.
 
 A share split needs an entry in `data/splits.toml`.
 
@@ -104,11 +115,11 @@ The command reads the files of a company with the rules of this app. It copies t
 
 After the import, `fg-publish table`, `gaps` and `pack` work as for a company of the SEC. A Mexican company has no pages and no prices, so its batch has only `facts` and `lines`.
 
-`compare` checks our numbers against the ones that the SEC read. Only the SEC publishes such a second reading, so a Mexican company has no comparison. Scriptorium makes its own checks of these reports. Without names, `compare` takes the companies of the SEC and names the other ones. With the name of a Mexican company, it stops.
+`compare` checks our numbers against the ones that the SEC read. Only the SEC publishes such a second reading. So the command compares a Mexican company only with itself: each total with its lines, and each year with its quarters. The report says so under the name of the company. Without names, `compare` takes the companies that have files on this device and names the other ones.
 
 Without names, `pack` takes the companies that have files on this device and names the other ones. So `pnpm run data:build` still works on a device that has only the companies of the United States.
 
-`sign` refuses a new company that has no comparison. It takes one only with the keys for tests, and it names each one before it signs. So a rehearsal shows the Mexican companies in the app, and no real list can have them yet.
+**Proposed:** `sign` takes a company that is compared only with itself, and names each one before it asks for the approval. The app shows the kind of comparison on the page of each company.
 
 To see them in the app, use the folder for trials as the data folder:
 
@@ -118,7 +129,7 @@ FG_DATA_DIR=<folder for trials> pnpm run data:rehearse --app
 
 `crates/fg-publish/tests/fixtures/scriptorium` has a small invented example of the files of Scriptorium. The tests of the import read it, so a change of form in Scriptorium must also change this copy.
 
-**Not decided:** where the files of Mexico are published and which project signs them. Until then, pack them only into a folder for trials, and sign them only with the keys for tests.
+**Proposed:** Finance Grimoire signs everything that its app shows, with its one publishing key and its one list, on the same host as the data of the United States. Scriptorium publishes its own files apart, for other projects. The maintainer approved this direction on 2027-01-01 and has published no Mexican data yet. Until the first real list with a Mexican company, pack them only into a folder for trials, and sign them only with the keys for tests.
 
 ## Rules
 
