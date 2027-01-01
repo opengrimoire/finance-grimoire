@@ -5,11 +5,11 @@
   import Amount from "$lib/figure/Amount.svelte";
   import Mark from "$lib/chart/Mark.svelte";
   import type { Slot } from "$lib/chart/chart";
-  import { rowStyle } from "$lib/format/format";
+  import { currencyOf, rowStyle } from "$lib/format/format";
   import { words } from "$lib/texts/index.svelte";
   import { labelWidthFor } from "./fit";
   import { isInRange, moveInGrid, type Position, rangeOf, toTabSeparated } from "./grid";
-  import { type Cell, type Column, figuresOf, type Row } from "./table";
+  import { type Cell, type Column, currenciesOf, figuresOf, type Row } from "./table";
 
   interface Props {
     /** Name of the table for a screen reader. */
@@ -83,6 +83,10 @@
   const unit = $derived(words.format.tableUnit(figures, scale));
   /** The line above the table. */
   const above = $derived([unit, note].filter(Boolean).join(". "));
+  /** The currencies of each column, for a company that changed the currency of its filings. */
+  const currencies = $derived(currenciesOf(rows, columns.length));
+  /** Whether the columns say their currency. They do not when all have the same ones, as in a comparison. */
+  const hasCurrencyLine = $derived(new Set(currencies?.flatMap((codes) => codes.join() || [])).size > 1);
   const styles = $derived(rows.map((row) => rowStyle(figuresOf(row), scale)));
   const headings = $derived(rows.map((row) => row.figures.length === 0));
 
@@ -222,7 +226,9 @@
       return [row.label, ...numbers].slice(left, right + 1);
     });
     if (left > 0 || right === 0) return toTabSeparated(lines);
-    const periods = columns.map(({ over, name }) => (over === undefined ? name : `${over} ${name}`));
+    const periods = columns.map(({ over, name }, column) =>
+      [over, name, hasCurrencyLine && currencies?.[column]?.join(", ")].filter(Boolean).join(" "),
+    );
     return toTabSeparated([[unit, ...periods].slice(0, right + 1), ...lines]);
   }
 
@@ -348,14 +354,16 @@
             >
               {overLabel}
             </td>
-            {#each columns as column (column.key)}
+            {#each columns as column, order (column.key)}
               <th
                 scope="col"
                 style:min-width={columnWidth === undefined ? undefined : `${String(columnWidth)}px`}
                 class="sticky top-0 z-30 min-w-22 snap-start border-b border-rule-strong bg-surface px-2 pb-1 text-right align-bottom font-normal whitespace-nowrap text-text-2"
               >
                 {#if column.over !== undefined}<span class="block text-note">{column.over}</span>{/if}
-                {column.name}
+                {column.name}{#if hasCurrencyLine}
+                  <span class="block text-note">{currencies?.[order]?.join(", ") || "\u00a0"}</span>
+                {/if}
               </th>
             {/each}
           </tr>
@@ -433,6 +441,10 @@
                   >
                     {#if figure}
                       <Amount {figure} style={styles[index] ?? { scale }} marked={isMarked} />
+                      {const currency = $derived("value" in figure ? currencyOf(figure.unit) : undefined)}
+                      {#if currency !== undefined && (currencies?.[order]?.length ?? 0) > 1}
+                        <span class={["ml-1 text-note", !isMarked && "text-text-2"]}>{currency}</span>
+                      {/if}
                       {const day = $derived(row.days?.[order])}
                       {#if day !== undefined}
                         <span class={["block text-note", !isMarked && "text-text-2"]}>

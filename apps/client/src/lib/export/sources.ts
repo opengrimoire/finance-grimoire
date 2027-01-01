@@ -1,4 +1,6 @@
 import { type Figure, type Forecast, type FormulaName, type Parameters } from "$lib/backend";
+import { shortFormName } from "$lib/filing/names";
+import { TRAITS } from "$lib/filing/sources";
 import { originalAddress } from "$lib/source/address";
 import { labelOf, notesOf, originOf, sentenceOf, withFormula } from "$lib/source/sentence";
 import { exactUnit, type FigureCell, type Language, WIDTHS } from "./table";
@@ -122,8 +124,8 @@ function versionOf(figure: Figure, language: Language): string {
   if (!("value" in figure)) return sentenceOf(figure, language);
   const value = `${figure.value} ${exactUnit(figure.unit, language)}`;
   if (figure.state !== "reported") return `${value} (${t.source.calculatedFrom})`;
-  const { form, filed } = figure.source.filing;
-  return `${value} (${t.source.filed(form, format.date(filed))})`;
+  const { filing } = figure.source;
+  return `${value} (${t.source.filed(shortFormName(filing, t), format.date(filing.filed))})`;
 }
 
 function parametersOf(parameters: Parameters, unit: string, { format, t }: Language): string[] {
@@ -170,10 +172,14 @@ function kindOf(figure: Figure, { t }: Language): string {
   return "value" in figure ? kinds[figure.state] : kinds.none;
 }
 
-/** Returns the page that shows a number. */
-function pageOf(figure: Figure): SheetCell {
+/** Returns the page that shows a number. A filing without pages gives the name of its data file and the fact. */
+function pageOf(figure: Figure, { t }: Language): SheetCell {
   const link = (address: string | null): SheetCell => (address === null ? EMPTY : { kind: "link", address });
-  if (figure.state === "reported") return link(originalAddress(figure.source, figure.source.place));
+  if (figure.state === "reported") {
+    const { place, filing } = figure.source;
+    if (TRAITS[filing.source].hasPages) return link(originalAddress(figure.source, place) ?? null);
+    return textCell(t.export.sources.fileOf(place.document, place.anchor));
+  }
   if (figure.state === "given") return link(figure.address);
   return figure.state === "price" && figure.origin.name !== "typed" ? link(figure.origin.address) : EMPTY;
 }
@@ -197,10 +203,10 @@ function rowOf(entry: Entry, index: number, entries: readonly Entry[], language:
     textCell("value" in figure ? exactUnit(figure.unit, language) : ""),
     textCell(kindOf(figure, language)),
     textCell(calculationOf(entry, entries, language)),
-    textCell(source?.filing.form),
+    textCell(source && shortFormName(source.filing, language.t)),
     dateCell(source?.filing.filed),
     textCell(source?.tag),
-    pageOf(figure),
+    pageOf(figure, language),
     textCell(remarksOf(figure, language).join(" ")),
   ];
   return { kind: "line", depth: 0, cells };

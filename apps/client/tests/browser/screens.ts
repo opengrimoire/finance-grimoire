@@ -9,7 +9,7 @@ import {
   openFilings,
   openReported,
 } from "./company";
-import { numberOf, openCompare, toggleCompanies } from "./compare";
+import { numberOf, openCompare, openCompareFirst, toggleCompanies } from "./compare";
 import { explainRow, explanation } from "./explain";
 import { answerDialog, chooseFile, exportButton } from "./export";
 import { forecastChart, openForecast } from "./forecast";
@@ -431,6 +431,41 @@ export const SCREENS: readonly Screen[] = [
     open: async (page: Page): Promise<void> => {
       await enlargeText(page);
       await openCompare(page);
+    },
+  },
+  { name: "mexico-statement", open: (page) => openCompany(page, "Cemex") },
+  {
+    name: "mexico-annual",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page, "Cemex");
+      await page.getByRole("combobox", { name: /^(Periods|Periodos)/u }).click();
+      await page.getByRole("option", { name: /^(Years|Años)$/u }).click();
+      await page.getByRole("grid").waitFor();
+    },
+  },
+  {
+    name: "mexico-compare",
+    open: async (page: Page): Promise<void> => {
+      await openCompareFirst(page);
+      await numberOf(page, "Cemex", /\d/u).first().waitFor();
+    },
+  },
+  {
+    name: "mexico-source",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page, "Cemex");
+      await page.getByRole("gridcell").filter({ hasText: /\d/u }).last().click();
+      await page.getByRole("complementary").getByRole("term").first().waitFor();
+    },
+  },
+  { name: "mexico-ratios", open: (page) => openRatios(page, "Cemex") },
+  { name: "mexico-valuation", open: (page) => openValuation(page, "Cemex") },
+  {
+    name: "mexico-filings",
+    open: async (page: Page): Promise<void> => {
+      await openCompany(page, "Cemex");
+      await page.getByRole("tab", { name: /Filings|Reportes/u }).click();
+      await page.getByRole("table").waitFor();
     },
   },
   { name: "settings", open: openSettings },

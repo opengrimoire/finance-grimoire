@@ -11,10 +11,12 @@
     style: Style;
     /** It is the number that is being checked. */
     marked: boolean;
+    /** Code of the currency, when the numbers beside this one have other currencies. */
+    currency?: string | undefined;
     oncheck: (button: HTMLButtonElement) => void;
   }
 
-  const { label, figure, style, marked, oncheck, ...rest }: Props = $props();
+  const { label, figure, style, marked, currency, oncheck, ...rest }: Props = $props();
 </script>
 
 <!-- A number outside a table of numbers. It looks and works like the ones inside. -->
@@ -34,4 +36,7 @@
 >
   <span class="sr-only">{label}</span>
   <Amount {figure} {style} {marked} />
+  {#if currency !== undefined}
+    <span class={["ml-1 text-note", !marked && "text-text-2"]}>{currency}</span>
+  {/if}
 </button>

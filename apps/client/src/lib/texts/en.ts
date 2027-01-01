@@ -2,13 +2,17 @@ import { explanations } from "./explanations/en";
 
 /** Every text of the interface in English. The type of this object is the contract of the other languages. */
 export const en = {
-  currencies: { USD: "US dollars" } as Readonly<Record<string, string>>,
+  currencies: { USD: "US dollars", MXN: "Mexican pesos" } as Readonly<Record<string, string>>,
   units: {
-    /** The one line above a table. `scale` is a power of ten. */
-    table: (scale: number, currency: string, has: { shares: boolean; perShare: boolean }): string => {
+    /** The one line above a table. `scale` is a power of ten. A company that changed its currency has two. */
+    table: (
+      scale: number,
+      currencies: readonly string[],
+      has: { shares: boolean; perShare: boolean },
+    ): string => {
       const many =
         { 0: "", 3: "Thousands of ", 6: "Millions of ", 9: "Billions of ", 12: "Trillions of " }[scale] ?? "";
-      const what = currency + (has.shares ? " and shares" : "");
+      const what = new Intl.ListFormat("en-GB").format([...currencies, ...(has.shares ? ["shares"] : [])]);
       return many + what + (has.perShare ? ", except per share" : "");
     },
     perShare: (currency: string): string => `${currency} per share`,
@@ -291,6 +295,8 @@ export const en = {
       filings: "Filings",
     },
     yearEnds: (exchange: string, month: string): string => `${exchange}, year ends in ${month}`,
+    /** The accounting standards, by their name in the rules of the measures. */
+    standards: { ifrs: "IFRS", "us-gaap": "US GAAP" } as Readonly<Record<string, string>>,
     periodsLabel: "Periods",
     periods: { quarters: "Quarters", years: "Years", last_twelve_months: "Last 12 months" },
     lengthLabel: "Number of years",
@@ -335,6 +341,8 @@ export const en = {
     empty: "There are no numbers.",
     /** Names a chart above a table. */
     of: (table: string, rows: string): string => `Chart of ${table}: ${rows}`,
+    /** Names one of the charts that show the same rows in different units. */
+    ofUnit: (table: string, rows: string, unit: string): string => `Chart of ${table} in ${unit}: ${rows}`,
     show: "Show chart",
     hide: "Hide chart",
     choose: "Click the name of a line in the table to show it in the chart.",
@@ -367,6 +375,9 @@ export const en = {
       `100 is the number of each company in the first column, ${over.toLowerCase()} ${name}`,
     noBase:
       "These companies have no period in which all of them have a number, so the table shows the values.",
+    /** Says that the companies follow different accounting standards, and which company follows which. */
+    standards: (groups: readonly { standard: string; names: readonly string[] }[]): string =>
+      `The accounting rules differ, so the numbers are not directly comparable. ${groups.map(({ standard, names }) => `${standard}: ${names.join(", ")}.`).join(" ")}`,
     remarks: {
       no_such_item: (names: readonly string[]): string => `Without this item: ${names.join(", ")}.`,
       no_number: (names: readonly string[]): string => `Without a number for this line: ${names.join(", ")}.`,
@@ -475,12 +486,21 @@ export const en = {
     form: "Report",
     period: "Period to",
     filed: "Filed",
-    /** Names of the forms of the regulator. A form without one shows only its code. */
+    /** Names of the forms of each regulator. A form without one shows only its code. */
     forms: {
-      "10-K": "Annual report",
-      "10-K/A": "Annual report, amended",
-      "10-Q": "Quarterly report",
-      "10-Q/A": "Quarterly report, amended",
+      sec: {
+        "10-K": "Annual report",
+        "10-K/A": "Annual report, amended",
+        "10-Q": "Quarterly report",
+        "10-Q/A": "Quarterly report, amended",
+      },
+      cnbv: {
+        "1": "First quarter report",
+        "2": "Second quarter report",
+        "3": "Third quarter report",
+        "4": "Fourth quarter report",
+        "4D": "Fourth quarter report, audited",
+      },
     },
     all: "All filings",
     dates: (period: string, filed: string): string => `Period to ${period}, filed ${filed}`,
@@ -498,6 +518,8 @@ export const en = {
     back: "Back to the table",
     resize: "Width of the source",
     open: "Open at the SEC",
+    /** Names what finds a number in a report that is a data file. */
+    file: { tag: "Tag", name: "File", fact: "Fact" },
     filed: (form: string, date: string): string => `${form}, filed ${date}`,
     /** Follows the name of the form. */
     filedOn: (date: string): string => `, filed ${date}`,
@@ -571,22 +593,45 @@ export const en = {
         "The app could not write the file. Another program may have it open, or the folder may not allow it.",
       no_folder: "The folder did not open.",
     },
-    /** Below the title of each table in a file. */
-    from: (day: string): string =>
-      `The numbers come from SEC EDGAR, the public archive of the U.S. Securities and Exchange Commission. Finance Grimoire wrote this file on ${day}.`,
+    /** The archives of the regulators: the short name and the words for a sentence after "from". */
+    archives: {
+      sec: {
+        name: "SEC EDGAR",
+        about: "SEC EDGAR, the public archive of the U.S. Securities and Exchange Commission",
+      },
+      cnbv: {
+        name: "CNBV",
+        about: "the reports that companies file with the CNBV, the securities regulator of Mexico",
+      },
+    },
+    /** Below the title of each table in a file. `archives` are the words of the ones that give its numbers. */
+    from: (archives: readonly string[], day: string): string => {
+      const wrote = `Finance Grimoire wrote this file on ${day}.`;
+      return archives.length === 0
+        ? wrote
+        : `The numbers come from ${archives.join(", and from ")}. ${wrote}`;
+    },
     list: "The sheet “Sources” says where each number comes from.",
     typed: "Some numbers use a price that the user typed. That price does not come from the SEC.",
     forecasts: "Finance Grimoire calculated the forecasts from the numbers of the filings.",
     /** Names the column that says who gives the numbers of a line. */
     origin: "Source",
+    /** Who gives the numbers of a line. `archives` are the short names of the regulators. */
     origins: {
-      regulator: "SEC EDGAR",
-      typed: "SEC EDGAR, with a price that the user typed",
-      forecast: "Finance Grimoire, from SEC EDGAR",
+      regulator: (archives: readonly string[]): string => new Intl.ListFormat("en-GB").format(archives),
+      typed: (archives: readonly string[]): string =>
+        archives.length === 0
+          ? "A price that the user typed"
+          : `${new Intl.ListFormat("en-GB").format(archives)}, with a price that the user typed`,
+      forecast: (archives: readonly string[]): string =>
+        archives.length === 0
+          ? "Finance Grimoire"
+          : `Finance Grimoire, from ${new Intl.ListFormat("en-GB").format(archives)}`,
     },
     company: "Company",
     line: "Line",
     unit: "Unit",
+    currency: "Currency",
     /** The unit of a percent that is written without its sign: 0.25 is 25%. */
     partOfOne: "part of 1",
     priceOf: (day: string): string => `price of ${day}`,
@@ -623,9 +668,11 @@ export const en = {
         form: "Form",
         filed: "Filed",
         tag: "Tag",
-        page: "Page of the SEC",
+        page: "Page or data file",
         remarks: "Remarks",
       },
+      /** Names the place of a number in a filing without pages. */
+      fileOf: (file: string, fact: string | null): string => (fact === null ? file : `${file}, fact ${fact}`),
       kinds: {
         reported: "In a filing",
         calculated: "Calculated",
@@ -661,7 +708,7 @@ export const en = {
     version: (version: string): string => `Finance Grimoire ${version}`,
     advice: "Finance Grimoire gives data and explanations, not investment advice.",
     credit:
-      "The numbers come from the filings that companies send to the U.S. Securities and Exchange Commission (SEC). The SEC does not take part in this app.",
+      "The numbers come from the filings that companies send to the regulators of their countries: the SEC in the United States and the CNBV in Mexico. The regulators do not take part in this app.",
     license: "The app is free software under the GNU Affero General Public License, version 3.",
     licenses: "Licenses",
     noLicenses: "The licenses cannot be read.",

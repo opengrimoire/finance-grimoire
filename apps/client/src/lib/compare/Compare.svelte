@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { measureTopic } from "$lib/explain/topics";
+  import { measureTopic, standardName } from "$lib/explain/topics";
   import type { Backend, CompanyStatus, Figure, PeriodsName, StatementName } from "$lib/backend";
   import { MOST_PICKED, slotOf, toggled } from "$lib/chart/band";
   import ChartBand from "$lib/chart/ChartBand.svelte";
@@ -28,7 +28,7 @@
   import DataTable from "$lib/table/DataTable.svelte";
   import type { Cell } from "$lib/table/table";
   import { words } from "$lib/texts/index.svelte";
-  import { compare, type Compared, type Content, indexFigure } from "./compare";
+  import { compare, type Compared, type Content, indexFigure, standardGroups } from "./compare";
   import type { Comparison } from "./comparison.svelte";
 
   interface Props {
@@ -144,6 +144,16 @@
     const { years, isIndexed } = comparison;
     return compare(named, { measure, periods: answer.periods, years, isIndexed }, words.t, words.format);
   });
+  /** The companies by their accounting standard, if they follow more than one. */
+  const standards = $derived(
+    standardGroups(
+      (named ?? []).map(({ company, name }) => {
+        const brief = companies.briefs.get(company);
+        const summary = brief === undefined || brief === "broken" ? null : brief.summary;
+        return { name, standard: summary?.standard };
+      }),
+    ).map(({ standard, names }) => ({ standard: standardName(standard, words.t), names })),
+  );
   /** What to know about the lines without numbers, with one sentence for each reason. */
   const remarks = $derived.by((): string[] => {
     const all = comparable?.remarks ?? [];
@@ -153,7 +163,8 @@
     );
     const hasNoBase =
       comparison.isIndexed && comparable?.base === undefined && all.length < (named?.length ?? 0);
-    return hasNoBase ? [t.noBase, ...without] : without;
+    const mixed = standards.length > 0 ? [t.standards(standards)] : [];
+    return [...mixed, ...(hasNoBase ? [t.noBase] : []), ...without];
   });
   const broken = $derived((answer?.broken ?? []).flatMap((id) => statusOf(id) ?? []).map(nameOf));
 

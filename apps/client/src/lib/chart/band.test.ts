@@ -46,6 +46,19 @@ describe("bandOf", () => {
     expect(empty).toEqual(["INTEREST"]);
   });
 
+  it("draws a row that changes its currency once for each currency", () => {
+    const changed = row("revenue", calculated("60", "MXN"), missing, calculated("3", "USD"));
+    const { charts } = bandOf([changed], ["revenue"], false);
+    expect(charts.map(({ unit }) => unit)).toEqual(["MXN", "USD"]);
+    const values = charts.map(({ series }) =>
+      series[0]?.points.map((point) => point && ("value" in point.figure ? point.figure.value : "none")),
+    );
+    expect(values).toEqual([
+      ["60", "none", undefined],
+      [undefined, "none", "3"],
+    ]);
+  });
+
   it("uses bars only for money of one row", () => {
     expect(bandOf(rows, ["revenue"], true).charts[0]?.kind).toBe("bar");
     expect(bandOf(rows, ["revenue"], false).charts[0]?.kind).toBe("line");

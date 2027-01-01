@@ -4,12 +4,19 @@ import { openCompany } from "./company";
 /** The only price that the core of the tests accepts, as the interface writes it. */
 export const TYPED_PRICE = { day: "23 Dec 2026", value: "123.45" } as const;
 
-/** Opens the valuation of a company on a fixed day, because the days of the form depend on it. */
+/** What the valuation says for a company without prices. */
+const NO_PRICE =
+  /^(The app has no price of this company\.|La aplicación no tiene un precio de esta empresa\.)$/u;
+
+/**
+ * Opens the valuation of a company on a fixed day, because the days of the form depend on it. A company without
+ * prices has no form.
+ */
 export async function openValuation(page: Page, name: string): Promise<void> {
   await page.clock.setFixedTime(new Date(2026, 11, 24, 12));
   await openCompany(page, name);
   await page.getByRole("tab", { name: /Valuation|Valuación/u }).click();
-  await page.getByRole("textbox").waitFor();
+  await page.getByRole("textbox").or(page.getByText(NO_PRICE)).first().waitFor();
 }
 
 /** Uses the price that the core of the tests accepts. */

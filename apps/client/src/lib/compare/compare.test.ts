@@ -3,7 +3,7 @@ import { calculatedExample, reportedExample } from "$lib/backend/examples";
 import type { Heading, KeyedNumber, PeriodsName, StandardStatement } from "$lib/backend";
 import { Format } from "$lib/format/format";
 import { en } from "$lib/texts/en";
-import { compare, type Content, indexFigure, placeOf, type Wanted } from "./compare";
+import { compare, type Content, indexFigure, placeOf, standardGroups, type Wanted } from "./compare";
 
 const format = new Format("en-US", en);
 
@@ -204,5 +204,31 @@ describe("indexFigure", () => {
       state: "no_result",
       cause: { reason: "negative_base" },
     });
+  });
+});
+
+describe("standardGroups", () => {
+  it("has nothing to say when all companies follow one standard, or when it is not known yet", () => {
+    expect(standardGroups([])).toEqual([]);
+    expect(
+      standardGroups([
+        { name: "A", standard: "ifrs" },
+        { name: "B", standard: "ifrs" },
+        { name: "C", standard: undefined },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("names the companies of each standard in their order", () => {
+    expect(
+      standardGroups([
+        { name: "A", standard: "us-gaap" },
+        { name: "B", standard: "ifrs" },
+        { name: "C", standard: "us-gaap" },
+      ]),
+    ).toEqual([
+      { standard: "us-gaap", names: ["A", "C"] },
+      { standard: "ifrs", names: ["B"] },
+    ]);
   });
 });

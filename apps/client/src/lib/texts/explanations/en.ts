@@ -488,13 +488,35 @@ export const explanations = {
       what: "A later filing that corrects or completes an earlier report.",
       beware: "It can contain only the parts that changed, and not the whole report.",
     },
+    cnbv_quarterly_report: {
+      what: "The report that a company listed in Mexico files with the CNBV after each quarter, with statements under IFRS.",
+      beware: "Its statements are not audited. The fourth quarter gets a second report after the audit.",
+    },
+    cnbv_audited_report: {
+      what: "The report of the fourth quarter that a company files with the CNBV again, after the audit of its year.",
+      beware: "It arrives months after the first report of that quarter, and some of its numbers can differ.",
+    },
+    data_file: {
+      what: "The report for the CNBV is a data file, and not a page. The tag says what the number is, and the fact is its mark in the file.",
+      beware: "The app has no link that opens the file at the CNBV.",
+    },
+    ifrs: {
+      what: "The International Financial Reporting Standards, the accounting rules of Mexico and of most other countries.",
+      beware:
+        "Companies in the United States follow other rules, US GAAP. Some lines differ between the two, so their numbers are not directly comparable.",
+    },
+    us_gaap: {
+      what: "The accounting rules that companies in the United States follow.",
+      beware:
+        "Most other countries follow IFRS. Some lines differ between the two, so their numbers are not directly comparable.",
+    },
     period: {
       what: "The last day of the quarter or year that the report is about.",
       beware:
         "Fiscal years end in different months, so the same quarter can be another part of the year in two companies.",
     },
     filed: {
-      what: "The day on which the company gave the report to the SEC, which makes it public.",
+      what: "The day on which the company gave the report to the regulator, which makes it public.",
       beware: "Many companies announce their main results some days or weeks before.",
     },
     standard: {

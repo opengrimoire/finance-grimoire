@@ -4,8 +4,13 @@ import type { Locator, Page } from "@playwright/test";
 export const companyList = (page: Page): Locator =>
   page.getByRole("combobox", { name: /^(Companies|Empresas) \(/u });
 
-/** Opens the comparison. The companies of the fixtures are Apple, Boeing and Netflix, and it starts with all. */
-export async function openCompare(page: Page): Promise<void> {
+/** The company of the fixtures that follows other accounting rules and changed its currency. It is among the first three. */
+const OTHER_RULES = "Cemex";
+/** The company of the fixtures that is not among the first three. */
+const FOURTH = "Netflix";
+
+/** Opens the comparison. It starts with the first three companies of the fixtures: Apple, Boeing and Cemex. */
+export async function openCompareFirst(page: Page): Promise<void> {
   await page.goto("/");
   const entry = page.getByRole("button", { name: /^(Compare|Comparar)$/u });
   // Below 900 px, the areas are in a menu.
@@ -14,6 +19,13 @@ export async function openCompare(page: Page): Promise<void> {
   if (!(await entry.isVisible())) await menu.click();
   await entry.click();
   await page.getByRole("grid").waitFor();
+}
+
+/** Opens the comparison with the companies of one country and one currency: Apple, Boeing and Netflix. */
+export async function openCompare(page: Page): Promise<void> {
+  await openCompareFirst(page);
+  await toggleCompanies(page, OTHER_RULES, FOURTH);
+  await page.getByRole("rowheader", { name: FOURTH }).waitFor();
 }
 
 /** Adds companies to the comparison, or removes the ones that are in it. */

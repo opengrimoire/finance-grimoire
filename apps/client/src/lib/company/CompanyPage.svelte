@@ -7,6 +7,8 @@
   import Tabs from "$lib/parts/Tabs.svelte";
   import type { Companies } from "$lib/data/companies.svelte";
   import type { SourcePanel } from "$lib/source/panel.svelte";
+  import Term from "$lib/explain/Term.svelte";
+  import { standardName, standardTopic } from "$lib/explain/topics";
   import { words } from "$lib/texts/index.svelte";
   import { type Choices, TABS } from "./choices.svelte";
   import Filings from "./Filings.svelte";
@@ -46,6 +48,11 @@
 
   const t = $derived(words.t.company);
   const profile = $derived(status?.profile);
+  /** The accounting standard of the newest filing, when the summary of the company is here. */
+  const standard = $derived.by(() => {
+    const brief = companies.briefs.get(company);
+    return brief === undefined || brief === "broken" ? undefined : brief.summary?.standard;
+  });
   /** The files can go away while the page is open, for example when one of them is damaged. */
   const isMissing = $derived(status?.ready === false);
 
@@ -97,8 +104,16 @@
         {#if profile}<p class="text-text-2">{profile.tickers.join(", ")}</p>{/if}
       </div>
       {#if profile}
-        <p class="text-note text-text-2">
-          {t.yearEnds(profile.exchange, words.format.month(profile.fiscal_year_end_month))}
+        <p class="flex flex-wrap gap-x-3 text-note text-text-2">
+          <span>{t.yearEnds(profile.exchange, words.format.month(profile.fiscal_year_end_month))}</span>
+          {#if standard !== undefined}
+            {const topic = $derived(standardTopic(standard, words.t))}
+            {#if topic}
+              <Term label={standardName(standard, words.t)} {topic} />
+            {:else}
+              <span>{standardName(standard, words.t)}</span>
+            {/if}
+          {/if}
         </p>
       {/if}
     </PageHeader>

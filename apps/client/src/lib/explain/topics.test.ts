@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { SOURCES } from "$lib/backend";
 import { KNOWN_MEASURES, KNOWN_RATIOS } from "$lib/statements/standard";
 import { en } from "$lib/texts/en";
 import { es } from "$lib/texts/es";
 import type { Explanation } from "$lib/texts/explanations/en";
-import { formTopic, measureTopic, sectionTopic } from "./topics";
+import { formTopic, measureTopic, sectionTopic, standardName, standardTopic } from "./topics";
 
 const LANGUAGES = { en, es };
 
@@ -70,7 +71,21 @@ describe("the explanations", () => {
     expect(Object.keys(en.explanations.ratios).sort()).toEqual([...KNOWN_RATIOS].sort());
     for (const measure of KNOWN_MEASURES) expect(measureTopic(measure, false, en), measure).toBeDefined();
     expect(Object.keys(en.explanations.methods).sort()).toEqual(Object.keys(en.forecast.names).sort());
-    for (const form of Object.keys(en.filings.forms)) expect(formTopic(form, en), form).toBeDefined();
+    for (const source of SOURCES) {
+      for (const form of Object.keys(en.filings.forms[source])) {
+        expect(formTopic({ source, form }, en), `${source} ${form}`).toBeDefined();
+      }
+    }
+  });
+
+  it("explain each accounting standard that has a name, and keep the name of another one", () => {
+    for (const standard of Object.keys(en.company.standards)) {
+      expect(standardTopic(standard, en), standard).toBeDefined();
+    }
+    expect(Object.keys(es.company.standards)).toEqual(Object.keys(en.company.standards));
+    expect(standardName("ifrs", es)).toBe("NIIF");
+    expect(standardName("mx-nif", en)).toBe("mx-nif");
+    expect(standardTopic("mx-nif", en)).toBeUndefined();
   });
 
   it.each(["en", "es"] as const)("are short sentences that do not judge or advise in %s", (language) => {

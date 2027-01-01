@@ -2,6 +2,7 @@
   import type { Figure } from "$lib/backend";
   import CheckButton from "$lib/figure/CheckButton.svelte";
   import { words } from "$lib/texts/index.svelte";
+  import { shortFormName } from "$lib/filing/names";
   import { notesOf } from "./sentence";
 
   interface Props {
@@ -19,7 +20,7 @@
 
   const originOf = (version: Figure): string =>
     version.state === "reported"
-      ? t.filed(version.source.filing.form, words.format.date(version.source.filing.filed))
+      ? t.filed(shortFormName(version.source.filing, words.t), words.format.date(version.source.filing.filed))
       : t.calculatedFrom;
 </script>
 

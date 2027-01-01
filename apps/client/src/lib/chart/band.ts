@@ -38,7 +38,8 @@ export interface Band {
 }
 
 /**
- * Splits the chosen rows into one chart for each unit, because a chart has only one axis.
+ * Splits the chosen rows into one chart for each unit, because a chart has only one axis. A row whose company
+ * changed its currency is in one chart for each currency, with the numbers of that currency only.
  *
  * @param hasBars - Whether the periods suit bars. Money of one row then has bars, and several rows have lines.
  */
@@ -48,14 +49,16 @@ export function bandOf(rows: readonly Row<Showable>[], picked: Picked, hasBars: 
   for (const slot of SLOTS) {
     const row = rows.find(({ key }) => key === picked[slot]);
     if (!row) continue;
-    const unit = figuresOf(row).find((figure) => "value" in figure)?.unit;
-    if (unit === undefined) {
-      empty.push(row.label);
-      continue;
+    const found = new Set(figuresOf(row).flatMap((figure) => ("value" in figure ? [figure.unit] : [])));
+    if (found.size === 0) empty.push(row.label);
+    for (const unit of found) {
+      const points = row.figures.map((figure, index) => {
+        if (!figure || ("value" in figure && figure.unit !== unit)) return undefined;
+        return { figure, day: row.days?.[index] };
+      });
+      const series = { key: row.key, name: row.label, slot, points };
+      units.set(unit, [...(units.get(unit) ?? []), series]);
     }
-    const points = row.figures.map((figure, index) => figure && { figure, day: row.days?.[index] });
-    const series = { key: row.key, name: row.label, slot, points };
-    units.set(unit, [...(units.get(unit) ?? []), series]);
   }
   const charts = [...units].map(([unit, series]): BandChart => {
     const isBar = hasBars && series.length === 1 && measureOf(unit) === "money";

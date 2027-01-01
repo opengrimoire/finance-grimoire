@@ -2,7 +2,7 @@
   import type { CompanyStatus, Figure } from "$lib/backend";
   import type { Brief, Companies } from "$lib/data/companies.svelte";
   import CheckButton from "$lib/figure/CheckButton.svelte";
-  import type { Style } from "$lib/format/format";
+  import { currencyOf, type Style } from "$lib/format/format";
   import Button from "$lib/parts/Button.svelte";
   import { words } from "$lib/texts/index.svelte";
   import { actionsOf, failureOf, isActive, progressOf } from "./download";
@@ -15,6 +15,8 @@
     brief: Brief | undefined;
     /** Style of the revenue, which is the same for all rows. */
     style: Style;
+    /** The revenues of the list have more than one currency, so each one says its own. */
+    hasCurrencies: boolean;
     /** Enter in the search field opens this company. */
     isFirst: boolean;
     /** Column of the number that is being checked. */
@@ -23,7 +25,8 @@
     oncheck: (column: "revenue" | "change", figure: Figure, button: HTMLButtonElement) => void;
   }
 
-  const { company, companies, brief, style, isFirst, marked, onopen, oncheck }: Props = $props();
+  const { company, companies, brief, style, hasCurrencies, isFirst, marked, onopen, oncheck }: Props =
+    $props();
 
   const id = $props.id();
   const step = $derived(company.step);
@@ -104,6 +107,9 @@
           label={texts.numberOf(texts.revenue, name)}
           figure={summary.revenue}
           {style}
+          currency={hasCurrencies && "value" in summary.revenue
+            ? currencyOf(summary.revenue.unit)
+            : undefined}
           data-column="revenue"
           marked={marked === "revenue"}
           oncheck={(button: HTMLButtonElement) => {

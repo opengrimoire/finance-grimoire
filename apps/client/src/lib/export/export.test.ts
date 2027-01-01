@@ -23,7 +23,12 @@ const SPANISH: Language = { t: es, format: new Format("es-MX", es) };
 /** Reading and writing a whole company takes longer than a usual test when the computer is busy. */
 const WHOLE_FILE = 30_000;
 const DAY = "2026-12-24";
-const NAMES = { aapl: "Apple Inc.", ba: "The Boeing Company", nflx: "Netflix, Inc." } as const;
+const NAMES = {
+  aapl: "Apple Inc.",
+  ba: "The Boeing Company",
+  cemex: "CEMEX, S.A.B. de C.V.",
+  nflx: "Netflix, Inc.",
+} as const;
 type Company = keyof typeof NAMES;
 
 /** Tests of the core and of the app have the same variable. */
@@ -266,7 +271,7 @@ describe("a file with a table", () => {
     const file = csvOf(table, ENGLISH);
     const rows = file.sheets[0]?.rows.map(readRow) ?? [];
     expect(rows.find(([line]) => line === measureLabel("market_value", en))?.at(-1)).toBe(
-      en.export.origins.typed,
+      en.export.origins.typed([en.export.archives.sec.name]),
     );
     check("ba-valuation-en", workbook);
     check("ba-valuation-en-csv", file);
@@ -354,5 +359,38 @@ describe("rows with many inputs", () => {
   it("are short", () => {
     expect(rangesOf([4, 5, 6, 9, 11, 12], "to")).toBe("[4] to [6], [9], [11] to [12]");
     expect(rangesOf([], "to")).toBe("");
+  });
+});
+
+describe("a file of a company that files with the CNBV", () => {
+  it("says the currency of each period, the data file of each number and its archive", async () => {
+    const table = await tableOf("cemex", "income", "quarters", ENGLISH);
+    const workbook = excelOf(table.title, [table], DAY, ENGLISH);
+    expectAllowed(workbook);
+    const sheet = sheetNamed(workbook, table.sheet);
+
+    const words = sheet.rows.map((row) => wordsOf(row.cells[0]));
+    expect(words.some((one) => one?.includes(en.export.archives.cnbv.about))).toBe(true);
+    expect(words.some((one) => one?.includes(en.export.archives.sec.name))).toBe(false);
+
+    const [, ends, currencies] = sheet.rows.filter(({ kind }) => kind === "header").map(readRow);
+    expect(currencies?.[0]).toBe(en.export.currency);
+    const currencyOn = (end: string): string | undefined => currencies?.[ends?.indexOf(end) ?? -1];
+    expect(currencyOn("2017-12-31")).toBe("MXN");
+    expect(currencyOn("2019-12-31")).toBe("USD");
+
+    const revenue = find(sheet, measureLabel("revenue", en), "2019-12-31");
+    const source = sourceOf(workbook, table.sheet, revenue.cell);
+    expect(source[SOURCE.unit]).toBe("USD");
+    expect(source[SOURCE.page]).toMatch(/\.xbrl, fact \S+$/u);
+    expect(source[SOURCE.form]).toBe(en.filings.forms.cnbv["4"]);
+
+    const file = csvOf(table, ENGLISH);
+    const [names, ...rows] = file.sheets[0]?.rows.map(readRow) ?? [];
+    expect(names?.some((name) => name?.endsWith(", MXN)"))).toBe(true);
+    expect(names?.some((name) => name?.endsWith(", USD)"))).toBe(true);
+    expect(rows.find(([line]) => line === measureLabel("revenue", en))?.at(-1)).toBe(
+      en.export.archives.cnbv.name,
+    );
   });
 });

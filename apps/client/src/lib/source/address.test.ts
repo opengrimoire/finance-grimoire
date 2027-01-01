@@ -10,8 +10,14 @@ it("is the address that the filing itself names", async () => {
   const { source } = reportedExample("1");
   const { cik, accession, form, filed } = filing;
   const address = originalAddress(
-    { ...source, filing: { cik, accession, form, filed } },
+    { ...source, filing: { source: filing.source, cik, accession, form, filed } },
     { ...source.place, accession, document: document.name },
   );
   expect(address).toBe(document.url);
+});
+
+it("has no address for a source without fixed ones", () => {
+  const { source } = reportedExample("1");
+  const filing = { ...source.filing, source: "cnbv" as const, cik: null };
+  expect(originalAddress({ ...source, filing }, source.place)).toBeUndefined();
 });

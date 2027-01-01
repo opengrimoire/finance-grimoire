@@ -228,3 +228,26 @@ export function compare(
     base: start === undefined ? undefined : columns[0],
   };
 }
+
+/** The companies that follow one accounting standard. */
+export interface StandardGroup {
+  readonly standard: string;
+  readonly names: readonly string[];
+}
+
+/**
+ * Groups companies by their accounting standard, because numbers of different standards are not directly
+ * comparable.
+ *
+ * @param companies - Each company with its standard, or without one while the app does not know it yet.
+ * @returns The groups in the order of the companies, or nothing to say when all follow one standard.
+ */
+export function standardGroups(
+  companies: readonly { readonly name: string; readonly standard: string | undefined }[],
+): readonly StandardGroup[] {
+  const groups = new Map<string, string[]>();
+  for (const { name, standard } of companies) {
+    if (standard !== undefined) groups.set(standard, [...(groups.get(standard) ?? []), name]);
+  }
+  return groups.size > 1 ? [...groups].map(([standard, names]) => ({ standard, names })) : [];
+}

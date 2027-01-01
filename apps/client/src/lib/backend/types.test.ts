@@ -86,7 +86,12 @@ describe("answers of the core", () => {
     const companies = await new Promise<readonly CompanyStatus[]>((resolve) => {
       void fixtureBackend.followCompanies(resolve);
     });
-    expect(companies.filter(({ ready }) => ready).map(({ id }) => id)).toEqual(["aapl", "ba", "nflx"]);
+    expect(companies.filter(({ ready }) => ready).map(({ id }) => id)).toEqual([
+      "aapl",
+      "ba",
+      "cemex",
+      "nflx",
+    ]);
     expect(new Set(companies.map(({ step }) => step.name))).toEqual(
       new Set(["idle", "waiting", "downloading", "failed"]),
     );
@@ -184,6 +189,7 @@ describe("answers of the core", () => {
 
   it("are refused when a field is unknown, missing or of another type", () => {
     const filing = {
+      source: "sec",
       cik: 1,
       accession: "a",
       form: "10-K",
@@ -194,6 +200,8 @@ describe("answers of the core", () => {
     expect(ANSWERS.filings([filing], "filings")).toEqual([filing]);
     expect(() => ANSWERS.filings([{ ...filing, extra: 1 }], "filings")).toThrow("filings[0].extra");
     expect(() => ANSWERS.filings([{ ...filing, cik: undefined }], "filings")).toThrow("filings[0].cik");
+    expect(ANSWERS.filings([{ ...filing, source: "cnbv", cik: null }], "filings")).toHaveLength(1);
+    expect(() => ANSWERS.filings([{ ...filing, source: "other" }], "filings")).toThrow("sec or cnbv");
     expect(() => ANSWERS.filings([{ ...filing, filed: "today" }], "filings")).toThrow("a date");
     expect(() => ANSWERS.companies([{ id: "../aapl" }], "companies")).toThrow("an identifier");
   });
@@ -290,7 +298,7 @@ describe("answers of the core", () => {
       versions: [{ state: "missing", period, reason: "incomplete" }],
     };
     const statement = (figure: unknown): unknown => ({
-      filing: { cik: 1, accession: "a", form: "10-K", filed: "2026-01-01" },
+      filing: { source: "sec", cik: 1, accession: "a", form: "10-K", filed: "2026-01-01" },
       title: "Income",
       periods: [period],
       rows: [{ label: "Sales", depth: 0, total: false, figures: [figure] }],
