@@ -121,6 +121,7 @@ US GAAP and IFRS are not directly comparable. The main differences for the numbe
 - A company that changes the currency of its reports has no result for a period that needs numbers in both currencies. Cemex reports in US dollars since 2019, and Gruma since 2022.
 - When a later report states an older number again in another currency, the two values cannot be compared, and the app treats them as a restatement.
 - Valuation ratios are missing, because the app has no Mexican prices.
+- The Mexican reports have a tag for the dividends per share (`DividendsPaidOrdinarySharesPerShare`). The app does not use it: six of the ten companies report zero in every year in which they paid dividends, and one report has a total amount in it. The reports have no tag for the average number of shares.
 
 ## Comparing companies
 
