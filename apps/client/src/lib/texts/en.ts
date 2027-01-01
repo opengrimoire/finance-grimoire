@@ -299,6 +299,8 @@ export const en = {
     yearEnds: (exchange: string, month: string): string => `${exchange}, year ends in ${month}`,
     /** The accounting standards, by their name in the rules of the measures. */
     standards: { ifrs: "IFRS", "us-gaap": "US GAAP" } as Readonly<Record<string, string>>,
+    /** What the numbers of a company were compared with. */
+    comparisons: { second_reading: "Compared with the SEC", own_numbers: "Compared with itself" },
     periodsLabel: "Periods",
     periods: { quarters: "Quarters", years: "Years", last_twelve_months: "Last 12 months" },
     lengthLabel: "Number of years",

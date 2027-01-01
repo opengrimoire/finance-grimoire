@@ -8,8 +8,8 @@ use fg_core::market::ShareClass;
 use fg_core::measures::Measures;
 use fg_core::split::Split;
 use jiff::civil::Date;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::hash::sha256;
@@ -75,6 +75,16 @@ pub struct Companies {
     pub companies: Vec<Company>,
 }
 
+/// What the numbers of a company are compared with before the maintainer signs them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Comparison {
+    /// With the numbers that the SEC read from each filing, and with each other.
+    SecondReading,
+    /// Only with each other: each total with its lines, and each year with its quarters.
+    OwnNumbers,
+}
+
 /// A company, with what no filing states in one place.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -129,6 +139,16 @@ impl Company {
     #[must_use]
     pub fn has_second_reading(&self) -> bool {
         !self.ciks.is_empty()
+    }
+
+    /// Returns what the numbers of the company are compared with.
+    #[must_use]
+    pub fn comparison(&self) -> Comparison {
+        if self.has_second_reading() {
+            Comparison::SecondReading
+        } else {
+            Comparison::OwnNumbers
+        }
     }
 }
 
@@ -295,7 +315,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        BUILT_IN, RULES_VERSION, Rules, RulesError, read_companies, read_measures, read_splits,
+        BUILT_IN, Comparison, RULES_VERSION, Rules, RulesError, read_companies, read_measures,
+        read_splits,
     };
 
     fn rules(name: &str) -> std::path::PathBuf {
@@ -367,16 +388,16 @@ mod tests {
     #[test]
     fn only_a_company_of_the_sec_has_a_second_reading() {
         let companies = read_companies(&rules("companies.toml")).expect("valid companies");
-        let has = |id: &str| {
+        let comparison = |id: &str| {
             companies
                 .companies
                 .iter()
                 .find(|company| company.id == id)
                 .expect("a company")
-                .has_second_reading()
+                .comparison()
         };
-        assert!(has("aapl"));
-        assert!(!has("walmex"));
+        assert_eq!(comparison("aapl"), Comparison::SecondReading);
+        assert_eq!(comparison("walmex"), Comparison::OwnNumbers);
     }
 
     #[test]

@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { SOURCES } from "$lib/backend";
+import { COMPARISONS, SOURCES } from "$lib/backend";
 import { KNOWN_MEASURES, KNOWN_RATIOS } from "$lib/statements/standard";
 import { en } from "$lib/texts/en";
 import { es } from "$lib/texts/es";
 import type { Explanation } from "$lib/texts/explanations/en";
-import { formTopic, measureTopic, sectionTopic, standardName, standardTopic } from "./topics";
+import {
+  comparisonTopic,
+  formTopic,
+  measureTopic,
+  sectionTopic,
+  standardName,
+  standardTopic,
+} from "./topics";
 
 const LANGUAGES = { en, es };
 
@@ -96,6 +103,16 @@ describe("the explanations", () => {
       expect(text, name).toMatch(/^\p{Lu}.*[^.]\.$/u);
       expect(text.length, name).toBeLessThanOrEqual(LONGEST);
     }
+  });
+
+  it("name and explain what the numbers of a company were compared with", () => {
+    for (const texts of Object.values(LANGUAGES)) {
+      for (const comparison of COMPARISONS) {
+        expect(texts.company.comparisons[comparison]).not.toBe("");
+        expect(comparisonTopic(comparison, texts).text.what).not.toBe("");
+      }
+    }
+    expect(comparisonTopic("own_numbers", en)).not.toEqual(comparisonTopic("second_reading", en));
   });
 });
 

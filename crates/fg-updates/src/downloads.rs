@@ -12,7 +12,7 @@ use std::time::Duration;
 use fg_data::batch::Batch;
 use fg_data::hash::sha256;
 use fg_data::library::Library;
-use fg_data::rules::Rules;
+use fg_data::rules::{Comparison, Rules};
 use jiff::Timestamp;
 use serde::Serialize;
 use tokio::sync::{Notify, watch};
@@ -80,6 +80,8 @@ pub struct CompanyProfile {
     pub fiscal_year_end_month: i8,
     /// What it does.
     pub industry: IndustryName,
+    /// What its numbers were compared with before they were signed.
+    pub comparison: Comparison,
 }
 
 /// An industry in each language of the interface.
@@ -106,6 +108,7 @@ impl CompanyProfile {
                 .collect(),
             exchange: known.exchange.clone(),
             fiscal_year_end_month: known.fiscal_year_end_month,
+            comparison: known.comparison(),
             industry: IndustryName {
                 en: known.industry.en.clone(),
                 es: known.industry.es.clone(),

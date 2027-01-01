@@ -497,6 +497,10 @@ const step = variant("name", {
   failed: object({ name: oneOf("failed"), problem: oneOf(...PROBLEMS) }),
 });
 
+/** What the numbers of a company can be compared with: a second reading of its reports, or only each other. */
+export const COMPARISONS = ["second_reading", "own_numbers"] as const;
+export type Comparison = (typeof COMPARISONS)[number];
+
 /** Names and facts that the rules of the app have for a company. */
 const profile = object({
   name: string,
@@ -507,6 +511,8 @@ const profile = object({
   /** Month in which its fiscal year ends, from 1 to 12. */
   fiscal_year_end_month: integer,
   industry: object({ en: string, es: string }),
+  /** What its numbers were compared with before they were published. */
+  comparison: oneOf(...COMPARISONS),
 });
 
 /** A company of the list or of this device. */

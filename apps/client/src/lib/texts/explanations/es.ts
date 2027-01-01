@@ -520,6 +520,14 @@ export const explanations: Texts["explanations"] = {
       beware:
         "La mayoría de los otros países sigue las NIIF. Algunas líneas cambian, así que sus números no se comparan directamente.",
     },
+    second_reading: {
+      what: "La SEC publica los números que leyó de cada reporte. Los números de esta empresa se compararon con ellos, y entre sí.",
+      beware: "Esto encuentra errores de lectura. No dice si la empresa reportó los números correctos.",
+    },
+    own_numbers: {
+      what: "No hay una segunda lectura pública de estos reportes. Los números se compararon entre sí: totales con líneas, y años con trimestres.",
+      beware: "Esto encuentra menos errores de lectura que una comparación con una segunda lectura.",
+    },
     period: {
       what: "El último día del trimestre o del año del que trata el reporte.",
       beware:
