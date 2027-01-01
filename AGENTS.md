@@ -124,7 +124,7 @@ The repository started as school and university work. That code is only in the G
 
 - The maintainer's first language is not English. Ask when a request is unclear or has more than one relevant meaning.
 - Challenge a technical choice when you see a better option, and explain why. Check current sources, because libraries and data terms change.
-- Work in short-lived topic branches from `dev`, with neutral names such as `feat/first-version`. Open pull requests into `dev`. Do not push directly to `dev` or `main`, and merge only when the maintainer asks.
+- Work in short-lived topic branches from `dev`, with neutral names such as `feat/first-version`. Open pull requests into `dev`. Do not push directly to `dev` or `main`. Merge your own pull request into `dev` when the work is done and the checks pass. Merge into `main` only when the maintainer asks.
 - Write documentation in simplified technical English: short sentences, active voice and one idea per sentence.
 - Use sentence case. Do not hard-wrap paragraphs. Do not use em dashes or double dashes in prose.
 - Add build, test and check commands to this file when they exist.
