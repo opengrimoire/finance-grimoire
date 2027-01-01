@@ -189,6 +189,36 @@ fn a_second_reading_comes_in_when_the_rules_name_it() {
 }
 
 #[test]
+fn a_second_reading_of_an_earlier_run_does_not_stay_without_its_source() {
+    let scene = Scene::new("import-second-reading-gone");
+    let named = RULES.replace(
+        "cnbv = \"ALFA\"\n",
+        "cnbv = \"ALFA\"\nannual_reading = \"sec\"\n",
+    );
+    assert_ne!(named, RULES);
+    let rules = scene.rules.join("companies.toml");
+    let copy = scene.to().join(SECOND_READING);
+
+    fs::write(&rules, &named).expect("the rules");
+    scene.import(&[]).expect("the example fits");
+    assert!(copy.exists());
+    // The rules no longer name a second reading.
+    fs::write(&rules, RULES).expect("the rules");
+    let done = scene.import(&[]).expect("the example fits");
+    assert_eq!(done[0].second_reading, None);
+    assert!(!copy.exists());
+
+    fs::write(&rules, &named).expect("the rules");
+    scene.import(&[]).expect("the example fits");
+    assert!(copy.exists());
+    // Scriptorium no longer has one.
+    fs::remove_file(scene.from().join(SECOND_READING)).expect("the second reading goes away");
+    let done = scene.import(&[]).expect("the example fits");
+    assert_eq!(done[0].second_reading, None);
+    assert!(!copy.exists());
+}
+
+#[test]
 fn the_reports_of_funds_become_the_prices_of_the_listed_class() {
     let scene = Scene::new("import-prices").with_fund_holdings();
     let done = scene.import(&[]).expect("the example fits");

@@ -345,7 +345,7 @@ fn sign(
     }
     if !selection.alone.is_empty() {
         println!(
-            "Every difference has a reason, but these companies are {ONLY_WITH_ITSELF}: {}",
+            "Every difference has a reason, but each of these companies is {ONLY_WITH_ITSELF}: {}",
             selection.alone.join(", ")
         );
     }

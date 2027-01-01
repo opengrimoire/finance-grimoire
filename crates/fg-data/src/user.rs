@@ -414,6 +414,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_price_that_an_earlier_version_of_the_app_saved_is_in_dollars() {
+        let folder = Folder::new("earlier-prices");
+        let path = folder.0.join("user.sqlite");
+        let data = UserData::open(&path).await.expect("a database");
+        // The database as the version before the currency of typed prices left it.
+        for step in [
+            "ALTER TABLE typed_prices DROP COLUMN currency",
+            "DELETE FROM _sqlx_migrations WHERE version = 4",
+            "INSERT INTO typed_prices (company, ticker, day, value) VALUES ('aapl', 'AAPL', '2026-12-23', '250.5')",
+        ] {
+            sqlx::query(step)
+                .execute(&data.pool)
+                .await
+                .expect("an earlier shape");
+        }
+        data.close().await;
+
+        let data = UserData::open(&path)
+            .await
+            .expect("the database of an earlier version");
+        let quote = data
+            .typed_quote("aapl")
+            .await
+            .expect("no error")
+            .expect("the earlier price");
+        let found: Vec<_> = quote
+            .prices()
+            .iter()
+            .map(|price| {
+                (
+                    price.ticker.as_str(),
+                    price.value.to_string(),
+                    price.currency.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(found, [("AAPL", "250.5".to_owned(), "USD")]);
+        data.close().await;
+    }
+    #[tokio::test]
     async fn a_setting_of_another_version_does_not_hide_the_others() {
         let data = UserData::temporary().await.expect("a database");
         assert!(!data.is_kept());
