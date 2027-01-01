@@ -80,14 +80,16 @@ The fails-to-deliver files and Form 13F have no shares that trade in Mexico. Fun
 1. Only a holding that is counted in shares gives a price: its value divided by its number.
 2. A fund gives the value in US dollars and the exchange rate that it used. If the statements of the company are in US dollars on that day, the price is in US dollars. If not, the price is in the currency of the holding, with the rate of the same report. A holding in a third currency or without a rate gives no price.
 3. A rate has no fixed direction in the reports. The app reads a rate below 1 as dollars for one unit of the currency, and another rate as units of the currency for one dollar. This is right only for a currency that is worth less than one dollar, so the tool accepts only the Mexican peso and refuses every other one.
-4. Each fund counts once for a day, with its newest report and its largest holding. A month has one day: the one with the most funds.
-5. The funds agree when their prices are within 0.5% of the lowest of the group. A month has a price only if at least five funds agree and they are more than half of the funds of that day.
+4. Each fund counts once for a day, with its newest report and its largest holding. A fund is a series, or a registrant that names no series. A report that names neither gives no price. A later report replaces an earlier one, also when the later one gives no price. A month has one day: the one with the most funds.
+5. The funds agree when their prices are within 0.5% of the lowest of the group. A month has a price only if at least five funds agree and they are more than half of the funds that gave a price for that day.
 6. The price is the one of the fund in the middle of that group. It is a number that a real report gives, and the source panel opens that report at the SEC.
 
 **Limits:**
 
 - It is the price of the last day of a month, as funds valued it. It is not a closing price of an exchange, and two funds can use prices of different hours or exchanges.
 - The data sets start at the end of 2019, and a report becomes public 2 to 5 months after its month.
+- Funds of the same manager count one by one, and they often use the same source of prices. So five funds that agree are not always five independent prices.
+- A fund that sends a report again without the share still counts with its earlier report, because the rows of Scriptorium have only the reports with the share.
 - A valuation uses the first price in the 31 days after a filing, so the price can be up to a month newer than the report.
 - FEMSA, Coca-Cola FEMSA and Cemex trade only as units of several shares (5, 8 and 3). `shares_per_unit` in `data/companies.toml` has the number, from the annual report of each company. The price is for one unit, and the market value counts units. The rules have one number for the whole history, and the first prices are from after the last change of a unit (Coca-Cola FEMSA, April 2019).
 - The market value takes the price of the most traded series for all shares. This is exact only when all series are worth the same. It is an estimate for a company with series that have other rights or no market, for example FEMSA, Kimberly-Clark de México, ASUR, and América Móvil before 2023.

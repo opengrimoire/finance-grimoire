@@ -88,7 +88,7 @@ A change needs a positive amount one year before, so a loss in that year gives n
 | Dividend yield | Dividends paid to common shares ÷ market value |
 
 - **Day of the price.** A past column uses the first price on or after the day of the filing, because the numbers were not public before. The table shows that day. If a company has more than one listed class, it is the first day that has a price of each class, so all classes have the price of the same day. The free prices have days without a value, so the day can be some days after the filing. If no price exists in the 31 days after the filing, the column has no valuation.
-- **Last column.** It uses the newest price, or the price that the user typed, with the newest 12 months. Only this column changes when the user types a price.
+- **Last column.** It uses the newest price, or the price that the user typed, with the newest 12 months. Only this column changes when the user types a price. The newest price can be older than the newest filing, because the free prices arrive late: weeks for a share of the United States and months for a Mexican share. The column shows the day of the price.
 - **Shares.** The number of shares is the one on the cover of the filing, which is some weeks newer than the balance sheet. Some companies round it, for example to 10 million shares.
 - **Splits.** The price and the number of shares are always on the same side of a split. [data-sources.md](data-sources.md) explains the prices.
 - **Units of trade.** The shares of some companies trade only as units of several shares. Then the price is for one unit, and the market value is the price × (shares ÷ shares in one unit).

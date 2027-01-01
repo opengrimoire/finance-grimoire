@@ -253,6 +253,7 @@
         />
         {#each answer.tickers as ticker, position (ticker)}
           {const text = $derived(texts[ticker] ?? "")}
+          {const inUnit = $derived(answer.shares_per_unit[position] ?? 1)}
           <!-- The button stays beside the last field, below the line of the labels. -->
           <div class="flex gap-x-3">
             <div class="w-48">
@@ -260,6 +261,7 @@
                 label={answer.sec_day === null ? words.t.source.priceOf(ticker) : t.newer(ticker)}
                 bind:value={() => text, (value) => (drafts = { ...drafts, [ticker]: value })}
                 unit={answer.currency}
+                note={inUnit > 1 ? t.unitOf(inUnit) : undefined}
                 inputmode="decimal"
                 error={isChecked && readPrice(text) === undefined ? t.wrong : undefined}
                 onkeydown={(event) => {

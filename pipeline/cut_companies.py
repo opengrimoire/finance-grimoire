@@ -283,9 +283,10 @@ def cut(published: Path, company: str, first: date, last: date) -> None:
     target.mkdir(parents=True, exist_ok=True)
     names = {kind: f"{company}-{BATCH}-{path.name.split('-', 2)[2]}" for kind, path in newest.items()}
     if "prices" in newest:
-        prices = pq.read_table(newest["prices"], schema=PRICE_SCHEMA).to_pylist()
+        price_columns = columns_of(newest["prices"], PRICE_SCHEMA)
+        prices = pq.read_table(newest["prices"], schema=price_columns).to_pylist()
         kept_prices = [row for row in prices if first <= row["day"] <= last]
-        write_rows(target / names["prices"], PRICE_SCHEMA, kept_prices)
+        write_rows(target / names["prices"], price_columns, kept_prices)
     write_rows(target / names["facts"], fact_columns, facts)
     write_rows(target / names["lines"], line_columns, lines)
     if "pages" in newest:

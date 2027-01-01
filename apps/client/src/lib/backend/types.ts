@@ -364,6 +364,8 @@ const worth = object({
   sec_day: nullable(date),
   /** One for each symbol, or none without any price. */
   prices: array(figure),
+  /** Shares in one unit of trade of each symbol, in the order of the symbols. A price is for one unit. */
+  shares_per_unit: array(integer),
   /** Currency of a price that the user types. */
   currency: string,
   /** Value of all shares, if there is a price. */
