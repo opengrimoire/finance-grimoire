@@ -13,10 +13,10 @@
 #     `minus` turns the sign, `optional` marks a part that may be missing, and `dimensions` names one part of the company. `since` ignores periods that end before a day. `filed_before` ignores filings from that day on.
 #   none_when_absent: a statement without the line says that there was none of it in that time.
 #   formula: how to calculate it from other measures when the filing does not have it. Inputs in `optional` may be missing. `rest` says that the result is what the other lines leave of a total, so it also takes in a line that only some of the periods have.
-# exception: another rule for one company, with its reason and a filing that shows it. `tags` go before the usual ones, `only` drops the usual ones, and `absent` says that the company has no such item. Only an exception may use a tag that the company invented. `mistaken_unit` corrects filings that tag a number in millions as if it were a number of units: numbers smaller than `below` are multiplied by `factor`. `wrong` lists quarters for which a filing gives a wrong number, which is then not used.
+# exception: another rule for one company, with its reason and a filing that shows it. `tags` go before the usual ones, `only` drops the usual ones, and `absent` says that the company has no such item. Only an exception may use a tag that the company invented. `mistaken_unit` corrects filings that give a number in another unit than they say: numbers smaller than `below`, or larger than `above`, are multiplied by `factor`. `wrong` lists quarters for which a filing gives a wrong number, which is then not used.
 #
 # All costs and payments are positive.
-version = 2
+version = 5
 
 [[standard]]
 id = "us-gaap"
@@ -1668,3 +1668,10 @@ tags = [
 ]
 reason = "Until 2023 the note has one number for each class of shares. The number of class A includes class B, which can turn into class A."
 filing = "https://www.sec.gov/Archives/edgar/data/1652044/000165204420000008/goog10-k2019.htm"
+
+[[exception]]
+company = "asur"
+measure = "earnings_per_share"
+mistaken_unit = { above = "1000", factor = "0.001" }
+reason = "The report of the fourth quarter of 2017 gives the earnings for each share multiplied by 1,000, for the years 2016 and 2017 and their fourth quarters. The next yearly report gives 19.44828 for 2017, and this one gives 19,448."
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=RHH87%2fiuwvHEtPElB119eQ%3d%3d"

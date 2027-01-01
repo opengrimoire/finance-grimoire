@@ -726,7 +726,8 @@ fn a_number_in_a_wrong_unit_is_corrected_and_shows_it() {
     let mut measures = measures();
     measures.exceptions = vec![Exception {
         mistaken_unit: Some(MistakenUnit {
-            below: Decimal::from(1000),
+            below: Some(Decimal::from(1000)),
+            above: None,
             factor: Decimal::from(1_000_000),
         }),
         wrong: Vec::new(),
@@ -766,6 +767,82 @@ fn a_number_in_a_wrong_unit_is_corrected_and_shows_it() {
     ));
 }
 
+/// One report gives the earnings for each share multiplied by 1,000.
+#[test]
+fn a_number_that_is_too_large_as_written_is_corrected_too() {
+    let mistake = |below: Option<i64>, above: Option<i64>, factor: Decimal| {
+        let mut measures = measures();
+        measures.exceptions = vec![Exception {
+            mistaken_unit: Some(MistakenUnit {
+                below: below.map(Decimal::from),
+                above: above.map(Decimal::from),
+                factor,
+            }),
+            ..exception("per_share")
+        }];
+        measures
+    };
+    let thousandth = Decimal::new(1, 3);
+    let measures = mistake(None, Some(1000), thousandth);
+    let year = |accession: &str, year: i16, per_share: i64| {
+        Company::default().file(
+            accession,
+            date(year + 1, 2, 1),
+            &[(
+                months(year, 1, 12),
+                &[(REVENUE, 1000), (PER_SHARE, per_share)],
+            )],
+        )
+    };
+    let wrong = year("wrong", 2020, 19_000).known_at(&measures, &[], None);
+    assert_eq!(value(&wrong, 2020, Span::Year, "per_share"), Some(19));
+    assert!(matches!(
+        figure(&wrong, 2020, Span::Year, "per_share"),
+        Figure::Calculated {
+            formula: Formula::Product,
+            ..
+        }
+    ));
+    let right = year("right", 2019, 12).known_at(&measures, &[], None);
+    assert!(matches!(
+        figure(&right, 2019, Span::Year, "per_share"),
+        Figure::Reported { .. }
+    ));
+
+    // The correction links to a page of the SEC. A report of the CNBV has no page that opens, so no link.
+    let link = |result: &Standardized| {
+        let Figure::Calculated { inputs, .. } = figure(result, 2020, Span::Year, "per_share")
+        else {
+            panic!("the correction must be visible");
+        };
+        let [_, Figure::Given { address, .. }] = &inputs[..] else {
+            panic!("a fact and its factor");
+        };
+        address.clone()
+    };
+    assert!(link(&wrong).is_some());
+    let mut mexican = year("wrong", 2020, 19_000);
+    let keys = mexican.facts.iter_mut().map(|fact| &mut fact.filing);
+    for key in keys.chain(mexican.lines.iter_mut().map(|line| &mut line.filing)) {
+        key.source = crate::fact::Source::Cnbv;
+    }
+    assert_eq!(link(&mexican.known_at(&measures, &[], None)), None);
+
+    // A limit goes with a factor of its side, and a mistake has one limit.
+    assert!(
+        mistake(None, Some(1000), Decimal::from(1000))
+            .validate()
+            .is_err()
+    );
+    assert!(mistake(Some(1000), None, thousandth).validate().is_err());
+    assert!(
+        mistake(Some(10), Some(1000), thousandth)
+            .validate()
+            .is_err()
+    );
+    assert!(mistake(None, None, thousandth).validate().is_err());
+}
+
 /// A yearly report can repeat some numbers of each quarter in a note, on another basis.
 #[test]
 fn quarters_in_a_note_do_not_replace_the_quarterly_report() {
@@ -785,6 +862,37 @@ fn quarters_in_a_note_do_not_replace_the_quarterly_report() {
     let first = Span::Quarter(1);
     assert_eq!(value(&result, 2020, first, "revenue"), Some(100));
     assert_eq!(value(&result, 2020, first, "costs"), Some(60));
+}
+
+/// The form of the second report has fixed lines. The year of the report has a zero in each line that the
+/// company does not use, and the year before has only the lines with an amount.
+#[test]
+fn a_column_without_the_empty_lines_of_a_form_is_still_a_column() {
+    let unused = ["Unused1", "Unused2", "Unused3", "Unused4", "Unused5"].map(|tag| (tag, 0));
+    let with_form = |before: &[(&str, i64)]| {
+        let mut year: Vec<(&str, i64)> = numbers(1100, 650, 330).to_vec();
+        year.extend(unused);
+        Company::default()
+            .file(
+                "first",
+                date(2020, 2, 1),
+                &[(months(2019, 1, 12), &numbers(1000, 600, 300))],
+            )
+            .file(
+                "second",
+                date(2021, 2, 1),
+                &[(months(2020, 1, 12), &year), (months(2019, 1, 12), before)],
+            )
+            .known_at(&measures(), &[], None)
+    };
+    let restated = with_form(&numbers(990, 610, 280));
+    assert_eq!(value(&restated, 2019, Span::Year, "revenue"), Some(990));
+    assert_eq!(value(&restated, 2019, Span::Year, "net_income"), Some(280));
+
+    // One amount of the year before is no column, so the first report stays.
+    let repeated = with_form(&[(REVENUE, 990)]);
+    assert_eq!(value(&repeated, 2019, Span::Year, "revenue"), Some(1000));
+    assert_eq!(value(&repeated, 2019, Span::Year, "net_income"), Some(300));
 }
 
 /// Only the yearly report and the first quarter of the next year have the line of research.

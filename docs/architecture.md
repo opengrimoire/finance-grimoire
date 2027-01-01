@@ -89,7 +89,7 @@ A filing comes from one source: `sec` for the United States, or `cnbv` for Mexic
 
 Scriptorium makes the files of a Mexican company, and `fg-publish import` brings them in. [data-pipeline.md](data-pipeline.md#data-of-scriptorium) has the steps.
 
-The forms of the files changed with the second source. The rows of facts can have the columns `source` and `cik`, and rows without them are of the SEC, so older files still open. A file of prices can have the columns `currency` and `funds`, and a file without `currency` is in US dollars. The batch schema is 3, the rules are version 4, and the local index is version 12. The app builds the index again when its version changes. The database of the user keeps the currency of a typed price, and a price that was typed before is in US dollars.
+The forms of the files changed with the second source. The rows of facts can have the columns `source` and `cik`, and rows without them are of the SEC, so older files still open. A file of prices can have the columns `currency` and `funds`, and a file without `currency` is in US dollars. The batch schema is 3, the rules are version 5, and the local index is version 13. The app builds the index again when its version changes. The database of the user keeps the currency of a typed price, and a price that was typed before is in US dollars.
 
 ## Storage
 

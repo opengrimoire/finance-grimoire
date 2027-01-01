@@ -15,7 +15,7 @@ use thiserror::Error;
 use crate::hash::sha256;
 
 /// Form of the files that the app reads. An app refuses a file with a higher number.
-pub const RULES_VERSION: u32 = 4;
+pub const RULES_VERSION: u32 = 5;
 /// Names of the files that the app needs beside the numbers.
 pub const RULES: [&str; 3] = ["companies.toml", "measures.toml", "splits.toml"];
 /// The same files as they were when this app was built.
@@ -380,16 +380,23 @@ mod tests {
             assert!(seen.insert(name), "two exceptions: {name:?}");
             assert!(!exception.reason.is_empty(), "no reason: {name:?}");
         }
+        // Each rule names a report of the regulator of its company.
         let addresses = measures
             .exceptions
             .iter()
-            .map(|exception| &exception.filing)
-            .chain(splits.iter().map(|split| &split.filing));
-        for address in addresses {
-            assert!(
-                address.starts_with("https://www.sec.gov/Archives/edgar/data/"),
-                "not a filing: {address}"
-            );
+            .map(|exception| (&exception.company, &exception.filing))
+            .chain(splits.iter().map(|split| (&split.company, &split.filing)));
+        for (id, address) in addresses {
+            let company = companies
+                .companies
+                .iter()
+                .find(|company| &company.id == id)
+                .expect("known company");
+            let regulator = match company.cnbv {
+                Some(_) => "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=",
+                None => "https://www.sec.gov/Archives/edgar/data/",
+            };
+            assert!(address.starts_with(regulator), "not a filing: {address}");
         }
         for split in &splits {
             assert!(known.contains(split.company.as_str()), "{}", split.company);

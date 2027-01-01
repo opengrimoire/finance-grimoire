@@ -29,6 +29,36 @@ struct Tags<'a> {
     all: BTreeSet<&'a str>,
     /// The ones with a number inside the statement, and not only in a note.
     placed: BTreeSet<&'a str>,
+    /// The ones of `all` whose number is not zero.
+    amounts: BTreeSet<&'a str>,
+    /// The ones of `placed` whose number is not zero.
+    placed_amounts: BTreeSet<&'a str>,
+}
+
+/// A way to count the lines of a column.
+type Count = fn(&Tags<'_>) -> usize;
+
+/// How full the columns of one statement of a filing are.
+struct Fullness {
+    statement: Statement,
+    lines: Count,
+    /// Lines of the fullest column.
+    most_lines: usize,
+    amounts: Count,
+    /// Lines with an amount of the column that has the most of them.
+    most_amounts: usize,
+}
+
+impl Fullness {
+    /// Tells whether the numbers of one period are a column of the statement, and not only some numbers that
+    /// a note repeats.
+    ///
+    /// A form with fixed lines gives a zero for each line that a company does not use. Some companies leave
+    /// those lines out of the columns of earlier periods, so such a column has few lines and all its amounts.
+    fn is_column(&self, tags: &Tags<'_>) -> bool {
+        let (lines, amounts) = ((self.lines)(tags), (self.amounts)(tags));
+        lines * 2 >= self.most_lines || (amounts > 0 && amounts * 2 >= self.most_amounts)
+    }
 }
 
 /// One filing with the periods of its statements.
@@ -219,8 +249,9 @@ impl<'a> Content<'a> {
             .contains(&(statement, &fact.namespace, fact.tag.as_str()))
     }
 
-    /// Finds the periods of the statements. A column has at least half as many lines as the fullest one.
-    /// Numbers that are only in a note do not count, such as the results of each quarter in a yearly report.
+    /// Finds the periods of the statements. A column has at least half as many lines as the fullest one, or at
+    /// least half as many lines with an amount. Numbers that are only in a note do not count, such as the
+    /// results of each quarter in a yearly report.
     fn shown(&self, calendar: Calendar) -> BTreeMap<(Statement, Slot), Shown> {
         let mut tags: BTreeMap<(Statement, Slot), BTreeMap<Period, Tags<'_>>> = BTreeMap::new();
         for fact in self.facts.values().flatten() {
@@ -231,6 +262,7 @@ impl<'a> Content<'a> {
             let Some(slot) = calendar.slot(period) else {
                 continue;
             };
+            let has_amount = fact.value.is_some_and(|value| !value.is_zero());
             for statement in Statement::ALL {
                 let moment = statement == Statement::Balance;
                 if period.start.is_none() == moment && self.shows(statement, fact) {
@@ -239,14 +271,21 @@ impl<'a> Content<'a> {
                         .or_default()
                         .entry(period)
                         .or_default();
+                    let placed = fact.statement == Some(statement);
                     column.all.insert(&fact.tag);
-                    if fact.statement == Some(statement) {
+                    if placed {
                         column.placed.insert(&fact.tag);
+                    }
+                    if has_amount {
+                        column.amounts.insert(&fact.tag);
+                    }
+                    if placed && has_amount {
+                        column.placed_amounts.insert(&fact.tag);
                     }
                 }
             }
         }
-        let fullest = |statement: Statement, count: fn(&Tags<'_>) -> usize| {
+        let fullest = |statement: Statement, count: Count| {
             tags.iter()
                 .filter(|((other, _), _)| *other == statement)
                 .flat_map(|(_, periods)| periods.values().map(count))
@@ -255,19 +294,25 @@ impl<'a> Content<'a> {
         };
         // The place of a number tells a statement from a note, but some filings have few known places.
         let rules = Statement::ALL.map(|statement| {
-            let all: fn(&Tags<'_>) -> usize = |tags| tags.all.len();
-            let placed: fn(&Tags<'_>) -> usize = |tags| tags.placed.len();
-            let known = fullest(statement, placed) * 2 >= fullest(statement, all);
-            let count = if known { placed } else { all };
-            (statement, count, fullest(statement, count))
+            let all: [Count; 2] = [|tags| tags.all.len(), |tags| tags.amounts.len()];
+            let placed: [Count; 2] = [|tags| tags.placed.len(), |tags| tags.placed_amounts.len()];
+            let known = fullest(statement, placed[0]) * 2 >= fullest(statement, all[0]);
+            let [lines, amounts] = if known { placed } else { all };
+            Fullness {
+                statement,
+                lines,
+                most_lines: fullest(statement, lines),
+                amounts,
+                most_amounts: fullest(statement, amounts),
+            }
         });
         tags.iter()
             .filter_map(|(&(statement, slot), periods)| {
-                let &(_, count, most) = rules.iter().find(|(other, ..)| *other == statement)?;
+                let rule = rules.iter().find(|rule| rule.statement == statement)?;
                 let (&period, tags) = periods
                     .iter()
-                    .max_by_key(|(period, tags)| (count(tags), **period))?;
-                let column = count(tags) * 2 >= most;
+                    .max_by_key(|(period, tags)| ((rule.lines)(tags), **period))?;
+                let column = rule.is_column(tags);
                 Some(((statement, slot), Shown { period, column }))
             })
             .collect()

@@ -16,6 +16,7 @@ This file explains how the app calculates a number that no filing states. The fo
 - **No meaning (n/m).** A division by zero, by a negative number or by a number close to zero has no meaning. "Close to zero" is less than 10 times the smallest step of the reported number. With fewer steps, the rounding of the filing alone can change the result by more than 5%.
 - **Does not apply (n/a).** A company without inventory has no days of inventory and no cash conversion cycle.
 - **Newest version.** A past column uses the newest version of each number, also when a later filing changed it. It does not show what an investor knew on that day. A later filing can also print the same number with fewer digits, for example in millions and not in tenths of a million. The app then uses the rounded one, so the last digit of a ratio can differ from a calculation with the first filing. A balance sheet is different: all its lines come from the newest report that prints the balance sheet of that day, so that it adds up. When a later report gives a restated equity only in its statement of equity, the column keeps its own number and the app shows the later one beside it. An average that needs both has no result, because the two have different bases.
+- **Columns of a report.** A report can repeat some numbers of another period in a note. The app takes a period as a column of a statement only if it has at least half as many lines as the fullest column of that statement in the report, or at least half as many lines with an amount. The second part is for a form with fixed lines: a company fills the unused lines of the newest period with zero, and can leave them out of the earlier periods.
 
 ## Definitions with more than one use
 
@@ -127,6 +128,8 @@ US GAAP and IFRS are not directly comparable. The main differences for the numbe
 - A Mexican report of the fourth quarter gives the three months for every line, so the app reads them. A report of the SEC gives only the year, so there the fourth quarter is the year without the first nine months.
 - Several Mexican companies state earlier quarters again in each report. Their quarters as first reported do not add up to their own amount since the start of the year, so the four quarters of the app can differ from the year. The maintainer tool lists each such case.
 - The Mexican reports have a tag for the dividends per share (`DividendsPaidOrdinarySharesPerShare`). The app does not use it: five of the ten companies report zero in every year, although their cash flows show dividends, and a sixth reports zero or, in one year, a total amount. The reports have no tag for the average number of shares.
+- A restated column can have fewer lines than the first report of the period. The app never mixes the two, so a line that only the first report has is then missing. The report of ASUR for 2018 gives the cash flow of 2017 again without some lines, such as the payments for property, so 2017 has no free cash flow.
+- One report of ASUR (fourth quarter of 2017) gives the earnings for each share multiplied by 1,000. The app divides these numbers by 1,000, and the source panel shows the correction. The same reports give zero as the diluted earnings for each share from 2015 to 2019, and the app shows the zero as reported.
 
 ## Comparing companies
 
