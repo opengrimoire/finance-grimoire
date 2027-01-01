@@ -110,6 +110,13 @@ impl Source {
         Self::ALL.into_iter().find(|source| source.name() == name)
     }
 
+    /// Tells whether a document of the source opens at its address at any time. The CNBV shows a report only
+    /// after a search in its portal, so the app offers no link to it.
+    #[must_use]
+    pub fn opens(self) -> bool {
+        matches!(self, Self::Sec)
+    }
+
     /// Tells whether the text has the form of the identifiers that the source gives to its filings.
     ///
     /// The identifier is also the name of a folder, so it has only digits and hyphens.

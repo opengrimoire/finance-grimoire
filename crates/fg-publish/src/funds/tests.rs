@@ -381,3 +381,39 @@ fn the_lines_say_what_a_maintainer_must_see() {
     );
     assert_eq!(in_pesos(&[]).lines(), ["Prices that funds reported: none"]);
 }
+
+/// Five funds that give the same value of 100 shares at the end of a month.
+fn month(day: Date, value: &str) -> Vec<FundHolding> {
+    (1..=5)
+        .map(|number| FundHolding {
+            accession: format!("00000000{number:02}-24-0000{:02}", day.month()),
+            reported: day,
+            ..fund(number, value)
+        })
+        .collect()
+}
+
+#[test]
+fn the_lines_name_large_changes_and_changes_that_the_next_price_takes_back() {
+    let holdings: Vec<FundHolding> = [
+        (MARCH, "100"),
+        (date(2024, 4, 30), "160"),
+        (date(2024, 5, 31), "128"),
+        (date(2024, 6, 30), "160"),
+        (date(2024, 7, 31), "168"),
+    ]
+    .into_iter()
+    .flat_map(|(day, value)| month(day, value))
+    .collect();
+    let found = in_pesos(&holdings);
+    assert_eq!(found.prices.len(), 5, "no price is removed for a change");
+    assert_eq!(
+        found.lines(),
+        [
+            "Prices that funds reported: 5 months, from 2024-03-31 to 2024-07-31",
+            "Look at the change of +60% from 20 on 2024-03-31 to 32 on 2024-04-30",
+            "Look at the change of +60% and then -20% at 32 on 2024-04-30",
+            "Look at the change of -20% and then +25% at 25.6 on 2024-05-31",
+        ]
+    );
+}

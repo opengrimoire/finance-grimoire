@@ -23,6 +23,10 @@ const AGREEMENT: Decimal = Decimal::from_parts(5, 0, 0, false, 3);
 const FEWEST_FUNDS: usize = 5;
 /// Decimals of a price, as everywhere in the app.
 const PRICE_DECIMALS: u32 = 8;
+/// A larger change between two prices in a row can be a split that nobody wrote down, or a wrong price.
+const LARGE_CHANGE: Decimal = Decimal::from_parts(4, 0, 0, false, 1);
+/// A change of more than this that the next price takes back can be one wrong price.
+const LARGE_REVERSAL: Decimal = Decimal::from_parts(15, 0, 0, false, 2);
 /// Currencies whose unit is worth less than one US dollar. Only for them, the size of an exchange rate says its
 /// direction.
 const WORTH_LESS_THAN_A_DOLLAR: [&str; 1] = ["MXN"];
@@ -188,7 +192,8 @@ pub struct MonthPrices {
 
 impl MonthPrices {
     /// Says what the holdings gave, one line for each thing that a maintainer must see: the months with a price,
-    /// each month without one with its reason, and the holdings that count for no price.
+    /// each month without one with its reason, the changes between prices to look at, and the holdings that count
+    /// for no price.
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
@@ -210,11 +215,62 @@ impl MonthPrices {
                 month.funds
             )
         }));
+        lines.extend(self.changes_to_look_at());
         lines.extend(
             self.left_out
                 .iter()
                 .map(|(why, holdings)| format!("Left out: {holdings} holdings, {}", why.reason())),
         );
+        lines
+    }
+
+    /// Lists the changes between prices in a row that a maintainer must look at. A large change can be a split
+    /// that nobody wrote down, or a wrong price. A change that the next price takes back can be one wrong price.
+    /// No price is removed for such a change, because large falls are often real.
+    fn changes_to_look_at(&self) -> Vec<String> {
+        let changes: Vec<(&MonthPrice, &MonthPrice, Decimal)> = self
+            .prices
+            .windows(2)
+            .filter_map(|pair| {
+                let (old, new) = (&pair[0], &pair[1]);
+                // Prices in two currencies say nothing about each other.
+                if old.currency != new.currency {
+                    return None;
+                }
+                let change = new
+                    .value
+                    .checked_div(old.value)?
+                    .checked_sub(Decimal::ONE)?;
+                Some((old, new, change))
+            })
+            .collect();
+        let mut lines: Vec<String> = changes
+            .iter()
+            .filter(|(_, _, change)| change.abs() > LARGE_CHANGE)
+            .map(|(old, new, change)| {
+                format!(
+                    "Look at the change of {} from {} on {} to {} on {}",
+                    percent(*change),
+                    old.value.normalize(),
+                    old.day,
+                    new.value.normalize(),
+                    new.day
+                )
+            })
+            .collect();
+        for pair in changes.windows(2) {
+            let ((_, middle, there), (next, _, back)) = (pair[0], pair[1]);
+            let opposite = there.is_sign_negative() != back.is_sign_negative();
+            if middle.day == next.day && opposite && there.abs().min(back.abs()) > LARGE_REVERSAL {
+                lines.push(format!(
+                    "Look at the change of {} and then {} at {} on {}",
+                    percent(there),
+                    percent(back),
+                    middle.value.normalize(),
+                    middle.day
+                ));
+            }
+        }
         lines
     }
 }
@@ -482,6 +538,11 @@ fn largest_group<T>(sorted: &[(Decimal, T)]) -> &[(Decimal, T)] {
     best
 }
 
+/// Writes a change as whole percent with its sign.
+fn percent(change: Decimal) -> String {
+    let whole = (change * Decimal::ONE_HUNDRED).round();
+    format!("{whole:+}%")
+}
 /// A number of funds never passes the limit of the column.
 fn count(funds: usize) -> u32 {
     u32::try_from(funds).unwrap_or(u32::MAX)

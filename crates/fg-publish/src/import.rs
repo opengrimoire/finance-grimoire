@@ -17,7 +17,7 @@ use parquet::errors::ParquetError;
 use thiserror::Error;
 
 use crate::funds::{MonthPrices, month_prices};
-use crate::prepare::{PrepareError, SourceFolder, read, write};
+use crate::prepare::{PrepareError, SourceFolder, read, remove, write};
 use crate::price_file::write_prices;
 
 /// Why the files of a company did not come in.
@@ -269,6 +269,11 @@ fn import_one(
         .collect::<Result<Vec<_>, ImportError>>()?;
     for ((_, path), content) in copies.iter().zip(contents) {
         write(path, &content).map_err(file)?;
+    }
+    // A second reading of an earlier run does not stay when Scriptorium has none now, or when the rules no longer
+    // name one. A comparison with it would pass for a check of the numbers of today.
+    if !has_reading {
+        remove(&to.second_reading()).map_err(file)?;
     }
     // The prices replace the ones of an earlier run, also when no month has a price now.
     let prices = match prices {

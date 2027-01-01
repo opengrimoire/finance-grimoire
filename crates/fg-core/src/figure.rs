@@ -210,7 +210,7 @@ pub enum Figure {
         /// What it is.
         origin: Given,
         /// Page where it can be checked. A number that follows from the period or from the rules of the app has
-        /// none.
+        /// none, and neither has the correction of a report whose source keeps no page for it.
         address: Option<String>,
     },
     /// The price of a share on one day. It is never adjusted.

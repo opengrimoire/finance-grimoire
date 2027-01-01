@@ -302,15 +302,30 @@ fn leaves(figure: &Figure) -> Vec<&Figure> {
 
 /// Returns how much rounding can change a figure.
 fn slack(figure: &Figure) -> Decimal {
-    leaves(figure)
-        .into_iter()
-        .map(|leaf| match leaf {
-            Figure::Reported {
-                value, decimals, ..
-            } => rounding(*value, *decimals),
-            _ => Decimal::ZERO,
-        })
-        .sum()
+    match figure {
+        Figure::Reported {
+            value, decimals, ..
+        } => rounding(*value, *decimals),
+        Figure::Calculated { inputs, .. } => {
+            let parts: Decimal = inputs.iter().map(slack).sum();
+            // A corrected number has the rounding of the written one, in the unit that it should have.
+            let factor = inputs.iter().find_map(correction);
+            parts * factor.unwrap_or(Decimal::ONE)
+        }
+        _ => Decimal::ZERO,
+    }
+}
+
+/// Returns the factor of a figure that corrects the unit of a number.
+fn correction(figure: &Figure) -> Option<Decimal> {
+    match figure {
+        Figure::Given {
+            value,
+            origin: Given::MistakenUnit,
+            ..
+        } => Some(*value),
+        _ => None,
+    }
 }
 
 /// Returns half of the last digit of a number. Some filings promise more digits than they give, so zeros
@@ -444,21 +459,15 @@ fn split_factor(source: &Source, filed: Date) -> Decimal {
         .product()
 }
 
-/// Returns the correction of a number that a filing gives in another unit than it says.
+/// Returns the correction of a number that a filing gives in another unit than it says, or 1 without one.
 fn mistaken_factor(figure: &Figure) -> Decimal {
-    match figure {
-        Figure::Given {
-            value,
-            origin: Given::MistakenUnit,
-            ..
-        } => *value,
-        Figure::Calculated { inputs, .. } => inputs
-            .iter()
-            .map(mistaken_factor)
-            .max()
-            .unwrap_or(Decimal::ONE),
-        _ => Decimal::ONE,
+    fn find(figure: &Figure) -> Option<Decimal> {
+        match figure {
+            Figure::Calculated { inputs, .. } => inputs.iter().find_map(find),
+            other => correction(other),
+        }
     }
+    find(figure).unwrap_or(Decimal::ONE)
 }
 
 /// What the comparison says when another report of the company gives another number for the same tag and period.
@@ -1299,6 +1308,38 @@ mod tests {
             .iter()
             .map(|difference| (difference.check, &*difference.item, difference.size()))
             .collect()
+    }
+
+    /// A report writes 12,000 for earnings of 12 for each share. Its zeros can hide 500, which are half a unit
+    /// after the correction.
+    #[test]
+    fn a_corrected_number_has_its_rounding_in_the_right_unit() {
+        let written = fact("EarningsPerShareBasic", 12_000, "USD/shares", "");
+        let written = Figure::reported(&written, false, None).expect("a number");
+        let period = written.period();
+        let thousandth = Decimal::new(1, 3);
+        let factor = Figure::Given {
+            value: thousandth,
+            unit: "ratio".to_owned(),
+            period,
+            origin: Given::MistakenUnit,
+            address: None,
+        };
+        let of_written = slack(&written);
+        assert_eq!(of_written, Decimal::from(500));
+        let corrected = Figure::Calculated {
+            value: Decimal::from(12),
+            unit: "USD/shares".to_owned(),
+            period,
+            formula: fg_core::figure::Formula::Product,
+            measure: None,
+            inputs: vec![written.clone(), factor],
+            notes: Vec::new(),
+            versions: Vec::new(),
+        };
+        assert_eq!(slack(&corrected), Decimal::new(5, 1));
+        assert_eq!(mistaken_factor(&corrected), thousandth);
+        assert_eq!(mistaken_factor(&written), Decimal::ONE);
     }
 
     #[test]

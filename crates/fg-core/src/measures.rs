@@ -219,14 +219,41 @@ pub struct Measure {
     pub formula: Option<Combination>,
 }
 
-/// A mistake of a company that tags a number in millions as if it were a number of units.
+/// A mistake of a company that gives a number in another unit than the filing says, such as a number in
+/// millions that is tagged as a number of units. It has one limit, `below` or `above`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MistakenUnit {
-    /// Only numbers smaller than this one have the mistake.
-    pub below: Decimal,
+    /// Only numbers smaller than this one have the mistake. The factor is above 1.
+    #[serde(default)]
+    pub below: Option<Decimal>,
+    /// Only numbers larger than this one have the mistake. The factor is between 0 and 1.
+    #[serde(default)]
+    pub above: Option<Decimal>,
     /// What the number must be multiplied by.
     pub factor: Decimal,
+}
+
+impl MistakenUnit {
+    /// Tells whether a number has the mistake. Its sign does not count, and a zero never has it.
+    pub fn has(&self, number: Decimal) -> bool {
+        let size = number.abs();
+        match (self.below, self.above) {
+            (Some(below), None) => !number.is_zero() && size < below,
+            (None, Some(above)) => size > above,
+            _ => false,
+        }
+    }
+
+    /// Tells whether the limit and the factor go together.
+    fn is_sound(&self) -> bool {
+        let (zero, one) = (Decimal::ZERO, Decimal::ONE);
+        match (self.below, self.above) {
+            (Some(below), None) => below > zero && self.factor > one,
+            (None, Some(above)) => above > zero && self.factor > zero && self.factor < one,
+            _ => false,
+        }
+    }
 }
 
 /// A quarter for which a filing gives a wrong number.
@@ -331,7 +358,7 @@ impl Resolved {
     pub fn correction(&self, number: Decimal) -> Option<Decimal> {
         self.mistaken_unit
             .as_ref()
-            .filter(|(mistake, _)| !number.is_zero() && number.abs() < mistake.below)
+            .filter(|(mistake, _)| mistake.has(number))
             .map(|(mistake, _)| mistake.factor)
     }
 
@@ -450,10 +477,10 @@ impl Measures {
                 mistakes.push(format!("an exception names {}", exception.measure));
             }
             if let Some(mistake) = &exception.mistaken_unit
-                && (mistake.below <= Decimal::ZERO || mistake.factor <= Decimal::ONE)
+                && !mistake.is_sound()
             {
                 mistakes.push(format!(
-                    "the mistaken unit of {} ({}) needs a limit above 0 and a factor above 1",
+                    "the mistaken unit of {} ({}) needs one limit above 0, with a factor above 1 for `below` or a factor between 0 and 1 for `above`",
                     exception.measure, exception.company
                 ));
             }

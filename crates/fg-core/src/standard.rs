@@ -814,7 +814,7 @@ impl<'s, 'a> View<'s, 'a> {
             unit: "ratio".to_owned(),
             period,
             origin: Given::MistakenUnit,
-            address: Some(address.clone()),
+            address: part.fact.filing.source.opens().then(|| address.clone()),
         };
         let inputs = vec![figure, given];
         Some(calculate(

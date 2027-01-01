@@ -310,6 +310,18 @@ pub(crate) fn write(path: &Path, content: &[u8]) -> Result<(), PrepareError> {
     })
 }
 
+/// Removes a file that no longer stands for anything. A file that does not exist is no error.
+pub(crate) fn remove(path: &Path) -> Result<(), PrepareError> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(PrepareError::File {
+            path: path.to_owned(),
+            source,
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
