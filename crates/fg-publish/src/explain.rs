@@ -101,6 +101,11 @@ pub fn report(company: &str, result: &Comparison, explanations: &Explanations) -
             ));
         }
     }
+    let apart: String = result
+        .apart
+        .iter()
+        .map(|difference| format!("    {}\n", describe(difference)))
+        .collect();
     let mut text = format!("{company}\n");
     for (what, count) in &result.counts {
         // Writing to a string cannot fail.
@@ -111,6 +116,10 @@ pub fn report(company: &str, result: &Comparison, explanations: &Explanations) -
         ("reasons that no difference needs", unused),
         ("with a reason", explained),
         ("settled by the filings", settled),
+        (
+            "stated differently in the other reports of the company",
+            apart,
+        ),
     ] {
         if !list.is_empty() {
             let _ = write!(text, "  {title}\n{list}");

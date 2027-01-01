@@ -113,6 +113,7 @@ describe("the explanations", () => {
       }
     }
     expect(comparisonTopic("own_numbers", en)).not.toEqual(comparisonTopic("second_reading", en));
+    expect(comparisonTopic("annual_reading", en)).not.toEqual(comparisonTopic("second_reading", en));
   });
 });
 

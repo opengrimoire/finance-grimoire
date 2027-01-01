@@ -515,6 +515,11 @@ export const explanations = {
       beware:
         "This finds errors of reading. It does not tell whether the company reported the right numbers.",
     },
+    annual_reading: {
+      what: "The company also sends its annual report to the SEC. Its yearly numbers were compared with the numbers that the SEC read from that report.",
+      beware:
+        "The two reports can give another number for the same line. The quarters were compared only with each other.",
+    },
     own_numbers: {
       what: "No second reading of these reports is public. The numbers were compared with each other: totals with lines, and years with quarters.",
       beware: "This finds fewer errors of reading than a comparison with a second reading.",

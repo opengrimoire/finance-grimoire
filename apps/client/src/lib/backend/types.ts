@@ -497,8 +497,8 @@ const step = variant("name", {
   failed: object({ name: oneOf("failed"), problem: oneOf(...PROBLEMS) }),
 });
 
-/** What the numbers of a company can be compared with: a second reading of its reports, or only each other. */
-export const COMPARISONS = ["second_reading", "own_numbers"] as const;
+/** What the numbers of a company can be compared with: a second reading of its reports, one of only its annual reports, or only each other. */
+export const COMPARISONS = ["second_reading", "annual_reading", "own_numbers"] as const;
 export type Comparison = (typeof COMPARISONS)[number];
 
 /** Names and facts that the rules of the app have for a company. */

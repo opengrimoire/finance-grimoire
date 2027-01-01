@@ -283,7 +283,11 @@ export const es: Texts = {
     },
     yearEnds: (exchange, month) => `${exchange}, su año fiscal termina en ${month}`,
     standards: { ifrs: "NIIF", "us-gaap": "US GAAP" },
-    comparisons: { second_reading: "Comparado con la SEC", own_numbers: "Comparado consigo mismo" },
+    comparisons: {
+      second_reading: "Comparado con la SEC",
+      annual_reading: "Años comparados con la SEC",
+      own_numbers: "Comparado consigo mismo",
+    },
     periodsLabel: "Periodos",
     periods: { quarters: "Trimestres", years: "Años", last_twelve_months: "Últimos 12 meses" },
     lengthLabel: "Número de años",

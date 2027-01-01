@@ -60,6 +60,7 @@ export const standardName = (standard: string, { company }: Texts): string =>
 /** The explanation of each thing that the numbers of a company can be compared with. */
 const COMPARISONS: Readonly<Record<Comparison, keyof Words["words"]>> = {
   second_reading: "second_reading",
+  annual_reading: "annual_reading",
   own_numbers: "own_numbers",
 };
 

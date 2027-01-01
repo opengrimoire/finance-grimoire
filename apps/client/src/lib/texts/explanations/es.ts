@@ -524,6 +524,11 @@ export const explanations: Texts["explanations"] = {
       what: "La SEC publica los números que leyó de cada reporte. Los números de esta empresa se compararon con ellos, y entre sí.",
       beware: "Esto encuentra errores de lectura. No dice si la empresa reportó los números correctos.",
     },
+    annual_reading: {
+      what: "La empresa también envía su reporte anual a la SEC. Sus números anuales se compararon con los que la SEC leyó de ese reporte.",
+      beware:
+        "Los dos reportes pueden dar otro número para la misma línea. Los trimestres se compararon solo entre sí.",
+    },
     own_numbers: {
       what: "No hay una segunda lectura pública de estos reportes. Los números se compararon entre sí: totales con líneas, y años con trimestres.",
       beware: "Esto encuentra menos errores de lectura que una comparación con una segunda lectura.",

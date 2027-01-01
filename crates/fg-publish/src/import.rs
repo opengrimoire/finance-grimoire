@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use fg_core::fact::Source;
 use fg_data::company::is_file_name;
-use fg_data::rows::{RowError, read_facts, read_lines};
+use fg_data::rows::{RowError, read_facts, read_lines, read_second_reading};
 use fg_data::rules::{Company, RulesError, read_companies};
 use thiserror::Error;
 
@@ -87,6 +87,8 @@ pub struct Imported {
     pub facts: usize,
     /// How many lines the statements have.
     pub lines: usize,
+    /// How many numbers of another reader came with it, if the rules name such a reader for the company.
+    pub second_reading: Option<usize>,
 }
 
 /// Brings the files of some companies. Without names, it brings every company that has a key at a source of
@@ -183,11 +185,26 @@ fn import_one(
             });
         }
     }
-    let copies = [
+    let mut copies = vec![
         (folder.facts(), to.facts()),
         (folder.lines(), to.lines()),
         (folder.list(), to.list()),
     ];
+    let reading = folder.second_reading();
+    let has_reading = company.annual_reading.is_some()
+        && reading.try_exists().map_err(|source| {
+            file(PrepareError::File {
+                path: reading.clone(),
+                source,
+            })
+        })?;
+    let second_reading = if has_reading {
+        let numbers = read_second_reading(&reading).map_err(rows(reading.clone()))?;
+        copies.push((reading, to.second_reading()));
+        Some(numbers.len())
+    } else {
+        None
+    };
     let contents = copies
         .iter()
         .map(|(from, _)| read(from).map_err(file))
@@ -201,5 +218,6 @@ fn import_one(
         filings: filings.len(),
         facts: facts.len(),
         lines: lines.len(),
+        second_reading,
     })
 }

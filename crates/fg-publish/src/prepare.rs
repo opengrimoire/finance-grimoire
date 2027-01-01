@@ -97,6 +97,20 @@ impl SourceFolder {
         self.0.join("filings.json")
     }
 
+    /// Returns the file with the numbers that the SEC read from the same filings. Only a company of the SEC
+    /// has it, and it is never published.
+    #[must_use]
+    pub fn reference(&self) -> PathBuf {
+        self.0.join("reference.parquet")
+    }
+
+    /// Returns the file with the numbers that another reader published for the reports of the company. Only a
+    /// company with such a reader has it, and it is never published.
+    #[must_use]
+    pub fn second_reading(&self) -> PathBuf {
+        self.0.join("second-reading.parquet")
+    }
+
     /// Reads the closing prices. A company without the file has none.
     ///
     /// # Errors
