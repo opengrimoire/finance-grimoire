@@ -88,7 +88,9 @@ Tested in January 2027 with the 28 data sets from the last quarter of 2019 to th
 
 - The months go from September 2019 to July 2026. The rules gave a price for 822 of the 830 months of all companies. Each company has a price for 80 to 83 of its 83 months.
 - A month with a price had 12 funds or more, and 7 or more of them agreed.
-- In the other 8 months, the funds were in two or three groups that used different prices or exchange rates for the same day, 0.5% to 2.4% apart. No group was more than half, so the month has no price. Five of these months are of Grupo México and Cemex, which have prices in US dollars.
+- In the other 8 months, the funds were in two or three groups that used different prices or exchange rates for the same day, 0.5% to 2.4% apart. No group was more than half, so the month has no price.
+- Five of these months are of Grupo México and Cemex, which have prices in US dollars. In all five, more than half of the funds agree on the price in pesos, and they used exchange rates of different hours. **Open:** a dollar price for such a month. It needs a mark that says that the funds agree only in pesos.
+- A yearly valuation needs the price of one month, so a month without a price can leave a year without valuation ratios. This happens for Grupo México in 2020 and 2025.
 - No comparison with the closing prices of an exchange was made. Two prices were compared with public pages that give the price of a near day, and they are close.
 
 **Limits:**
