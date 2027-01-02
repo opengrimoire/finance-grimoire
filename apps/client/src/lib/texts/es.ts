@@ -585,6 +585,7 @@ export const es: Texts = {
     list: "La hoja “Fuentes” dice de dónde viene cada número.",
     typed: "Algunos números usan un precio que el usuario escribió. Ese precio no viene de la SEC.",
     forecasts: "Finance Grimoire calculó los pronósticos con los números de los reportes.",
+    standard: (name) => `Norma contable: ${name}.`,
     origin: "Fuente",
     origins: {
       regulator: (archives) => new Intl.ListFormat("es").format(archives),

@@ -635,6 +635,8 @@ export const en = {
     list: "The sheet “Sources” says where each number comes from.",
     typed: "Some numbers use a price that the user typed. That price does not come from the SEC.",
     forecasts: "Finance Grimoire calculated the forecasts from the numbers of the filings.",
+    /** Names the accounting standard of the numbers of a table. */
+    standard: (name: string): string => `Accounting standard: ${name}.`,
     /** Names the column that says who gives the numbers of a line. */
     origin: "Source",
     /** Who gives the numbers of a line. `archives` are the short names of the regulators. */

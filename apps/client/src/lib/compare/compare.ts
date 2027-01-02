@@ -260,3 +260,17 @@ export function standardGroups(
   }
   return groups.size > 1 ? [...groups].map(([standard, names]) => ({ standard, names })) : [];
 }
+
+/**
+ * Finds the accounting standard that all companies follow. A file names it, because it leaves the page.
+ *
+ * @param companies - Each company with its standard, or without one while the app does not know it yet.
+ * @returns The standard, or nothing when the companies follow several ones or the app does not know one of them.
+ */
+export function sharedStandard(
+  companies: readonly { readonly standard: string | undefined }[],
+): string | undefined {
+  const standards = new Set(companies.map(({ standard }) => standard));
+  const [only] = standards;
+  return standards.size === 1 ? only : undefined;
+}
