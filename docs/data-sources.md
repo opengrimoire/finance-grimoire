@@ -73,7 +73,7 @@ Do not calculate a valuation ratio from a price that is adjusted for dividends. 
 
 ### Mexican prices
 
-**Proposed:** this whole part. No such price exists yet, because no report of funds is downloaded. Until then, a Mexican company has only the price that the user types.
+**Proposed:** this whole part. These prices exist only in a trial on the device of the maintainer, and none is published. Without them, a Mexican company has only the price that the user types.
 
 The fails-to-deliver files and Form 13F have no shares that trade in Mexico. Funds that are registered in the United States hold such shares, and each month they tell the SEC the value and the number of each holding ([Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets)). Scriptorium collects the rows about the most traded share of each company and chooses nothing. `fg-publish import` calculates the prices from them:
 
@@ -83,6 +83,13 @@ The fails-to-deliver files and Form 13F have no shares that trade in Mexico. Fun
 4. Each fund counts once for a day, with its newest report and its largest holding. A fund is a series, or a registrant that names no series. A report that names neither gives no price. A later report replaces an earlier one, also when the later one gives no price. A month has one day: the one with the most funds.
 5. The funds agree when their prices are within 0.5% of the lowest of the group. A month has a price only if at least five funds agree and they are more than half of the funds that gave a price for that day.
 6. The price is the one of the fund in the middle of that group. It is a number that a real report gives, and the source panel opens that report at the SEC.
+
+Tested in January 2027 with the 28 data sets from the last quarter of 2019 to the third quarter of 2026, and the 10 companies:
+
+- The months go from September 2019 to July 2026. The rules gave a price for 822 of the 830 months of all companies. Each company has a price for 80 to 83 of its 83 months.
+- A month with a price had 12 funds or more, and 7 or more of them agreed.
+- In the other 8 months, the funds were in two or three groups that used different prices or exchange rates for the same day, 0.5% to 2.4% apart. No group was more than half, so the month has no price. Five of these months are of Grupo México and Cemex, which have prices in US dollars.
+- No comparison with the closing prices of an exchange was made. Two prices were compared with public pages that give the price of a near day, and they are close.
 
 **Limits:**
 
