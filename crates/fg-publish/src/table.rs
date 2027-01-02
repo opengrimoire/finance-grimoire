@@ -16,6 +16,10 @@ use crate::source::{Source, SourceError};
 /// Money and shares are shown in millions.
 const MILLION: Decimal = Decimal::from_parts(1_000_000, 0, 0, false, 0);
 
+/// A number of shares that changes by at least this factor from one year to the next is listed, because it can
+/// be a split that the rules do not have.
+const LARGE_CHANGE_OF_SHARES: Decimal = Decimal::from_parts(14, 0, 0, false, 1);
+
 /// The standardized statements of a company, with the rules that made them.
 #[derive(Debug)]
 pub struct Table {
@@ -157,7 +161,8 @@ impl Table {
 
     /// Lists the periods without a number, by measure, from the first fiscal year on.
     ///
-    /// It leaves out the quarters and the 12 months that averages never have.
+    /// It leaves out the quarters and the 12 months that averages never have. It also lists a number of shares
+    /// that changes by a large factor from one year to the next.
     #[must_use]
     pub fn gaps(&self) -> String {
         let mut text = String::new();
@@ -205,8 +210,48 @@ impl Table {
                 text.push('\n');
             }
         }
+        for (position, measure) in self.measures.measures.iter().enumerate() {
+            if measure.quantity != Quantity::Shares {
+                continue;
+            }
+            let years: Vec<(String, Decimal)> = self
+                .standardized
+                .columns
+                .iter()
+                .filter(|column| column.span == Span::Year && column.year >= self.first_fiscal_year)
+                .filter_map(|column| Some((name(column), column.figures[position].number()?.0)))
+                .collect();
+            for (first, last, factor) in large_changes(&years) {
+                let factor = factor.round_dp(2).normalize();
+                let _ = writeln!(
+                    text,
+                    "  {:36} {first}-{last} x{factor} (split?)",
+                    measure.id
+                );
+            }
+        }
         text
     }
+}
+
+/// Finds the neighbors of a series that differ by a large factor. Returns the names of both and the factor from
+/// the first to the second.
+fn large_changes(series: &[(String, Decimal)]) -> Vec<(&str, &str, Decimal)> {
+    series
+        .windows(2)
+        .filter_map(|pair| {
+            let [(first, before), (last, after)] = pair else {
+                return None;
+            };
+            if *before <= Decimal::ZERO || *after <= Decimal::ZERO {
+                return None;
+            }
+            let factor = after / before;
+            let is_large =
+                factor >= LARGE_CHANGE_OF_SHARES || factor * LARGE_CHANGE_OF_SHARES <= Decimal::ONE;
+            is_large.then_some((first.as_str(), last.as_str(), factor))
+        })
+        .collect()
 }
 
 /// Names a column, for example `2024`, `2024Q3` or `2024T3` for the 12 months until that quarter.
@@ -294,5 +339,31 @@ fn cell(figure: &Figure, quantity: Quantity) -> String {
             Some("") | None => "-".to_owned(),
             Some(state) => state.to_owned(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_of_shares_that_jumps_is_listed() {
+        let series: Vec<(String, Decimal)> = [
+            (2016, 2_073),
+            (2017, 2_101),
+            (2018, 16_807),
+            (2019, 16_807),
+            (2020, 0),
+            (2021, 8_000),
+        ]
+        .into_iter()
+        .map(|(year, shares)| (year.to_string(), Decimal::from(shares)))
+        .collect();
+        let found = large_changes(&series);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].0, found[0].1), ("2017", "2018"));
+        assert_eq!(found[0].2.round_dp(0), Decimal::from(8));
+        let back: Vec<(String, Decimal)> = series[1..3].iter().rev().cloned().collect();
+        assert_eq!(large_changes(&back).len(), 1);
     }
 }

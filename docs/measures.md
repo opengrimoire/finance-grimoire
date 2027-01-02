@@ -129,7 +129,7 @@ US GAAP and IFRS are not directly comparable. The main differences for the numbe
 - Several Mexican companies state earlier quarters again in each report. Their quarters as first reported do not add up to their own amount since the start of the year, so the four quarters of the app can differ from the year. The maintainer tool lists each such case.
 - The Mexican reports have a tag for the dividends per share (`DividendsPaidOrdinarySharesPerShare`). The app does not use it: five of the ten companies report zero in every year, although their cash flows show dividends, and a sixth reports zero or, in one year, a total amount. The reports have no tag for the average number of shares.
 - A restated column can have fewer lines than the first report of the period. The app never mixes the two, so a line that only the first report has is then missing. The report of ASUR for 2018 gives the cash flow of 2017 again without some lines, such as the payments for property, so 2017 has no free cash flow.
-- One report of ASUR (fourth quarter of 2017) gives the earnings for each share multiplied by 1,000. The app divides these numbers by 1,000, and the source panel shows the correction. The same reports give zero as the diluted earnings for each share from 2015 to 2019, and the app shows the zero as reported.
+- One report of ASUR (fourth quarter of 2017) gives the earnings for each share multiplied by 1,000. The app divides these numbers by 1,000, and the source panel shows the correction. The reports of ASUR from 2015 to 2019, and of Coca-Cola FEMSA for the year 2015 and its fourth quarter, give zero as the diluted earnings for each share. The app shows the zero as reported.
 
 ## Comparing companies
 

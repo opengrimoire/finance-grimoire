@@ -78,3 +78,11 @@ company = "nee"
 date = "2020-10-27"
 ratio = "4"
 filing = "https://www.sec.gov/Archives/edgar/data/753308/000075330821000014/nee-20201231.htm"
+
+# Each share became eight, and the shares of the series L became units of three shares of the series B and five
+# of the series L.
+[[split]]
+company = "kof"
+date = "2019-04-11"
+ratio = "8"
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=r%2ftkVHtEIojxGZm%2fmhJcgQ%3d%3d"

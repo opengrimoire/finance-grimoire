@@ -875,6 +875,7 @@ impl<'s, 'a> View<'s, 'a> {
             calculate(Formula::Sum, parts, period, Some(id))
         };
         let splits = &self.splits[reading.filing];
+        let source = self.source.reports[reading.filing].key.source;
         if !splits.is_empty() && *quantity != Quantity::Money {
             let formula = if *quantity == Quantity::Shares {
                 Formula::Product
@@ -882,7 +883,7 @@ impl<'s, 'a> View<'s, 'a> {
                 Formula::Quotient
             };
             let inputs = std::iter::once(figure)
-                .chain(splits.iter().map(|split| split.figure()))
+                .chain(splits.iter().map(|split| split.figure(source)))
                 .collect();
             figure = calculate(formula, inputs, period, Some(id));
         }
