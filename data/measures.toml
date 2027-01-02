@@ -1703,16 +1703,21 @@ filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=UAfn6YJqBzt
 company = "femsa"
 measure = "diluted_earnings_per_share"
 wrong = [
+  { accession = "160314", year = 2017, quarter = 2 },
+  { accession = "191703", year = 2017, quarter = 2 },
+  { accession = "167021", year = 2017, quarter = 3 },
   { accession = "232572", year = 2018, quarter = 3 },
+  { accession = "257796", year = 2019, quarter = 2 },
   { accession = "241411", year = 2019, quarter = 4 },
   { accession = "273532", year = 2019, quarter = 4 },
+  { accession = "257796", year = 2020, quarter = 2 },
   { accession = "291205", year = 2020, quarter = 2 },
   { accession = "291205", year = 2021, quarter = 2 },
   { accession = "325286", year = 2021, quarter = 2 },
   { accession = "368281", year = 2023, quarter = 3 },
   { accession = "404627", year = 2023, quarter = 3 },
 ]
-reason = "Some reports give the earnings for each share of a longer period, or another number that does not fit the income, in the column of the quarter. The report of the second quarter of 2021 gives 0.38 for the quarter and for the half year, and the quarter has 40% of the income of the half year. It also gives -0.20 for the second quarter of 2020 and for its half year, and the report of that quarter gives -0.73."
+reason = "Some reports give the earnings for each share of a longer period, or another number that does not fit the income, in the column of the quarter. The report of the second quarter of 2021 gives 0.38 for the quarter and for the half year, and the quarter has 40% of the income of the half year. It also gives -0.20 for the second quarter of 2020 and for its half year. Four other reports give the earnings of a share of series D as the diluted earnings, 1.25 times the earnings of a share of series B. The report of the second quarter of 2020 gives -0.73 for that quarter, beside basic earnings of -0.58."
 filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=UAfn6YJqBzt8js415WW12w%3d%3d"
 
 [[exception]]

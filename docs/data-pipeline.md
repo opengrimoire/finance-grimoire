@@ -130,6 +130,8 @@ The totals include the earnings for each share. With the average number of share
 - For a year, and for a quarter without a year to take, the reported earnings and the income for each share of the end can differ by a factor of two at most. The average is not the number at the end, and shares with other rights take a part of the income. A larger difference has another cause, for example a wrong unit.
 - For a quarter, the command also takes its fiscal year, or the year before it until the annual report arrives. A quarter gives a share the same part of the income as the year does, within 25%. A larger difference is a number of another period or in another unit. A year with earnings near zero says nothing about this part, so the quarter then has the rule of the year.
 
+Diluted earnings count more shares than the basic ones. So the command also checks that they are between zero and the basic earnings. Two numbers that filings give with the same rounding keep their order. A number with another rounding, or a calculated number, has the room of its rounding. A reason for this check has the check `dilution`.
+
 ### Years with the SEC
 
 Scriptorium writes `second-reading.parquet` in the folder of such a company, and `import` copies it. The annual report at the SEC is another document than the report at the CNBV. The company writes both, and they do not always give the same number for a line. So a difference alone does not stop the build. The command sorts each number of ours that has one tag:

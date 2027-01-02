@@ -1,6 +1,6 @@
 # Reasons for the differences that `fg-publish compare` finds and that are right.
 #
-# `check` is the comparison: `raw` (each number with the service of the SEC), `newest` (each value with the newest filing), `identity` (each total with its lines) or `quarters` (each year with its quarters).
+# `check` is the comparison: `raw` (each number with the service of the SEC), `newest` (each value with the newest filing), `identity` (each total with its lines), `quarters` (each year with its quarters) or `dilution` (the diluted earnings for each share with the basic ones).
 # `largest` is the largest difference that the reason covers, in the unit of the measure. A larger one, a new one and a reason that nothing needs stop the build.
 # Correct the rules first. Write a reason only after you read the filing. For a number of the annual report that a Mexican company sends to the SEC, the other numbers that the SEC read from that report can show the mistake.
 
@@ -318,3 +318,12 @@ periods = ["2017Q4"]
 largest = 0.06
 reason = "The report gives the earnings for each share of the quarter as those of the year less those of the first nine months, 2.12 less 1.97. The income of the year less the income of the first nine months is 3,041 million, and the column of the quarter gives 1,828 million."
 filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=4jgu3sW3J%2bcobfGwP7kdqQ%3d%3d"
+
+[[explanation]]
+company = "cemex"
+check = "dilution"
+items = ["diluted_earnings_per_share"]
+periods = ["2018Q1", "2019Q1"]
+largest = 0.0001
+reason = "The reports give the diluted earnings for each share one unit of the fourth decimal above the basic ones: 0.0006 beside 0.0005 for the first quarter of 2018, and 0.0010 beside 0.0009 for the first quarter of 2019 in the report of the first quarter of 2020. The difference is the last digit that the reports give, and the reports do not say where it comes from. The numbers stay as the reports give them."
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=XnCneFjo4zhf2nOE%2b420FA%3d%3d"

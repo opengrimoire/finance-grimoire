@@ -43,6 +43,10 @@ const AS_IN_YEAR_TOLERANCE: Decimal = Decimal::from_parts(25, 0, 0, false, 2);
 const INCOME_OF_SHARES: &str = "net_income_to_common";
 /// The line with the number of shares at the end of a period.
 const SHARES_AT_END: &str = "shares_outstanding";
+/// The line with the basic earnings per share.
+const BASIC_EARNINGS: &str = "earnings_per_share";
+/// The line with the diluted earnings per share.
+const DILUTED_EARNINGS: &str = "diluted_earnings_per_share";
 /// The quarters of an amount for each share may differ from the year by this part of all numbers together.
 const PER_SHARE_SLACK: Decimal = Decimal::from_parts(5, 0, 0, false, 2);
 /// The filings of a fiscal year added up before a later filing changed a part of them.
@@ -67,6 +71,8 @@ pub enum Check {
     Identity,
     /// The four quarters against the year.
     Quarters,
+    /// The diluted earnings per share against the basic ones.
+    Dilution,
 }
 
 /// Two numbers that should be equal.
@@ -915,8 +921,8 @@ fn identities(source: &Source, standardized: &Standardized, result: &mut Compari
             }
         }
         for (earnings, average) in [
-            ("earnings_per_share", "average_shares"),
-            ("diluted_earnings_per_share", "diluted_average_shares"),
+            (BASIC_EARNINGS, "average_shares"),
+            (DILUTED_EARNINGS, "diluted_average_shares"),
         ] {
             let number = |id| find(id).and_then(Figure::number).map(|(value, _)| value);
             let (Some(value), Some(income)) = (number(earnings), number(INCOME_OF_SHARES)) else {
@@ -961,6 +967,50 @@ fn identities(source: &Source, standardized: &Standardized, result: &mut Compari
                 });
             }
         }
+        // Diluted earnings count more shares than the basic ones. A reason for it has its own kind of check.
+        let earnings = |id| find(id).and_then(|figure| Some((figure, figure.number()?)));
+        let pair = earnings(BASIC_EARNINGS)
+            .zip(earnings(DILUTED_EARNINGS))
+            .filter(|((_, (_, unit)), (_, (_, its_unit)))| unit == its_unit);
+        if let Some(((basic, (value, _)), (diluted, (its_value, _)))) = pair {
+            if is_within_basic(value, its_value, room(basic, diluted)) {
+                result.count("dilution: within the basic earnings");
+            } else {
+                result.differences.push(Difference {
+                    check: Check::Dilution,
+                    item: DILUTED_EARNINGS.to_owned(),
+                    period: name(column),
+                    ours: its_value,
+                    other: value,
+                    note: "between zero and the basic earnings".to_owned(),
+                    settled: false,
+                });
+            }
+        }
+    }
+}
+
+/// Tells whether diluted earnings per share fit the basic ones. They count more shares, so they are between
+/// zero and the basic earnings, with the room that rounding gives.
+fn is_within_basic(basic: Decimal, diluted: Decimal, room: Decimal) -> bool {
+    let (low, high) = if basic.is_sign_negative() {
+        (basic, Decimal::ZERO)
+    } else {
+        (Decimal::ZERO, basic)
+    };
+    low - room <= diluted && diluted <= high + room
+}
+
+/// Returns how far rounding can put diluted earnings per share outside the basic ones. Two numbers that filings
+/// give with the same rounding keep their order. A number with another rounding, or a calculated one, can move
+/// by its own rounding.
+fn room(basic: &Figure, diluted: &Figure) -> Decimal {
+    let is_reported = |figure: &Figure| matches!(figure, Figure::Reported { .. });
+    let (one, other) = (slack(basic), slack(diluted));
+    if is_reported(basic) && is_reported(diluted) && one == other {
+        Decimal::ZERO
+    } else {
+        one + other
     }
 }
 
@@ -1961,5 +2011,57 @@ mod tests {
         assert!(result.differences.is_empty(), "{:?}", found(&result));
         let result = compare(&year_of_earnings(7, false), Reference::None);
         assert_eq!(found(&result).len(), 1);
+    }
+
+    #[test]
+    fn diluted_earnings_are_between_zero_and_the_basic_ones() {
+        let fits = |basic: i64, diluted: i64, room: i64| {
+            let cents = |number| Decimal::new(number, 2);
+            is_within_basic(cents(basic), cents(diluted), cents(room))
+        };
+        assert!(fits(58, 58, 0));
+        assert!(fits(58, 40, 0));
+        assert!(!fits(58, 59, 0));
+        assert!(fits(58, 59, 1));
+        assert!(!fits(58, 73, 1));
+        // A loss has the same rule on the other side of zero.
+        assert!(fits(-58, -58, 0));
+        assert!(!fits(-58, -73, 1));
+        assert!(!fits(58, -40, 1));
+        assert!(!fits(-58, 40, 1));
+        assert!(fits(0, 0, 0));
+        assert!(fits(0, -1, 1));
+    }
+
+    #[test]
+    fn diluted_earnings_above_the_basic_ones_are_found() {
+        const DILUTED: &str = "EarningsPerShareDiluted";
+        let with_diluted = |first_quarter: i64, decimals: Option<i32>| {
+            let plain = year_of_earnings(3, true);
+            let mut diluted = revenue(
+                (1, 3),
+                first_quarter,
+                "USD/shares",
+                "first",
+                date(2020, 5, 1),
+            );
+            diluted.tag = DILUTED.to_owned();
+            diluted.decimals = decimals.or(diluted.decimals);
+            let mut source = source(plain.facts.into_iter().chain([diluted]).collect());
+            source.measures = plain.measures;
+            source.measures.measures.push(Measure {
+                quantity: Quantity::PerShare,
+                ..measure(DILUTED_EARNINGS, DILUTED, Statement::Income, Kind::Average)
+            });
+            compare(&source, Reference::None)
+        };
+        let result = with_diluted(4, None);
+        let above = (Check::Dilution, DILUTED_EARNINGS, Decimal::ONE);
+        assert_eq!(found(&result), [above]);
+        assert_eq!(result.differences[0].period, "2020Q1");
+        assert!(with_diluted(3, None).differences.is_empty());
+        assert!(with_diluted(2, None).differences.is_empty());
+        // A number that is rounded to tens can be above a number that is not.
+        assert!(with_diluted(4, Some(-1)).differences.is_empty());
     }
 }

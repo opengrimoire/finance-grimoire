@@ -291,7 +291,7 @@ pub struct Exception {
     /// Some filings give the number in another unit than they say.
     #[serde(default)]
     pub mistaken_unit: Option<MistakenUnit>,
-    /// Numbers that are not used, because the filing gives them for the wrong period.
+    /// Numbers that are not used, because the filing gives another number than the line says.
     #[serde(default)]
     pub wrong: Vec<WrongQuarter>,
     /// Why the company needs it.
