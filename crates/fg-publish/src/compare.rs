@@ -31,6 +31,18 @@ const ROUNDED_SUM: Decimal = Decimal::TWO;
 const SAME_SIZE: Decimal = Decimal::from_parts(1, 0, 0, false, 2);
 /// Part of the earnings per share that rounded shares can change.
 const SHARE_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 2);
+/// The shares at the end of a period are not its average, and shares with other rights take a part of the
+/// income. Earnings per share that differ from the income for each share of the end by more than this factor
+/// have another cause, for example a wrong unit.
+const END_OF_PERIOD_FACTOR: Decimal = Decimal::TWO;
+/// A quarter gives a share the same part of the income as its fiscal year does. The number of shares changes
+/// in a year, so the earnings per share of a quarter may differ from that by this part. A larger difference
+/// is a number of another period or in another unit.
+const AS_IN_YEAR_TOLERANCE: Decimal = Decimal::from_parts(25, 0, 0, false, 2);
+/// The line with the income that the earnings per share divide.
+const INCOME_OF_SHARES: &str = "net_income_to_common";
+/// The line with the number of shares at the end of a period.
+const SHARES_AT_END: &str = "shares_outstanding";
 /// The quarters of an amount for each share may differ from the year by this part of all numbers together.
 const PER_SHARE_SLACK: Decimal = Decimal::from_parts(5, 0, 0, false, 2);
 /// The filings of a fiscal year added up before a later filing changed a part of them.
@@ -902,22 +914,41 @@ fn identities(source: &Source, standardized: &Standardized, result: &mut Compari
                 });
             }
         }
-        for (earnings, shares) in [
+        for (earnings, average) in [
             ("earnings_per_share", "average_shares"),
             ("diluted_earnings_per_share", "diluted_average_shares"),
         ] {
             let number = |id| find(id).and_then(Figure::number).map(|(value, _)| value);
-            let (Some(value), Some(shares), Some(income)) = (
-                number(earnings),
-                number(shares).filter(|shares| !shares.is_zero()),
-                number("net_income_to_common"),
-            ) else {
+            let (Some(value), Some(income)) = (number(earnings), number(INCOME_OF_SHARES)) else {
                 result.count("identity: skipped, a line is missing");
                 continue;
             };
-            let other = income / shares;
-            if (value - other).abs() <= CENT + other.abs() * SHARE_TOLERANCE {
-                result.count("identity: equal");
+            let average = number(average).filter(|shares| !shares.is_zero());
+            let (is_equal, other, equal, note) = if let Some(shares) = average {
+                let other = income / shares;
+                (
+                    (value - other).abs() <= CENT + other.abs() * SHARE_TOLERANCE,
+                    other,
+                    "identity: equal",
+                    "income divided by shares",
+                )
+            } else if let Some((_, unit, each)) = at_end(&position, column, earnings) {
+                // A column without the average number of shares still has the number at the end of the
+                // period. A fiscal year says what part of the income a share of this kind takes.
+                let year = year_beside(&standardized.columns, &position, column, earnings, unit);
+                let (is_equal, other, note) = without_average(value, each, year);
+                (
+                    is_equal,
+                    other,
+                    "identity: near, with the shares at the end of the period",
+                    note,
+                )
+            } else {
+                result.count("identity: skipped, a line is missing");
+                continue;
+            };
+            if is_equal {
+                result.count(equal);
             } else {
                 result.differences.push(Difference {
                     check: Check::Identity,
@@ -925,12 +956,90 @@ fn identities(source: &Source, standardized: &Standardized, result: &mut Compari
                     period: name(column),
                     ours: value,
                     other: other.round_dp(3),
-                    note: "income divided by shares".to_owned(),
+                    note: note.to_owned(),
                     settled: false,
                 });
             }
         }
     }
+}
+
+/// Returns the earnings per share of a fiscal year and its income for each share at its end, for a quarter
+/// to compare itself with. It is the fiscal year of the quarter, or the year before it until the annual report
+/// arrives. A year counts only in the same unit, and only when the rounding of its earnings is smaller than
+/// the tolerance of the comparison, because earnings near zero say nothing about the part of a share.
+fn year_beside(
+    columns: &[Column],
+    position: &BTreeMap<&str, usize>,
+    column: &Column,
+    earnings: &str,
+    unit: &str,
+) -> Option<(Decimal, Decimal)> {
+    if !matches!(column.span, Span::Quarter(_)) {
+        return None;
+    }
+    columns
+        .iter()
+        .filter(|other| {
+            other.span == Span::Year && (other.year == column.year || other.year + 1 == column.year)
+        })
+        .filter_map(|other| Some((other.year, at_end(position, other, earnings)?)))
+        .filter(|(_, (whole, its_unit, each))| {
+            *its_unit == unit && !each.is_zero() && CENT <= whole.abs() * AS_IN_YEAR_TOLERANCE
+        })
+        .max_by_key(|(year, _)| *year)
+        .map(|(_, (whole, _, each))| (whole, each))
+}
+
+/// Compares earnings per share with the income for each share at the end of the period, for a report
+/// without the average number of shares. `year` has the earnings per share of a fiscal year and its income
+/// for each share at its end, for a quarter that has such a year beside it. Returns whether the numbers
+/// fit, the number that the earnings were compared with, and how it was made.
+fn without_average(
+    value: Decimal,
+    each: Decimal,
+    year: Option<(Decimal, Decimal)>,
+) -> (bool, Decimal, &'static str) {
+    match year {
+        Some((whole, each_of_year)) => {
+            let part = each / each_of_year;
+            let other = whole * part;
+            let tolerance = CENT * (Decimal::ONE + part.abs()) + other.abs() * AS_IN_YEAR_TOLERANCE;
+            (
+                (value - other).abs() <= tolerance,
+                other,
+                "income for each share at the end of the period, as in the fiscal year",
+            )
+        }
+        None => (
+            is_near(value, each),
+            each,
+            "income divided by the shares at the end of the period",
+        ),
+    }
+}
+
+/// Tells whether earnings per share are near the income divided by the shares at the end of the period. It
+/// finds a number in a wrong unit or a wrong sign, not a small difference.
+fn is_near(value: Decimal, other: Decimal) -> bool {
+    let within = |small: Decimal, large: Decimal| large.abs() <= small.abs() * END_OF_PERIOD_FACTOR;
+    (value - other).abs() <= CENT
+        || (value.is_sign_positive() == other.is_sign_positive()
+            && within(value, other)
+            && within(other, value))
+}
+
+/// Returns the earnings per share of a column, their unit, and its income for each share at the end of its period.
+fn at_end<'a>(
+    position: &BTreeMap<&str, usize>,
+    column: &'a Column,
+    earnings: &str,
+) -> Option<(Decimal, &'a str, Decimal)> {
+    let number = |id: &str| column.figures[*position.get(id)?].number();
+    let (value, unit) = number(earnings)?;
+    let (income, _) = number(INCOME_OF_SHARES)?;
+    let (shares, _) = number(SHARES_AT_END).filter(|(shares, _)| !shares.is_zero())?;
+    Some((value, unit, income / shares))
 }
 
 /// A measure in a fiscal year and in its four quarters.
@@ -1708,5 +1817,149 @@ mod tests {
         }
         let result = compare(&with_revenue(facts), Reference::None);
         assert_eq!(notes(&result), [("sum of the quarters", false)]);
+    }
+
+    /// A year of 1.42 for each share with an income of 1.59 for each share at its end: a share of this kind
+    /// takes 89% of the income.
+    fn in_a_year(value: Decimal, each: Decimal) -> (bool, Decimal, &'static str) {
+        without_average(
+            value,
+            each,
+            Some((Decimal::new(142, 2), Decimal::new(159, 2))),
+        )
+    }
+
+    #[test]
+    fn a_quarter_takes_the_part_of_the_income_that_its_year_takes() {
+        let (fits, other, _) = in_a_year(Decimal::new(15, 2), Decimal::new(168, 3));
+        assert!(fits);
+        assert_eq!(other.round_dp(3), Decimal::new(150, 3));
+        // The number of shares changed in the year.
+        assert!(in_a_year(Decimal::new(18, 2), Decimal::new(168, 3)).0);
+    }
+
+    #[test]
+    fn a_quarter_with_the_earnings_of_a_longer_period_is_found() {
+        let (fits, _, note) = in_a_year(Decimal::new(38, 2), Decimal::new(168, 3));
+        assert!(!fits);
+        assert!(note.ends_with("as in the fiscal year"));
+        // A loss with the sign of a profit.
+        assert!(!in_a_year(Decimal::new(15, 2), Decimal::new(-168, 3)).0);
+    }
+
+    #[test]
+    fn a_year_allows_other_shares_but_not_another_unit() {
+        let alone = |value: i64, each: i64| {
+            without_average(Decimal::new(value, 2), Decimal::new(each, 2), None).0
+        };
+        assert!(alone(142, 159));
+        assert!(alone(100, 200));
+        assert!(!alone(100, 201));
+        assert!(!alone(142, 159_000));
+        assert!(!alone(-142, 159));
+        // Both round to nothing.
+        assert!(alone(0, 1));
+        assert!(!alone(0, 159));
+    }
+
+    const EARNINGS: &str = "EarningsPerShareBasic";
+    const INCOME: &str = "NetIncomeLoss";
+    const SHARES: &str = "CommonStockSharesOutstanding";
+
+    /// The reports of a year with an income of 300 in each quarter and 100 shares, so 3 for each share in a
+    /// quarter. No report gives the average number of shares.
+    fn year_of_earnings(second_quarter: i64, with_year: bool) -> Source {
+        let reports = [
+            ((1, 3), "first", date(2020, 5, 1)),
+            ((4, 6), "second", date(2020, 8, 1)),
+            ((7, 9), "third", date(2020, 11, 1)),
+            ((1, 12), "year", date(2021, 2, 1)),
+        ];
+        let mut facts = Vec::new();
+        for (months, report, filed) in reports {
+            let quarters = match months {
+                (1, 12) if with_year => 4,
+                (1, 12) => continue,
+                _ => 1,
+            };
+            let per_share = if months == (4, 6) {
+                second_quarter
+            } else {
+                3 * quarters
+            };
+            let line = |tag: &str, value: i64, unit: &str| {
+                let mut fact = revenue(months, value, unit, report, filed);
+                fact.tag = tag.to_owned();
+                fact
+            };
+            let mut shares = line(SHARES, 100, "shares");
+            shares.period_start = None;
+            shares.statement = Some(Statement::Balance);
+            facts.extend([
+                line(EARNINGS, per_share, "USD/shares"),
+                line(INCOME, 300 * quarters, "USD"),
+                shares,
+            ]);
+        }
+        let mut source = source(facts);
+        let quantity = |quantity, measure: Measure| Measure {
+            quantity,
+            ..measure
+        };
+        source.measures.measures.extend([
+            quantity(
+                Quantity::PerShare,
+                measure(
+                    "earnings_per_share",
+                    EARNINGS,
+                    Statement::Income,
+                    Kind::Average,
+                ),
+            ),
+            measure(INCOME_OF_SHARES, INCOME, Statement::Income, Kind::Flow),
+            quantity(
+                Quantity::Shares,
+                measure(SHARES_AT_END, SHARES, Statement::Balance, Kind::Balance),
+            ),
+        ]);
+        source
+    }
+
+    #[test]
+    fn a_quarter_without_average_shares_is_compared_with_its_fiscal_year() {
+        // The second quarter gives the earnings of the half year.
+        let result = compare(&year_of_earnings(6, true), Reference::None);
+        let given: Vec<_> = result
+            .differences
+            .iter()
+            .map(|difference| {
+                (
+                    &*difference.item,
+                    &*difference.period,
+                    difference.ours,
+                    difference.other,
+                    difference.settled,
+                )
+            })
+            .collect();
+        let half_year = (
+            "earnings_per_share",
+            "2020Q2",
+            Decimal::from(6),
+            Decimal::from(3),
+            false,
+        );
+        assert_eq!(given, [half_year]);
+        let right = compare(&year_of_earnings(3, true), Reference::None);
+        assert!(right.differences.is_empty(), "{:?}", found(&right));
+    }
+
+    #[test]
+    fn a_quarter_without_a_year_beside_it_has_the_rule_of_a_year() {
+        // Twice the income for each share is still within the factor.
+        let result = compare(&year_of_earnings(6, false), Reference::None);
+        assert!(result.differences.is_empty(), "{:?}", found(&result));
+        let result = compare(&year_of_earnings(7, false), Reference::None);
+        assert_eq!(found(&result).len(), 1);
     }
 }
