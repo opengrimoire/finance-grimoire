@@ -65,7 +65,10 @@ export function originOf(origin: PriceOrigin, { format, t }: Language): string {
   const { priceWhy } = t.source;
   if (origin.name === "typed") return priceWhy.typed;
   const reported = format.date(origin.reported);
-  if (origin.name === "funds") return priceWhy.funds(origin.agreeing, origin.funds, reported);
+  if (origin.name === "funds") {
+    const compared = origin.compared_in === null ? null : format.unit(origin.compared_in);
+    return priceWhy.funds(origin.agreeing, origin.funds, reported, compared);
+  }
   return origin.name === "fails" ? priceWhy.fails(reported) : priceWhy.holdings(origin.reports, reported);
 }
 

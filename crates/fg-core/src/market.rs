@@ -122,6 +122,10 @@ pub enum PriceOrigin {
         agreeing: u32,
         /// Funds with a price on that day.
         funds: u32,
+        /// Currency in which the funds agree, if it is not the currency of the price. A fund changes the price at
+        /// the exchange to US dollars with the exchange rate of an hour that it chooses. So funds that agree on
+        /// the price at the exchange can differ in dollars.
+        compared_in: Option<String>,
     },
     /// The user typed it.
     Typed,

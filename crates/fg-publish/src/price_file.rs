@@ -19,7 +19,8 @@ use crate::columns::properties;
 
 /// Decimals of a price in the file.
 const DECIMALS: u32 = 8;
-/// The columns, as the pipeline writes them. Only a price that funds reported has the last one.
+/// The columns, as the pipeline writes them. Only a price that funds reported can have the last two. `compared`
+/// is the currency in which the funds agree, if it is not the currency of the price.
 const SCHEMA: &str = "message schema {
     REQUIRED BYTE_ARRAY ticker (UTF8);
     REQUIRED INT32 day (DATE);
@@ -30,6 +31,7 @@ const SCHEMA: &str = "message schema {
     OPTIONAL INT32 reports;
     REQUIRED BYTE_ARRAY currency (UTF8);
     OPTIONAL INT32 funds;
+    OPTIONAL BYTE_ARRAY compared (UTF8);
 }";
 
 /// One price as the columns have it.
@@ -40,23 +42,34 @@ struct Row<'a> {
     reported: Date,
     reports: Option<u32>,
     funds: Option<u32>,
+    compared: Option<&'a str>,
 }
 
 impl<'a> Row<'a> {
     fn of(price: &'a Price) -> Result<Self> {
-        let (source, address, reported, reports, funds) = match &price.origin {
-            PriceOrigin::Fails { address, reported } => ("fails", address, *reported, None, None),
+        let (source, address, reported, reports, funds, compared) = match &price.origin {
+            PriceOrigin::Fails { address, reported } => {
+                ("fails", address, *reported, None, None, None)
+            }
             PriceOrigin::Holdings {
                 address,
                 reported,
                 reports,
-            } => ("holdings", address, *reported, Some(*reports), None),
+            } => ("holdings", address, *reported, Some(*reports), None, None),
             PriceOrigin::Funds {
                 address,
                 reported,
                 agreeing,
                 funds,
-            } => ("funds", address, *reported, Some(*agreeing), Some(*funds)),
+                compared_in,
+            } => (
+                "funds",
+                address,
+                *reported,
+                Some(*agreeing),
+                Some(*funds),
+                compared_in.as_deref(),
+            ),
             PriceOrigin::Typed => {
                 return Err(ParquetError::General(
                     "a price that a user typed is not in a file".to_owned(),
@@ -70,6 +83,7 @@ impl<'a> Row<'a> {
             reported,
             reports,
             funds,
+            compared,
         })
     }
 }
@@ -121,6 +135,13 @@ pub fn write_prices(prices: &[Price]) -> Result<Vec<u8>> {
     counts(&mut group, &|row| row.reports)?;
     texts(&mut group, &|row| text(&row.price.currency))?;
     counts(&mut group, &|row| row.funds)?;
+    let mut compared = Vec::new();
+    let mut levels = Vec::new();
+    for row in &rows {
+        levels.push(i16::from(row.compared.is_some()));
+        compared.extend(row.compared.map(text));
+    }
+    write::<ByteArrayType>(&mut group, &compared, Some(&levels))?;
     group.close()?;
     writer.into_inner()
 }
@@ -181,20 +202,23 @@ mod tests {
         }
     }
 
-    fn funds() -> PriceOrigin {
+    fn funds(compared_in: Option<&str>) -> PriceOrigin {
         PriceOrigin::Funds {
             address: "https://example.invalid/report".to_owned(),
             reported: date(2024, 5, 30),
             agreeing: 5,
             funds: 6,
+            compared_in: compared_in.map(str::to_owned),
         }
     }
 
     #[test]
     fn the_app_reads_the_prices_as_they_were_written() {
         let prices = vec![
-            price("20.04", "MXN", funds()),
-            price("0.00000001", "MXN", funds()),
+            price("20.04", "MXN", funds(None)),
+            // The funds agree in pesos, and the price is in dollars.
+            price("1.002", DOLLARS, funds(Some("MXN"))),
+            price("0.00000001", "MXN", funds(None)),
             price(
                 "1969.5",
                 DOLLARS,
@@ -242,7 +266,7 @@ mod tests {
 
     #[test]
     fn a_price_that_does_not_fit_is_refused() {
-        assert!(write_prices(&[price("1.000000001", "MXN", funds())]).is_err());
+        assert!(write_prices(&[price("1.000000001", "MXN", funds(None))]).is_err());
         assert!(write_prices(&[price("1", DOLLARS, PriceOrigin::Typed)]).is_err());
     }
 }

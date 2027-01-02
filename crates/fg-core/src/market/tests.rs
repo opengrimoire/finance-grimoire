@@ -550,6 +550,7 @@ fn reported_by_funds(day: Date, value: &str, currency: &str) -> Price {
             reported: date(2025, 5, 28),
             agreeing: 41,
             funds: 44,
+            compared_in: None,
         },
     }
 }

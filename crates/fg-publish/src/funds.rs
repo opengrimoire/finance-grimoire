@@ -5,6 +5,11 @@
 //! has a price only when most of its funds agree. The price is the one of the fund in the middle of those that
 //! agree, so it is a number of one report that anyone can open.
 //!
+//! A fund takes the price at the exchange, in the currency of the exchange, and changes it to dollars with the
+//! exchange rate of an hour that it chooses. Funds that agree at the exchange can so differ in dollars. So the
+//! funds are compared in the currency of the holding when most of them give it. A price in dollars is then the one
+//! of the fund in the middle of those that agree, by their prices in dollars.
+//!
 //! It is not a closing price of an exchange. Nothing is adjusted, and a month without enough funds has no price.
 
 use std::cmp::Reverse;
@@ -52,7 +57,7 @@ pub enum LeftOut {
     SmallerHolding,
     /// Most funds of the month reported another day.
     AnotherDay,
-    /// The fund gave no exchange rate to the currency of the statements.
+    /// The fund gave no exchange rate to the currency in which the funds are compared.
     NoRate,
     /// The data set names neither the series nor the registrant of the report.
     NoFund,
@@ -69,7 +74,9 @@ impl LeftOut {
             Self::Corrected => "the fund sent a later report for the same day",
             Self::SmallerHolding => "the report has a larger holding of the share",
             Self::AnotherDay => "most funds of the month reported another day",
-            Self::NoRate => "the fund gave no exchange rate to the currency of the statements",
+            Self::NoRate => {
+                "the fund gave no exchange rate to the currency in which the funds are compared"
+            }
             Self::NoFund => "the data set does not name the fund of the report",
         }
     }
@@ -116,6 +123,8 @@ pub struct MonthPrice {
     pub agreeing: u32,
     /// Funds with a price on that day.
     pub funds: u32,
+    /// Currency in which the funds agree, if it is not the currency of the price.
+    pub compared_in: Option<String>,
     /// The report of the fund in the middle.
     pub accession: String,
     /// Day on which the SEC got that report.
@@ -161,6 +170,7 @@ impl MonthPrice {
                 reported: self.filed,
                 agreeing: self.agreeing,
                 funds: self.funds,
+                compared_in: self.compared_in.clone(),
             },
         }
     }
@@ -206,6 +216,17 @@ impl MonthPrices {
             ),
             _ => "Prices that funds reported: none".to_owned(),
         });
+        let mut compared: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+        for price in &self.prices {
+            if let Some(other) = &price.compared_in {
+                *compared
+                    .entry((price.currency.as_str(), other.as_str()))
+                    .or_default() += 1;
+            }
+        }
+        lines.extend(compared.iter().map(|((currency, other), months)| {
+            format!("Prices in {currency} of funds that agree in {other}: {months} months")
+        }));
         lines.extend(self.refused.iter().map(|month| {
             format!(
                 "No price for {}: {} ({} of {} funds agree)",
@@ -482,37 +503,76 @@ fn month_price(
     if currency != DOLLARS && !WORTH_LESS_THAN_A_DOLLAR.contains(&currency) {
         return Err(refuse(Refusal::RateDirection, 0, funds.len()));
     }
+    let compared = comparison_currency(funds, currency);
+    // A fund that cannot be compared still has a price of the day. It counts among the funds, so that the funds
+    // that agree are more than half of all of them.
+    let of_the_day = funds
+        .iter()
+        .filter(|fund| fund.price_in(currency).is_ok())
+        .count();
+    // Each fund has a price to compare and a price in the currency of the statements. They are often the same.
     let mut priced = Vec::new();
     for fund in funds {
-        match fund.price_in(currency) {
-            Ok(price) => priced.push((price, fund)),
+        let prices = fund
+            .price_in(compared)
+            .and_then(|price| Ok((price, (fund.price_in(currency)?, fund))));
+        match prices {
+            Ok(prices) => priced.push(prices),
             Err(reason) => leave(reason),
         }
     }
-    priced.sort_unstable_by_key(|(price, fund)| (*price, fund.fund, fund.accession));
+    priced.sort_unstable_by_key(|(price, (_, fund))| (*price, fund.fund, fund.accession));
     let group = largest_group(&priced);
     if group.len() < FEWEST_FUNDS {
-        return Err(refuse(Refusal::FewFunds, group.len(), priced.len()));
+        return Err(refuse(Refusal::FewFunds, group.len(), of_the_day));
     }
     // Without more than half of the funds, another group of funds could agree on another price.
-    if group.len() * 2 <= priced.len() {
-        return Err(refuse(Refusal::NoAgreement, group.len(), priced.len()));
+    if group.len() * 2 <= of_the_day {
+        return Err(refuse(Refusal::NoAgreement, group.len(), of_the_day));
     }
+    let mut agreeing: Vec<_> = group.iter().map(|(_, own)| own).collect();
+    agreeing.sort_unstable_by_key(|(value, fund)| (*value, fund.fund, fund.accession));
     // Between two funds in the middle, the lower one counts: the price is always the number of one report.
-    let middle = group.get(group.len().saturating_sub(1) / 2);
+    let middle = agreeing.get(agreeing.len().saturating_sub(1) / 2);
     let Some((value, fund)) = middle else {
-        return Err(refuse(Refusal::FewFunds, 0, priced.len()));
+        return Err(refuse(Refusal::FewFunds, 0, of_the_day));
     };
     Ok(MonthPrice {
         day,
         value: *value,
         currency: currency.to_owned(),
         agreeing: count(group.len()),
-        funds: count(priced.len()),
+        funds: count(of_the_day),
+        compared_in: (compared != currency).then(|| compared.to_owned()),
         accession: fund.accession.to_owned(),
         filed: fund.filed,
         registrant_cik: fund.registrant_cik.map(str::to_owned),
     })
+}
+
+/// Chooses the currency in which the funds of a day are compared, for a price in `currency`.
+///
+/// Funds with a share of an exchange outside the United States agree on its price there. Their prices in dollars
+/// differ more, because each fund chooses the hour of its exchange rate. So a price in dollars is compared in the
+/// currency of the holding, when more than half of the funds name the same one with a rate that can be read. If
+/// not, the funds are compared in the currency of the price.
+fn comparison_currency<'a>(funds: &[Observation<'a>], currency: &'a str) -> &'a str {
+    if currency != DOLLARS {
+        return currency;
+    }
+    let mut named: BTreeMap<&str, usize> = BTreeMap::new();
+    for fund in funds {
+        let of_holding = fund
+            .currency
+            .filter(|code| fund.rate.is_some() && WORTH_LESS_THAN_A_DOLLAR.contains(code));
+        if let Some(code) = of_holding {
+            *named.entry(code).or_default() += 1;
+        }
+    }
+    named
+        .into_iter()
+        .find(|(_, naming)| naming * 2 > funds.len())
+        .map_or(currency, |(code, _)| code)
 }
 
 /// Returns the most funds in a row that agree on a price. `sorted` has the funds from the lowest price to the

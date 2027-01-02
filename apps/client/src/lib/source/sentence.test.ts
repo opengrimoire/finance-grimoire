@@ -77,10 +77,14 @@ it("a price says which row of which file it comes from", () => {
   expect(originOf({ name: "fails", address, reported }, words)).toContain("this one is of 30 Sep 2026");
   expect(originOf({ name: "holdings", address, reported, reports: 1 }, words)).toContain("one fund");
   expect(originOf({ name: "holdings", address, reported, reports: 3 }, words)).toContain("the middle one");
-  const funds = originOf({ name: "funds", address, reported, agreeing: 6, funds: 7 }, words);
+  const inFunds = { name: "funds", address, reported, agreeing: 6, funds: 7 } as const;
+  const funds = originOf({ ...inFunds, compared_in: null }, words);
   expect(funds).toContain("6 of 7 funds");
   expect(funds).toContain("The SEC got its report on 30 Sep 2026.");
   expect(funds).toContain("It is not a closing price of an exchange.");
+  const compared = originOf({ ...inFunds, compared_in: "MXN" }, words);
+  expect(compared).toContain("6 of 7 funds have the same price in Mexican pesos");
+  expect(compared).not.toContain("have this price");
 });
 
 it("the panel says how the document writes the number", () => {

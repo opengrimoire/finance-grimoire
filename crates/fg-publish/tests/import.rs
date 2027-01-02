@@ -244,6 +244,7 @@ fn the_reports_of_funds_become_the_prices_of_the_listed_class() {
         reported: reported.parse().expect("a day"),
         agreeing,
         funds,
+        compared_in: None,
     };
     assert_eq!(
         shown,
