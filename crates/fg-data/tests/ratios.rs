@@ -332,7 +332,7 @@ fn walmart_with_minority_owners() {
 #[test]
 fn other_ratios_need_another_version_of_the_index() {
     const NUMBERS: (u32, &str) = (
-        13,
+        14,
         "60c86b8935e53b8bd8d0717893075ee6e4e5edbb4ab5644bd9e3e7e042d00e35",
     );
     let companies = [

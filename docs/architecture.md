@@ -79,7 +79,7 @@ A filing comes from one source: `sec` for the United States, or `cnbv` for Mexic
 
 - **One list of sources.** `Source` in `crates/fg-core/src/fact.rs` has them. Each source has its own rule for a valid identifier. Only a filing of the SEC has the number of its filer.
 - **Traits of a source.** `apps/client/src/lib/filing/sources.ts` says for each source whether it has pages, whether its filings open at the source, and how its forms are named. The interface asks this table and never asks for the name of a source.
-- **A source without pages.** A report of the CNBV is an XBRL file, not a page. The place of each number is the name of that file and the identifier of the fact in it. The source panel shows the tag, the file and the fact. It has no link, because the address of a report at the CNBV is **open**.
+- **A source without pages.** A report of the CNBV is an XBRL file, not a page. The place of each number is the name of that file and the identifier of the fact in it. The source panel shows the tag, the file and the fact. It has no link, because the address of a report at the CNBV is **open**. A correction or a split that the rules prove with such a report has no link either.
 - **Rules of a company.** `data/companies.toml` gives each company its country, and its identifiers at the SEC or its key at the CNBV. Scriptorium names the folder of a company with that key. **Proposed:** `annual_reading` names the source that read the annual reports of a company of another source. `fg-publish compare` uses that reading, and the app shows the level of comparison of each company.
 - **Tags by standard.** `data/measures.toml` lists the standards (`us-gaap`, `ifrs`) with the taxonomies of each. A measure has one list of tags for each standard. A measure without a list for a standard is missing in the filings of that standard. [measures.md](measures.md) has the choices for IFRS.
 - **Names of the lines.** A Mexican statement "as reported" has the Spanish names of the form of the CNBV, in both languages of the app. The standardized statements have the names of the app.
@@ -89,7 +89,7 @@ A filing comes from one source: `sec` for the United States, or `cnbv` for Mexic
 
 Scriptorium makes the files of a Mexican company, and `fg-publish import` brings them in. [data-pipeline.md](data-pipeline.md#data-of-scriptorium) has the steps.
 
-The forms of the files changed with the second source. The rows of facts can have the columns `source` and `cik`, and rows without them are of the SEC, so older files still open. A file of prices can have the columns `currency` and `funds`, and a file without `currency` is in US dollars. The batch schema is 3, the rules are version 5, and the local index is version 13. The app builds the index again when its version changes. The database of the user keeps the currency of a typed price, and a price that was typed before is in US dollars.
+The forms of the files changed with the second source. The rows of facts can have the columns `source` and `cik`, and rows without them are of the SEC, so older files still open. A file of prices can have the columns `currency` and `funds`, and a file without `currency` is in US dollars. The batch schema is 3, the rules are version 5, and the local index is version 14. The app builds the index again when its version changes. The database of the user keeps the currency of a typed price, and a price that was typed before is in US dollars.
 
 ## Storage
 

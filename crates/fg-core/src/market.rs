@@ -224,6 +224,8 @@ pub struct Worth {
 /// The numbers of shares that a filing gives.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Cover {
+    /// Where the filing was published.
+    source: Source,
     filed: Date,
     /// Day of the count.
     day: Date,
@@ -497,7 +499,7 @@ impl Market {
                 .splits
                 .iter()
                 .filter(|split| split.date > since && split.date <= quote.day)
-                .map(|split| split.figure());
+                .map(|split| split.figure(newest.source));
             // A price is for one unit of trade, so the shares count as units.
             let count = match class.unit(period) {
                 Some(unit) => calculate(Formula::Quotient, vec![count.clone(), unit], period, None),
@@ -579,6 +581,7 @@ fn covers(classes: &[ShareClass], facts: &[Fact]) -> Vec<Cover> {
             let cover = covers
                 .entry(&fact.filing.accession)
                 .or_insert_with(|| Cover {
+                    source: fact.filing.source,
                     filed: fact.filing.filed,
                     day: fact.period_end,
                     counts: vec![None; classes.len()],

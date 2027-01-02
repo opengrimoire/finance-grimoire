@@ -1,9 +1,10 @@
+import tomllib
 from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 
-from fg_pipeline.companies import load_companies
+from fg_pipeline.companies import COMPANIES_FILE, load_companies
 from fg_pipeline.market import MarketError, load_market
 from fg_pipeline.prices import (
     Price,
@@ -61,4 +62,6 @@ def test_every_listed_share_has_an_identifier_and_every_split_a_company() -> Non
     companies = load_companies()
     tickers = {ticker for company in companies.values() for ticker in company.tickers}
     assert tickers == set(load_market().tickers.values())
-    assert {split.company for split in load_splits()} <= companies.keys()
+    # The list also has companies of other countries, and a split can be of one of them.
+    listed = {item["id"] for item in tomllib.loads(COMPANIES_FILE.read_text(encoding="utf-8"))["company"]}
+    assert {split.company for split in load_splits()} <= listed

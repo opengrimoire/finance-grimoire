@@ -99,7 +99,7 @@ cargo run --release -p fg-publish -- gaps data $data aapl
 cargo run --release -p fg-publish -- compare data $data aapl
 ```
 
-`table` prints a statement by `year`, `quarter` or `last_twelve_months`. `trace` shows the filings and tags behind one measure. `gaps` lists the numbers that are missing.
+`table` prints a statement by `year`, `quarter` or `last_twelve_months`. `trace` shows the filings and tags behind one measure. `gaps` lists the numbers that are missing. It also marks with `(split?)` a number of shares that changes by 1.4 times or more from one year to the next. A smaller split, for example five shares for four, is not marked. Look for a split in the reports of those years, and add it to `data/splits.toml`.
 
 ## Data of Scriptorium
 
