@@ -309,3 +309,12 @@ periods = ["2020", "2021", "2022", "2024"]
 largest = 53173000
 reason = "The annual report at the SEC gives the profit of the minority owners with the wrong sign. In the same report, the profit of the year is the profit of the owners of the parent plus this number only with our sign."
 filing = "https://www.sec.gov/Archives/edgar/data/1076378/000119312525097693/"
+
+[[explanation]]
+company = "femsa"
+check = "identity"
+items = ["earnings_per_share", "diluted_earnings_per_share"]
+periods = ["2017Q4"]
+largest = 0.06
+reason = "The report gives the earnings for each share of the quarter as those of the year less those of the first nine months, 2.12 less 1.97. The income of the year less the income of the first nine months is 3,041 million, and the column of the quarter gives 1,828 million."
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=4jgu3sW3J%2bcobfGwP7kdqQ%3d%3d"

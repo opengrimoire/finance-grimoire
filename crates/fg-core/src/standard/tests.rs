@@ -329,6 +329,26 @@ fn a_fourth_quarter_of_only_some_lines_leaves_the_other_lines_derived() {
     let fourth = Span::Quarter(4);
     assert_eq!(value(&result, 2020, fourth, "costs"), Some(240));
 }
+
+/// One wrong number does not make the report one of only some lines.
+#[test]
+fn a_wrong_number_in_the_whole_fourth_quarter_leaves_the_other_lines_as_reported() {
+    let company = year_with_fourth_quarter(&numbers(405, 245, 125));
+    let mut rules = measures();
+    rules.exceptions.push(Exception {
+        wrong: vec![WrongQuarter {
+            accession: "year".to_owned(),
+            year: 2020,
+            quarter: 4,
+        }],
+        ..exception("revenue")
+    });
+    let result = company.known_at(&rules, &[], None);
+    let fourth = Span::Quarter(4);
+    assert_eq!(value(&result, 2020, fourth, "revenue"), None);
+    assert_eq!(value(&result, 2020, fourth, "costs"), Some(245));
+}
+
 #[test]
 fn twelve_months_are_four_quarters_or_the_year_itself() {
     let mut company = plain_year(2020);

@@ -499,6 +499,7 @@ impl<'s, 'a> View<'s, 'a> {
     }
 
     /// Tells whether a filing gives the last quarter of a year for every line that it gives for the year.
+    /// A number that the rules call wrong is still a line of the report.
     fn has_whole_quarter(&self, statement: Statement, slot: Slot, filing: usize) -> bool {
         let [year, _] = to_date(slot);
         let mut lines = 0;
@@ -507,7 +508,8 @@ impl<'s, 'a> View<'s, 'a> {
             {
                 continue;
             }
-            if self.reading(measure, slot, filing).is_none() {
+            let accession = &self.source.reports[filing].key.accession;
+            if self.reading(measure, slot, filing).is_none() && !entry.is_wrong(accession, slot) {
                 return false;
             }
             lines += 1;

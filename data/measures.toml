@@ -1675,3 +1675,75 @@ measure = "earnings_per_share"
 mistaken_unit = { above = "1000", factor = "0.001" }
 reason = "The report of the fourth quarter of 2017 gives the earnings for each share multiplied by 1,000, for the years 2016 and 2017 and their fourth quarters. The next yearly report gives 19.44828 for 2017, and this one gives 19,448."
 filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=RHH87%2fiuwvHEtPElB119eQ%3d%3d"
+
+[[exception]]
+company = "femsa"
+measure = "shares_outstanding"
+mistaken_unit = { above = "1000000000000", factor = "0.001" }
+reason = "The report of the first quarter of 2017 gives the number of shares multiplied by 1,000. It gives 17,891,131,350,000, and every other report gives 17,891,131,350."
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=PX%2bQFqFIpMnHV3Z%2b%2buykZg%3d%3d"
+
+[[exception]]
+company = "femsa"
+measure = "earnings_per_share"
+wrong = [
+  { accession = "232572", year = 2018, quarter = 3 },
+  { accession = "241411", year = 2019, quarter = 4 },
+  { accession = "273532", year = 2019, quarter = 4 },
+  { accession = "291205", year = 2020, quarter = 2 },
+  { accession = "291205", year = 2021, quarter = 2 },
+  { accession = "325286", year = 2021, quarter = 2 },
+  { accession = "368281", year = 2023, quarter = 3 },
+  { accession = "404627", year = 2023, quarter = 3 },
+]
+reason = "Some reports give the earnings for each share of a longer period, or another number that does not fit the income, in the column of the quarter. The report of the second quarter of 2021 gives 0.38 for the quarter and for the half year, and the quarter has 40% of the income of the half year. It also gives -0.20 for the second quarter of 2020 and for its half year, and the report of that quarter gives -0.58."
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=UAfn6YJqBzt8js415WW12w%3d%3d"
+
+[[exception]]
+company = "femsa"
+measure = "diluted_earnings_per_share"
+wrong = [
+  { accession = "232572", year = 2018, quarter = 3 },
+  { accession = "241411", year = 2019, quarter = 4 },
+  { accession = "273532", year = 2019, quarter = 4 },
+  { accession = "291205", year = 2020, quarter = 2 },
+  { accession = "291205", year = 2021, quarter = 2 },
+  { accession = "325286", year = 2021, quarter = 2 },
+  { accession = "368281", year = 2023, quarter = 3 },
+  { accession = "404627", year = 2023, quarter = 3 },
+]
+reason = "Some reports give the earnings for each share of a longer period, or another number that does not fit the income, in the column of the quarter. The report of the second quarter of 2021 gives 0.38 for the quarter and for the half year, and the quarter has 40% of the income of the half year. It also gives -0.20 for the second quarter of 2020 and for its half year, and the report of that quarter gives -0.73."
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=UAfn6YJqBzt8js415WW12w%3d%3d"
+
+[[exception]]
+company = "bimbo"
+measure = "earnings_per_share"
+wrong = [{ accession = "224818", year = 2018, quarter = 2 }]
+reason = "The report of the second quarter of 2019 gives 0.02 for the second quarter of 2018. The report of that quarter gives 0.04, which fits the income. The half year of 0.32 less the first quarter of 0.28 also gives 0.04."
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=cD%2bDQ4A06LMNnKEh3XU0fA%3d%3d"
+
+[[exception]]
+company = "bimbo"
+measure = "diluted_earnings_per_share"
+wrong = [{ accession = "224818", year = 2018, quarter = 2 }]
+reason = "The report of the second quarter of 2019 gives 0.02 for the second quarter of 2018. The report of that quarter gives 0.04, which fits the income. The half year of 0.32 less the first quarter of 0.28 also gives 0.04."
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=cD%2bDQ4A06LMNnKEh3XU0fA%3d%3d"
+
+[[exception]]
+company = "asur"
+measure = "diluted_earnings_per_share"
+tags = [{ tag = "DilutedEarningsLossPerShare", since = "2020-01-01" }]
+only = true
+reason = "Until 2019 the reports give zero as the diluted earnings for each share, beside basic earnings that are not zero."
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=RHH87%2fiuwvHEtPElB119eQ%3d%3d"
+
+[[exception]]
+company = "kof"
+measure = "diluted_earnings_per_share"
+tags = [
+    { tag = "DilutedEarningsLossPerShare", since = "2016-01-01" },
+    { tag = "DilutedEarningsLossPerShare", filed_before = "2017-02-24" },
+]
+only = true
+reason = "The report of the fourth quarter of 2016 gives zero as the diluted earnings for each share of the year 2015 and of its fourth quarter, beside basic earnings that are not zero."
+filing = "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc=kqolDpAGw3ThMQPTmFaZzw%3d%3d"

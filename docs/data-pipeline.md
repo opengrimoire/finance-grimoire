@@ -125,6 +125,11 @@ After the import, `fg-publish table`, `gaps` and `pack` work as for a company of
 | Years with the SEC | A Mexican company with `annual_reading = "sec"` in `data/companies.toml` | Each total with its lines, each year with its quarters, and each year with the numbers that the SEC read from the annual reports (form 20-F) that the company sends there |
 | Only with itself | The other Mexican companies | Each total with its lines, and each year with its quarters |
 
+The totals include the earnings for each share. With the average number of shares, the command divides the income by it, and the result must be equal to the reported earnings. The Mexican reports have no average number of shares, and some columns of the other reports have none. For them, the command takes the shares at the end of the period:
+
+- For a year, and for a quarter without a year to take, the reported earnings and the income for each share of the end can differ by a factor of two at most. The average is not the number at the end, and shares with other rights take a part of the income. A larger difference has another cause, for example a wrong unit.
+- For a quarter, the command also takes its fiscal year, or the year before it until the annual report arrives. A quarter gives a share the same part of the income as the year does, within 25%. A larger difference is a number of another period or in another unit. A year with earnings near zero says nothing about this part, so the quarter then has the rule of the year.
+
 ### Years with the SEC
 
 Scriptorium writes `second-reading.parquet` in the folder of such a company, and `import` copies it. The annual report at the SEC is another document than the report at the CNBV. The company writes both, and they do not always give the same number for a line. So a difference alone does not stop the build. The command sorts each number of ours that has one tag:

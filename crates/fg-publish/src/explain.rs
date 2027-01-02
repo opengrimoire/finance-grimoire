@@ -201,16 +201,27 @@ mod tests {
             read_rules(&folder.join("differences.toml")).expect("valid reasons");
         let companies = read_companies(&folder.join("companies.toml")).expect("valid companies");
         for explanation in &list.explanations {
-            let known = companies
+            let company = companies
                 .companies
                 .iter()
-                .any(|company| company.id == explanation.company);
-            assert!(known, "{explanation:?}");
+                .find(|company| company.id == explanation.company);
+            let Some(company) = company else {
+                panic!("{explanation:?}");
+            };
+            // A Mexican company also sends annual reports to the SEC.
+            let regulators = [
+                Some("https://www.sec.gov/Archives/edgar/data/"),
+                company
+                    .cnbv
+                    .as_ref()
+                    .map(|_| "https://stivconsultasexternas.cnbv.gob.mx/Detalle.aspx?enc="),
+            ];
             assert!(!explanation.reason.is_empty(), "{explanation:?}");
             assert!(
-                explanation
-                    .filing
-                    .starts_with("https://www.sec.gov/Archives/edgar/data/"),
+                regulators
+                    .into_iter()
+                    .flatten()
+                    .any(|regulator| explanation.filing.starts_with(regulator)),
                 "{explanation:?}"
             );
         }
