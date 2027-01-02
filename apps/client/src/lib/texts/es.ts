@@ -525,8 +525,8 @@ export const es: Texts = {
         `Es el precio de cierre del día, sin ajustes posteriores. Viene del archivo de la SEC sobre acciones que no se entregaron. Cada fila del archivo tiene el precio del día de operación anterior, y esta es del ${reported}.`,
       holdings: (reports, reported) =>
         `Es el precio de cierre del día, sin ajustes posteriores. Viene ${reports === 1 ? "del reporte de un fondo" : `de los reportes de ${String(reports)} fondos`} a la SEC sobre las acciones que tenían el ${reported}. El precio es el valor de las acciones entre su número${reports === 1 ? "" : ", y la aplicación toma el de en medio"}.`,
-      funds: (agreeing, funds, reported) =>
-        `Los fondos informan a la SEC lo que tenían el último día de cada mes. Los fondos dan el valor de una posición en dólares. Este precio es el valor de la posición de un fondo entre su número de acciones o de unidades. Un precio en otra moneda usa el tipo de cambio del mismo reporte. ${String(agreeing)} de ${String(funds)} fondos tienen este precio o uno muy cercano, y este fondo es el de en medio. La SEC recibió su reporte el ${reported}. No es un precio de cierre de una bolsa.`,
+      funds: (agreeing, funds, reported, compared) =>
+        `Los fondos informan a la SEC lo que tenían el último día de cada mes. Los fondos dan el valor de una posición en dólares. Este precio es el valor de la posición de un fondo entre su número de acciones o de unidades. ${compared === null ? `Un precio en otra moneda usa el tipo de cambio del mismo reporte. ${String(agreeing)} de ${String(funds)} fondos tienen este precio o uno muy cercano, y este fondo es el de en medio.` : `Cada fondo elige la hora de su tipo de cambio, así que los fondos se comparan en ${compared}, con el tipo de cambio de cada reporte. ${String(agreeing)} de ${String(funds)} fondos tienen el mismo precio en ${compared} o uno muy cercano. De estos fondos, este tiene el precio de en medio.`} La SEC recibió su reporte el ${reported}. No es un precio de cierre de una bolsa.`,
       typed: "Tú escribiste este precio. Solo está en este dispositivo.",
     },
     versions: "Otros reportes dan otro número:",

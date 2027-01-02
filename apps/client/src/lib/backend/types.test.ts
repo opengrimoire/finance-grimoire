@@ -290,6 +290,7 @@ describe("answers of the core", () => {
           reported: "2026-09-26",
           agreeing: 6,
           funds: 7,
+          compared_in: "MXN",
         }),
         price({ name: "typed" }),
       ],

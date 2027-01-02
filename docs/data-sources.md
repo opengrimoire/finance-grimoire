@@ -82,20 +82,22 @@ The fails-to-deliver files and Form 13F have no shares that trade in Mexico. Fun
 3. A rate has no fixed direction in the reports. The app reads a rate below 1 as dollars for one unit of the currency, and another rate as units of the currency for one dollar. This is right only for a currency that is worth less than one dollar, so the tool accepts only the Mexican peso and refuses every other one.
 4. Each fund counts once for a day, with its newest report and its largest holding. A fund is a series, or a registrant that names no series. A report that names neither gives no price. A later report replaces an earlier one, also when the later one gives no price. A month has one day: the one with the most funds.
 5. The funds agree when their prices are within 0.5% of the lowest of the group. A month has a price only if at least five funds agree and they are more than half of the funds that gave a price for that day.
-6. The price is the one of the fund in the middle of that group. It is a number that a real report gives, and the source panel opens that report at the SEC.
+6. A fund takes the price at the exchange and changes it to US dollars with the exchange rate of an hour that it chooses. So funds that agree at the exchange can differ in dollars. For a price in US dollars, the tool compares the funds in the currency of the holding, with the rate of each report, when more than half of the funds give that currency and a rate. A fund without them cannot be compared then. It still counts among the funds of the day, so the funds that agree must be more than half of all of them. If not, it compares the funds in US dollars.
+7. The price is the one of the fund in the middle of that group. If the funds were compared in another currency than the one of the price, it is the fund in the middle by the prices in dollars. It is a number that a real report gives, and the source panel opens that report at the SEC. The app says in which currency the funds agree.
 
 Tested in January 2027 with the 28 data sets from the last quarter of 2019 to the third quarter of 2026, and the 10 companies:
 
-- The months go from September 2019 to July 2026. The rules gave a price for 822 of the 830 months of all companies. Each company has a price for 80 to 83 of its 83 months.
-- A month with a price had 12 funds or more, and 7 or more of them agreed.
-- In the other 8 months, the funds were in two or three groups that used different prices or exchange rates for the same day, 0.5% to 2.4% apart. No group was more than half, so the month has no price.
-- Five of these months are of Grupo México and Cemex, which have prices in US dollars. In all five, more than half of the funds agree on the price in pesos, and they used exchange rates of different hours. **Open:** a dollar price for such a month. It needs a mark that says that the funds agree only in pesos.
-- A yearly valuation needs the price of one month, so a month without a price can leave a year without valuation ratios. This happens for Grupo México in 2020 and 2025.
+- The months go from September 2019 to July 2026. The rules gave a price for 826 of the 830 months of all companies. Each company has a price for 82 or 83 of its 83 months.
+- A month with a price had 12 funds or more, and 8 or more of them agreed.
+- In the other 4 months, the funds were in two or three groups that used different prices at the exchange for the same day, 0.5% to 2.4% apart. No group was more than half, so the month has no price.
+- Grupo México, Cemex and, from 2022, Gruma have prices in US dollars: 217 months. All were compared in pesos. Without rule 6, five more months of Grupo México and Cemex had no price, because the funds used exchange rates of different hours. One month of Grupo México had a price that came from two groups with different prices in pesos, and rule 6 gives it none. The other prices in dollars changed by at most 0.6%, because another fund is in the middle.
+- A yearly valuation needs the price of one month, so a month without a price can leave a year without valuation ratios. This happens in no year from 2019 to 2025.
 - No comparison with the closing prices of an exchange was made. Two prices were compared with public pages that give the price of a near day, and they are close.
 
 **Limits:**
 
 - It is the price of the last day of a month, as funds valued it. It is not a closing price of an exchange, and two funds can use prices of different hours or exchanges.
+- A price in US dollars that was compared in pesos has the exchange rate of one fund, the one in the middle. Another fund with the same price in pesos can give another price in dollars. In the trial, the farthest one was 1.5% away, and in 183 of the 217 months all were within 0.5%.
 - The data sets start at the end of 2019, and a report becomes public 2 to 5 months after its month.
 - Funds of the same manager count one by one, and they often use the same source of prices. So five funds that agree are not always five independent prices.
 - A fund that sends a report again without the share still counts with its earlier report, because the rows of Scriptorium have only the reports with the share.

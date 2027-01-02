@@ -345,7 +345,7 @@ fn ups_restated_one_quarter_that_twelve_months_need() {
 #[test]
 fn other_numbers_need_another_version_of_the_index() {
     const NUMBERS: (u32, &str) = (
-        14,
+        15,
         "5a185ad3a4dfc0eaa70fb3d2db4df7769cd68b8bcfa7614c9d739bb2d84f8278",
     );
     let numbers: Vec<String> = ["aapl", "dis", "jnj", "msft", "nke"]

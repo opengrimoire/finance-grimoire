@@ -43,9 +43,10 @@ pub use forecast::{Outlook, OutlookFigures, TestFigures};
 pub use ratios::{Now, NumberKey, Valuation};
 pub use read::{Heading, MeasureRow, StandardStatement, Summary};
 
-/// Changes with the tables and with every change of the code that gives other numbers for the same files.
+/// Changes with the tables, with the form of what the index keeps, and with every change of the code that gives
+/// other numbers for the same files.
 /// `tests/periods.rs` compares it with a hash of the numbers, and `tests/index.rs` with one of a forecast.
-pub const INDEX_VERSION: u32 = 14;
+pub const INDEX_VERSION: u32 = 15;
 const SCHEMA: &str = include_str!("schema.sql");
 /// Files that SQLite keeps next to a database.
 const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];

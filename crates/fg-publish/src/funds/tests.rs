@@ -83,6 +83,7 @@ fn the_price_is_the_one_of_the_fund_in_the_middle_of_those_that_agree() {
             reported: date(2024, 5, 30),
             agreeing: 5,
             funds: 6,
+            compared_in: None,
         }
     );
 }
@@ -118,7 +119,121 @@ fn statements_in_dollars_need_no_exchange_rate() {
         (found.prices[0].value, found.prices[0].currency.as_str()),
         (pesos("1.002"), DOLLARS)
     );
+    assert_eq!(found.prices[0].compared_in, None);
     assert_eq!(found.left_out, left_out(&[]));
+}
+
+/// A fund that holds 100 shares at 20 pesos and uses its own exchange rate.
+fn with_rate(number: u8, dollars: &str, rate: &str) -> FundHolding {
+    FundHolding {
+        exchange_rate: Some(rate.to_owned()),
+        ..fund(number, dollars)
+    }
+}
+
+/// Eight funds that agree on 20 pesos. Four of them use the exchange rate of another hour, so their price in
+/// dollars is 2% higher.
+fn two_hours() -> Vec<FundHolding> {
+    let early = (1..=4).map(|number| with_rate(number, "100", "0.05"));
+    let late = (5..=8).map(|number| with_rate(number, "102", "0.051"));
+    early.chain(late).collect()
+}
+
+#[test]
+fn funds_that_agree_at_the_exchange_give_a_price_in_dollars() {
+    let found = month_prices(&two_hours(), |_| Some(DOLLARS));
+    assert_eq!(found.refused, []);
+    let price = &found.prices[0];
+    // The lower one of the two funds in the middle, by their prices in dollars.
+    assert_eq!(
+        (price.value, price.currency.as_str()),
+        (pesos("1"), DOLLARS)
+    );
+    assert_eq!(price.compared_in.as_deref(), Some(PESOS));
+    assert_eq!((price.agreeing, price.funds), (8, 8));
+    assert_eq!(price.accession, "0000000004-24-000001");
+    assert_eq!(
+        found.lines(),
+        [
+            "Prices that funds reported: 1 months, from 2024-03-31 to 2024-03-31",
+            "Prices in USD of funds that agree in MXN: 1 months",
+        ]
+    );
+
+    // The same funds without their rates can only be compared in dollars. There they are two halves of four funds,
+    // and a price needs five.
+    let mut holdings = two_hours();
+    for holding in &mut holdings {
+        holding.exchange_rate = None;
+    }
+    let found = month_prices(&holdings, |_| Some(DOLLARS));
+    assert_eq!(found.prices, []);
+    assert_eq!(
+        (found.refused[0].refusal, found.refused[0].agreeing),
+        (Refusal::FewFunds, 4)
+    );
+}
+
+#[test]
+fn the_same_price_in_dollars_does_not_hide_another_price_at_the_exchange() {
+    let mut holdings = two_hours();
+    // 1.02 dollars as four other funds, but 20.4 pesos.
+    holdings.push(with_rate(9, "102", "0.05"));
+    let found = month_prices(&holdings, |_| Some(DOLLARS));
+    assert_eq!(
+        (found.prices[0].agreeing, found.prices[0].funds),
+        (8, 9),
+        "{found:?}"
+    );
+    assert_eq!(found.prices[0].value, pesos("1"));
+}
+
+#[test]
+fn a_price_in_dollars_is_compared_in_dollars_if_most_funds_name_no_other_currency() {
+    let mut holdings = march();
+    for holding in holdings.iter_mut().take(3) {
+        holding.exchange_rate = None;
+    }
+    let found = month_prices(&holdings, |_| Some(DOLLARS));
+    assert_eq!(found.prices[0].compared_in, None);
+    assert_eq!((found.prices[0].agreeing, found.prices[0].funds), (5, 6));
+    assert_eq!(found.left_out, left_out(&[]));
+
+    // With the rates of five funds of six, the fund without one cannot be compared. It still counts as a fund.
+    let mut holdings = march();
+    holdings[5].exchange_rate = None;
+    let found = month_prices(&holdings, |_| Some(DOLLARS));
+    assert_eq!(found.prices[0].compared_in.as_deref(), Some(PESOS));
+    assert_eq!((found.prices[0].agreeing, found.prices[0].funds), (5, 6));
+    assert_eq!(found.prices[0].value, pesos("1.002"));
+    assert_eq!(found.left_out, left_out(&[(LeftOut::NoRate, 1)]));
+}
+
+#[test]
+fn funds_that_cannot_be_compared_count_against_those_that_agree() {
+    // Six funds agree on 20 pesos. Five other funds name the peso without a rate, so nothing says that they agree.
+    let mut holdings: Vec<_> = (1..=6)
+        .map(|number| with_rate(number, "100", "0.05"))
+        .collect();
+    holdings.extend((7..=11).map(|number| FundHolding {
+        exchange_rate: None,
+        ..fund(number, "103")
+    }));
+    let found = month_prices(&holdings, |_| Some(DOLLARS));
+    assert_eq!(found.prices[0].compared_in.as_deref(), Some(PESOS));
+    assert_eq!((found.prices[0].agreeing, found.prices[0].funds), (6, 11));
+    assert_eq!(found.left_out, left_out(&[(LeftOut::NoRate, 5)]));
+
+    // With another price at the exchange for one fund, five funds agree. They are most of the six funds that can
+    // be compared, but not more than half of all the funds.
+    holdings[0] = with_rate(1, "110", "0.05");
+    let found = month_prices(&holdings, |_| Some(DOLLARS));
+    assert_eq!(found.prices, []);
+    let refused = &found.refused[0];
+    assert_eq!(
+        (refused.refusal, refused.agreeing, refused.funds),
+        (Refusal::NoAgreement, 5, 11)
+    );
 }
 
 #[test]

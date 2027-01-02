@@ -91,8 +91,8 @@ pub const SECOND_READING_STANDARD: &str = "second-reading";
 const PRICE: [&str; 7] = [
     "ticker", "day", "value", "source", "address", "reported", "reports",
 ];
-/// Columns that the prices of funds have. The other prices are in dollars and have no number of funds.
-const PRICE_IF_THERE: [&str; 2] = ["currency", "funds"];
+/// Columns that the prices of funds can have. The other prices are in dollars and have no number of funds.
+const PRICE_IF_THERE: [&str; 3] = ["currency", "funds", "compared"];
 const FUND_HOLDING: [&str; 11] = [
     "accession",
     "filed",
@@ -232,6 +232,12 @@ pub fn read_prices(path: &Path) -> Result<Vec<Price>, RowError> {
                 funds: row
                     .if_there("funds", count)?
                     .ok_or(RowError::MissingColumn("funds"))?,
+                // A file from before this column has funds that were compared in the currency of the price.
+                compared_in: row
+                    .if_there("compared", |field| {
+                        as_text(field).filter(|code| is_currency_code(code))
+                    })?
+                    .filter(|compared| Some(compared) != currency.as_ref()),
             },
             other => {
                 return Err(RowError::Value {

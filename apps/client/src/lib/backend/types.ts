@@ -184,6 +184,7 @@ const priceOrigin = variant("name", {
   /**
    * Reports of funds about what they held at the end of a month. The price is the one of the fund in the middle
    * of those that agree, and `reported` is the day of its report. It is not a closing price of an exchange.
+   * `compared_in` is the currency in which the funds agree, if it is not the currency of the price.
    */
   funds: object({
     name: oneOf("funds"),
@@ -191,6 +192,7 @@ const priceOrigin = variant("name", {
     reported: date,
     agreeing: integer,
     funds: integer,
+    compared_in: nullable(string),
   }),
   typed: object({ name: oneOf("typed") }),
 });
