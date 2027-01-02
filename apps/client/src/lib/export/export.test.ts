@@ -277,6 +277,11 @@ describe("a file with a table", () => {
     check("ba-valuation-en-csv", file);
   });
 
+  it("names the accounting standard of the company", async () => {
+    const table = await tableOf("aapl", "ratios", "years", ENGLISH);
+    expect(table.remarks).toContain(en.export.standard("US GAAP"));
+  });
+
   it("has the words of the company, also if they look like a formula", async () => {
     const statement = await fixtureBackend.reportedStatement("aapl", "balance");
     if (!statement) throw new Error("There is no statement");
@@ -305,6 +310,7 @@ describe("a file with a table", () => {
     const line = en.compare.indexOf("Revenue");
     const source = { comparable, line, title: `Compare, ${line}`, remarks: [], hasPrices: false };
     const table = await comparedExport(fixtureBackend, source, ENGLISH);
+    expect(table.remarks).toContain(en.export.standard("US GAAP"));
     const workbook = excelOf(table.title, [table], DAY, ENGLISH);
     expectAllowed(workbook);
     const sources = workbook.sheets.at(-1)?.rows.slice(SOURCES_TOP).map(readRow) ?? [];
@@ -323,6 +329,8 @@ describe("a file with a table", () => {
     const outlook = await fixtureBackend.forecast("nflx");
     if (outlook.state !== "ready") throw new Error("There is no forecast");
     const { next, past } = await forecastExport(fixtureBackend, "nflx", NAMES.nflx, outlook, SPANISH);
+    expect(next.remarks).toContain(es.export.standard("US GAAP"));
+    expect(past.remarks).toContain(es.export.standard("US GAAP"));
     expect(next.rows).toHaveLength(outlook.ahead.length);
     expect(past.rows).toHaveLength(outlook.tests.length);
     const workbook = excelOf("Netflix", [next, past], DAY, SPANISH);
@@ -372,6 +380,7 @@ describe("a file of a company that files with the CNBV", () => {
     const words = sheet.rows.map((row) => wordsOf(row.cells[0]));
     expect(words.some((one) => one?.includes(en.export.archives.cnbv.about))).toBe(true);
     expect(words.some((one) => one?.includes(en.export.archives.sec.name))).toBe(false);
+    expect(words).toContain(en.export.standard("IFRS"));
 
     const [, ends, currencies] = sheet.rows.filter(({ kind }) => kind === "header").map(readRow);
     expect(currencies?.[0]).toBe(en.export.currency);
@@ -407,6 +416,13 @@ describe("a file of a company that files with the CNBV", () => {
     const line = measureLabel("revenue", en);
     const source = { comparable, line, title: `Compare, ${line}`, remarks: [], hasPrices: false };
     const table = await comparedExport(fixtureBackend, source, ENGLISH);
+    // The file says by itself that the two companies follow different standards.
+    expect(table.remarks).toContain(
+      en.compare.standards([
+        { standard: "US GAAP", names: [NAMES.ba] },
+        { standard: "IFRS", names: [NAMES.cemex] },
+      ]),
+    );
     expectAllowed(excelOf(table.title, [table], DAY, ENGLISH));
 
     const [names, ...rows] = csvOf(table, ENGLISH).sheets[0]?.rows.map(readRow) ?? [];

@@ -3,7 +3,15 @@ import { calculatedExample, reportedExample } from "$lib/backend/examples";
 import type { Heading, KeyedNumber, PeriodsName, StandardStatement } from "$lib/backend";
 import { Format } from "$lib/format/format";
 import { en } from "$lib/texts/en";
-import { compare, type Content, indexFigure, placeOf, standardGroups, type Wanted } from "./compare";
+import {
+  compare,
+  type Content,
+  indexFigure,
+  placeOf,
+  sharedStandard,
+  standardGroups,
+  type Wanted,
+} from "./compare";
 
 const format = new Format("en-US", en);
 
@@ -250,5 +258,20 @@ describe("standardGroups", () => {
       { standard: "us-gaap", names: ["A", "C"] },
       { standard: "ifrs", names: ["B"] },
     ]);
+  });
+});
+
+describe("sharedStandard", () => {
+  const follow = (...standards: (string | undefined)[]) => standards.map((standard) => ({ standard }));
+
+  it("names the standard that all companies follow", () => {
+    expect(sharedStandard(follow("ifrs", "ifrs"))).toBe("ifrs");
+  });
+
+  it("names nothing for several standards, an unknown one or no company", () => {
+    expect(sharedStandard(follow("ifrs", "us-gaap"))).toBeUndefined();
+    expect(sharedStandard(follow("ifrs", undefined))).toBeUndefined();
+    expect(sharedStandard(follow(undefined))).toBeUndefined();
+    expect(sharedStandard([])).toBeUndefined();
   });
 });

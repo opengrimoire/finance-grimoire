@@ -1,6 +1,7 @@
 import { type Backend, type Figure, METHODS, type ReadyOutlook } from "$lib/backend";
 import { FORECAST_MEASURE, pastOf } from "$lib/company/forecast";
 import { measureLabel } from "$lib/statements/standard";
+import { standardRemark } from "./standard";
 import {
   type ExportTable,
   type Language,
@@ -38,6 +39,7 @@ export async function forecastExport(
   const figures = await backend.outlookFigures(company);
   if (figures.length !== ahead.length + 2 * tests.length)
     throw new Error("The forecast changed while the file was made");
+  const standard = await standardRemark(backend, company, language);
 
   const cellOf = (figure: Figure | undefined, line: string): TableCell =>
     figure ? { kind: "figure", figure, company: owner, line } : EMPTY;
@@ -55,7 +57,7 @@ export async function forecastExport(
   const next: ExportTable = {
     sheet: t.export.sheets.next,
     title: [owner, names.name, names.next].join(", "),
-    remarks: [names.known(format.date(outlook.day))],
+    remarks: [...standard, names.known(format.date(outlook.day))],
     fixed: 1,
     columns: [quarter, unitColumn, method, namedColumn(names.value, WIDTHS.number), ...range],
     rows: ahead.map((one, index) => ({
@@ -73,7 +75,7 @@ export async function forecastExport(
   const past: ExportTable = {
     sheet: t.export.sheets.past,
     title: [owner, names.name, names.past].join(", "),
-    remarks: [],
+    remarks: standard,
     fixed: 1,
     columns: [
       quarter,

@@ -14,6 +14,7 @@ import {
   tableLabel,
   type TableName,
 } from "$lib/statements/standard";
+import { standardName } from "$lib/explain/topics";
 import { type Column, currenciesOf } from "$lib/table/table";
 import { explain } from "./explain";
 import {
@@ -84,11 +85,27 @@ function columnOf(
   };
 }
 
-/** Prepares a statement or the ratios for a file, with the lines and the periods that the page shows. */
-export async function standardExport(
+/**
+ * Names the accounting standard of the newest filing of a company, because a file leaves the page that says it.
+ * The numbers of different standards are not directly comparable.
+ *
+ * @returns One sentence, or none when the app has no summary of the company.
+ */
+export async function standardRemark(backend: Backend, company: string, { t }: Language): Promise<string[]> {
+  const summary = await backend.summary(company);
+  return summary ? [t.export.standard(standardName(summary.standard, t))] : [];
+}
+
+/**
+ * Prepares a statement or the ratios for a file, with the lines and the periods that the page shows.
+ *
+ * @param standard - The sentence about the accounting standard, if there is one.
+ */
+async function standardSheet(
   backend: Backend,
   source: StandardSource,
   language: Language,
+  standard: readonly string[],
 ): Promise<ExportTable> {
   const { company, owner, table, periods, prices, years } = source;
   const { t, format } = language;
@@ -139,11 +156,21 @@ export async function standardExport(
   return {
     sheet: `${t.export.sheets[table]}, ${t.company.periods[periods].toLowerCase()}`,
     title: standardTitle(source, language),
-    remarks: note === undefined ? [] : [`${note}.`],
+    remarks: [...standard, ...(note === undefined ? [] : [`${note}.`])],
     fixed: 2,
     columns: [first, unit, ...columns],
     rows,
   };
+}
+
+/** Prepares a statement or the ratios for a file, and names the accounting standard of the company. */
+export async function standardExport(
+  backend: Backend,
+  source: StandardSource,
+  language: Language,
+): Promise<ExportTable> {
+  const standard = await standardRemark(backend, source.company, language);
+  return standardSheet(backend, source, language, standard);
 }
 
 /** Prepares the three statements of a company, with all its years and quarters. */
@@ -154,12 +181,13 @@ export async function allStatements(
   language: Language,
 ): Promise<ExportTable[]> {
   const tables: ExportTable[] = [];
+  const standard = await standardRemark(backend, company, language);
   // One after the other, because a company with a long history has many numbers.
   for (const periods of ["years", "quarters"] as const) {
     for (const table of STATEMENTS) {
       const content = await backend.statement(company, table, periods);
       const source = { company, owner, table, periods, content, years: undefined };
-      tables.push(await standardExport(backend, source, language));
+      tables.push(await standardSheet(backend, source, language, standard));
     }
   }
   return tables;

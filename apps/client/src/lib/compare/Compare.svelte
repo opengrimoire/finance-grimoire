@@ -154,8 +154,8 @@
       }),
     ).map(({ standard, names }) => ({ standard: standardName(standard, words.t), names })),
   );
-  /** What to know about the lines without numbers, with one sentence for each reason. */
-  const remarks = $derived.by((): string[] => {
+  /** What to know about the lines without numbers, with one sentence for each reason. A file has them too. */
+  const gaps = $derived.by((): string[] => {
     const all = comparable?.remarks ?? [];
     const reasons = [...new Set(all.map(({ reason }) => reason))];
     const without = reasons.map((reason) =>
@@ -163,9 +163,10 @@
     );
     const hasNoBase =
       comparison.isIndexed && comparable?.base === undefined && all.length < (named?.length ?? 0);
-    const mixed = standards.length > 0 ? [t.standards(standards)] : [];
-    return [...mixed, ...(hasNoBase ? [t.noBase] : []), ...without];
+    return [...(hasNoBase ? [t.noBase] : []), ...without];
   });
+  /** The sentences below the table. A file says by itself which standards the companies follow. */
+  const remarks = $derived([...(standards.length > 0 ? [t.standards(standards)] : []), ...gaps]);
   const broken = $derived((answer?.broken ?? []).flatMap((id) => statusOf(id) ?? []).map(nameOf));
 
   function change(choose: () => void): void {
@@ -203,7 +204,7 @@
       comparable,
       line,
       title,
-      remarks: [...(note === "" ? [] : [`${note}.`]), ...remarks],
+      remarks: [...(note === "" ? [] : [`${note}.`]), ...gaps],
       hasPrices: answer.table === "valuation",
     };
     return exporter.offer(tableOffers(title, () => comparedExport(backend, source, words)));

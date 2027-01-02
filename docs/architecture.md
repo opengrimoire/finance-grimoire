@@ -197,7 +197,8 @@ The sections of a filing come from its own table of contents (`crates/fg-data/sr
 
 - The core gives the numbers, the interface arranges the sheets and their words, and `crates/fg-export` writes the bytes. The interface passes each number on as the exact text of the core.
 - A file has the values without rounding. Excel shows them with a number format. A CSV file has UTF-8 text, a point for decimals and ISO dates.
-- An Excel file has a sheet "Sources". It has one row for each number of the tables, with its form, filing date, tag, period, exact value and link to the SEC. A calculated number has its formula, and its inputs have their own rows. A CSV file only names SEC EDGAR in its last column, so use Excel to follow each number.
+- An Excel file has a sheet "Sources". It has one row for each number of the tables, with its form, filing date, tag, period, exact value and link to the SEC. A calculated number has its formula, and its inputs have their own rows. A CSV file only names the archive in its last column, SEC EDGAR or CNBV, so use Excel to follow each number.
+- An Excel sheet with a statement, the ratios, a forecast or a comparison names the accounting standard below its title, because US GAAP and IFRS numbers are not directly comparable. It is the standard of the newest filing of the company, and the sentence is absent when the app does not know it. A comparison of several standards says which company follows which. A sheet with a statement as reported and a CSV file do not name the standard.
 - The file with all statements has three sheets for years and three for quarters. It does not repeat them for the last 12 months.
 - Text never becomes a formula. In Excel it is stored as text. In CSV an apostrophe stands before a text that starts with `=`, `+`, `-` or `@`, and before such a part after a `;`, because in many countries that sign divides the cells.
 - The app writes only to the place that the user chooses in the dialog of the system.

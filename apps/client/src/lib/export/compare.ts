@@ -1,5 +1,12 @@
 import type { Backend, Figure } from "$lib/backend";
-import { type Comparable, type Compared, indexFigure } from "$lib/compare/compare";
+import {
+  type Comparable,
+  type Compared,
+  indexFigure,
+  sharedStandard,
+  standardGroups,
+} from "$lib/compare/compare";
+import { standardName } from "$lib/explain/topics";
 import { explain } from "./explain";
 import { type ExportTable, type Language, namedColumn, type TableCell, unitCell, WIDTHS } from "./table";
 import { dateCell, EMPTY, textCell } from "./workbook";
@@ -10,6 +17,7 @@ export interface ComparedSource {
   /** Name of the line, also when the numbers are an index. */
   readonly line: string;
   readonly title: string;
+  /** Sentences below the title. The file adds the one about the accounting standards. */
   readonly remarks: readonly string[];
   readonly hasPrices: boolean;
 }
@@ -29,6 +37,30 @@ async function explainRow(
     const figure = one && explained.get(one);
     return one?.base && figure && base ? indexFigure(figure, base, one) : figure;
   });
+}
+
+/**
+ * Says which accounting standards the companies follow, because their numbers are not directly comparable. The
+ * file asks for them again, because the page may not have the summary of each company yet.
+ *
+ * @returns The warning about several standards, the name of the one that all companies follow, or nothing when
+ *   the app does not know the standard of a company.
+ */
+async function standardsRemark(
+  backend: Backend,
+  rows: Comparable["rows"],
+  { t }: Language,
+): Promise<string[]> {
+  const followed = await Promise.all(
+    rows.map(async ({ key, label }) => ({ name: label, standard: (await backend.summary(key))?.standard })),
+  );
+  const groups = standardGroups(followed);
+  if (groups.length > 0) {
+    const named = groups.map(({ standard, names }) => ({ standard: standardName(standard, t), names }));
+    return [t.compare.standards(named)];
+  }
+  const shared = sharedStandard(followed);
+  return shared === undefined ? [] : [t.export.standard(standardName(shared, t))];
 }
 
 /**
@@ -77,7 +109,7 @@ export async function comparedExport(
   return {
     sheet: t.export.sheets.compare,
     title,
-    remarks,
+    remarks: [...(await standardsRemark(backend, comparable.rows, language)), ...remarks],
     fixed: 1,
     columns: [
       namedColumn(t.export.company, WIDTHS.company),
